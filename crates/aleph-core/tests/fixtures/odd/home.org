@@ -1,0 +1,78 @@
+#+startup: overview
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000008
+:END:
+#+title: Home
+A note on the Notebook itself.
+*** Starts three deep
+** Then two
+*
+**
+* TODO
+* TODOnt be a task
+* DONE  Two spaces after the keyword  :a:b:
+CLOSED: [2026-10-01 Thu 10:00] SCHEDULED: <2026-10-02 Fri>
+  :PROPERTIES:
+  :ID:       emacs-indented
+  :Effort:   0:30
+  :END:
+  :LOGBOOK:
+  CLOCK: [2026-10-01 Thu 09:00]
+  :END:
+* A run with a space inside  :see this:
+* One space before :tag:
+* Bad and good  :ok:no!:
+* Ratio :1.5:
+* Unicode tag  :reunião:
+* Trailing space 
+* Note with structure
+:PROPERTIES:
+:ID: n1
+:rating: 5
+:rating+: 6
+:empty:
+:END:
+
+,* not a heading
+,,* a comma kept
+ indented text  
+
+#+begin_src sh
+echo a source block in a plain row is its note
+#+end_src
+
+* Code
+:PROPERTIES:
+:ID: c1
+:KIND: code
+:END:
+  #+BEGIN_SRC rust :tangle no
+  fn main() {}
+    ,* star
+  ,#+x
+  #+END_SRC
+After the code.
+* 
+:PROPERTIES:
+:KIND: quote
+:END:
+#+begin_quote
+Two lines
+of a quote
+#+end_quote
+* Code left open
+:PROPERTIES:
+:KIND: code
+:END:
+#+begin_src
+one
+two
+* [[id:n1][Note with structure]]
+* [[id:n1]]
+* [[ref:n1][By reference]]
+* [[id:n1][One]] [[id:c1][two]]
+* Drawer with no end
+:PROPERTIES:
+:ID: open
+:x: 1
+* Last, with no newline at its end

@@ -1,0 +1,11 @@
+//! Aleph's workspace with no interface: a folder of Org files read, edited and
+//! written back, every line nobody edited kept byte for byte.
+
+pub mod dates;
+pub mod doc;
+pub mod inline;
+pub mod line;
+pub mod org;
+pub mod search;
+
+pub use doc::{Key, Workspace};

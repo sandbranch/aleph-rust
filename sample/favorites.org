@@ -1,0 +1,6 @@
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000006
+:END:
+#+title: Favorites
+* [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+* [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]]

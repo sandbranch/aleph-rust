@@ -1,0 +1,28 @@
+* Lena Varga  :person:
+:PROPERTIES:
+:ID: 01a1ca82-0100-7000-a000-000000000008
+:role: Sailmaker
+:met: [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
+:END:
+** Knows every loft between here and Setúbal
+:PROPERTIES:
+:ID: 01a1a681-63e0-7000-a000-000000000015
+:END:
+* Tomás Reis  :person:
+:PROPERTIES:
+:ID: 01a1cfa9-4760-7000-a000-000000000009
+:role: Boatbuilder
+:END:
+* The Harbour Table  :place:
+:PROPERTIES:
+:ID: 01a1d4d0-8dc0-7000-a000-00000000000a
+:END:
+Closed on Mondays.
+* Tide tables
+:PROPERTIES:
+:ID: 01a1df1f-1a80-7000-a000-00000000000c
+:END:
+** High water runs about 50 minutes later each day
+:PROPERTIES:
+:ID: 01a1aba8-aa40-7000-a000-000000000016
+:END:

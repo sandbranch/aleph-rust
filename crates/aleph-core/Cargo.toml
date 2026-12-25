@@ -1,0 +1,16 @@
+[package]
+name = "aleph-core"
+description = "Aleph's workspace in Rust: the org files, the outline and its edits, with no interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.3"
+serde_json = "1"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile = "3"

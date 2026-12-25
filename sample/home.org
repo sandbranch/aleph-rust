@@ -1,0 +1,72 @@
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000008
+:END:
+#+title: Home
+* This is Aleph's outliner in Rust and egui, on the same =.org= files
+:PROPERTIES:
+:ID: 01a240ed-dc60-7000-a000-000000000001
+:END:
+** ~Enter~ starts a row, ~Tab~ nests it, ~Shift+Tab~ brings it back out
+:PROPERTIES:
+:ID: 01a24615-22c0-7000-a000-000000000002
+:END:
+** ~Ctrl+Shift+Up~ and ~Ctrl+Shift+Down~ move a row with everything under it, or drag its bullet
+:PROPERTIES:
+:ID: 01a24b3c-6920-7000-a000-000000000003
+:END:
+** Type ~@~ to link a node or a day, ~#~ to tag, ~[]~ and a space for a task
+:PROPERTIES:
+:ID: 01a25063-af80-7000-a000-000000000004
+:END:
+** ~Alt+Enter~ writes a note under a row
+:PROPERTIES:
+:ID: 01a2558a-f5e0-7000-a000-000000000005
+:END:
+Like this one. Esc goes back to the row.
+** ~Ctrl+K~ finds anything, ~Ctrl+Z~ undoes anything
+:PROPERTIES:
+:ID: 01a25ab2-3c40-7000-a000-000000000006
+:END:
+* The caret and a link
+:PROPERTIES:
+:ID: 01a25fd9-82a0-7000-a000-000000000007
+:END:
+Click into the row below and walk through it with the arrow keys. A link is one step, from either side.
+** Dinner with [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]] and [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]] at [[id:01a1d4d0-8dc0-7000-a000-00000000000a][The Harbour Table]], then home
+:PROPERTIES:
+:ID: 01a27476-9c20-7000-a000-00000000000b
+:END:
+** A row that wraps shows that up and down keep their column across lines of different lengths, past *bold*, /italic/, ==highlighted== and ~code~, and past a link such as [[id:01a1df1f-1a80-7000-a000-00000000000c][Tide tables]] in the middle of it all.
+:PROPERTIES:
+:ID: 01a27ec5-28e0-7000-a000-00000000000d
+:END:
+* [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+* TODO Order varnish  :errand:
+:PROPERTIES:
+:ID: 01a28913-b5a0-7000-a000-00000000000f
+:END:
+* DONE Measure the mast step  :errand:
+:PROPERTIES:
+:ID: 01a28e3a-fc00-7000-a000-000000000010
+:END:
+* [[id:01a29362-4260-7000-a000-000000000011][Sanding schedule]]
+* 
+:PROPERTIES:
+:ID: 01a29889-88c0-7000-a000-000000000012
+:KIND: quote
+:END:
+#+begin_quote
+There is nothing, absolutely nothing, half so much worth doing as simply messing about in boats.
+#+end_quote
+* Every open task
+:PROPERTIES:
+:ID: 01a29db0-cf20-7000-a000-000000000013
+:KIND: search
+:QUERY: {"filter":{"kind":"task","state":"todo"}}
+:END:
+* Everyone I sail with
+:PROPERTIES:
+:ID: 01a23bd8-e580-7000-a000-000000000014
+:KIND: search
+:QUERY: {"filter":{"kind":"tag","op":"has-any","tags":["person"]}}
+:END:

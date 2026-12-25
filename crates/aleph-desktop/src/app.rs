@@ -1,0 +1,957 @@
+//! The window: which page is open, the row being edited, and what a key does.
+//! Drawing is in `outline.rs`, `chrome.rs` and `graph.rs`.
+
+use crate::graph::Graph;
+use crate::text::Written;
+use crate::theme::{self, Theme};
+use aleph_core::doc::{Saved, Watch};
+use aleph_core::inline::Target;
+use aleph_core::line::Line;
+use aleph_core::org::Task;
+use aleph_core::{Key, Workspace, dates, search};
+use chrono::NaiveDate;
+use eframe::egui::{self, Event, ImeEvent, Key as K, Modifiers, Pos2};
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Page {
+    Node(Key),
+    Calendar,
+    Day(NaiveDate),
+    Library,
+    Tags,
+    Tag(String),
+    Graph,
+}
+
+/// A row on screen. A node may stand in several places, so a row is known by
+/// the way to it (`uid`), not by its node.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub uid: u64,
+    /// The heading in the outline: a placement line, or the node itself.
+    pub key: Key,
+    /// The node it shows, whose text and rows it holds.
+    pub node: Key,
+    pub depth: usize,
+    /// The row above it in the tree.
+    pub up: u64,
+    /// Shown because it was found, so where it stands isn't this list's to change.
+    pub found: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Text,
+    Note,
+    Title,
+}
+
+pub struct Edit {
+    pub row: Row,
+    pub part: Part,
+    pub line: Line,
+    pub preedit: String,
+    /// Where across the line the caret goes up and down.
+    pub goal: Option<f32>,
+    /// The caret comes in from the row above or below, at `goal`.
+    pub enter: Option<Side>,
+    pub scroll: bool,
+    pub laid: Option<Written>,
+    /// The chosen line of the list `@` and `#` open, and whether Esc shut it.
+    pub pick: usize,
+    pub shut: bool,
+    pub since: f64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Side {
+    Top,
+    Bottom,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Offer {
+    Node(Key),
+    Day(NaiveDate),
+    NewPage(String),
+    Tag(String),
+}
+
+pub struct Aleph {
+    pub ws: Workspace,
+    pub theme: Theme,
+    pub page: Page,
+    back: Vec<Page>,
+    forward: Vec<Page>,
+    pub open: HashSet<u64>,
+    pub edit: Option<Edit>,
+    /// The rows of the last frame, in the order they stand.
+    pub rows: Vec<Row>,
+    pub heights: HashMap<(u64, u32), f32>,
+    pub drag: Option<Row>,
+    pub palette: Option<(String, usize)>,
+    pub graph: Option<Graph>,
+    pub caret_at: Option<Pos2>,
+    pub notice: Option<(String, f64)>,
+    pub scroll_top: bool,
+    changed_at: Option<f64>,
+    now: f64,
+    watch: Arc<Mutex<Watch>>,
+    outside: Arc<AtomicBool>,
+}
+
+impl Aleph {
+    pub fn new(ctx: &egui::Context, ws: Workspace, dark: bool) -> Self {
+        theme::install_fonts(ctx);
+        let theme = Theme::new(dark);
+        theme.apply(ctx);
+        let watch = Arc::new(Mutex::new(ws.watch()));
+        let outside = Arc::new(AtomicBool::new(false));
+        // Another program's edit shows here within two seconds. The thread ends with the window.
+        let (w, o, c) = (Arc::downgrade(&watch), outside.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(2));
+                let Some(w) = w.upgrade() else { return };
+                if w.lock().is_ok_and(|w| w.changed()) {
+                    o.store(true, Ordering::Relaxed);
+                    c.request_repaint();
+                }
+            }
+        });
+        let page = Page::Node(ws.home());
+        Self {
+            ws,
+            theme,
+            page,
+            back: vec![],
+            forward: vec![],
+            open: HashSet::new(),
+            edit: None,
+            rows: vec![],
+            heights: HashMap::new(),
+            drag: None,
+            palette: None,
+            graph: None,
+            caret_at: None,
+            notice: None,
+            scroll_top: false,
+            changed_at: None,
+            now: 0.0,
+            watch,
+            outside,
+        }
+    }
+
+    pub fn uid(&self, up: u64, key: Key) -> u64 {
+        let mut h = DefaultHasher::new();
+        up.hash(&mut h);
+        match self.ws.id(key) {
+            Some(id) => id.hash(&mut h),
+            None => key.hash(&mut h),
+        }
+        h.finish()
+    }
+
+    // --- pages ---------------------------------------------------------------------
+
+    pub fn go(&mut self, page: Page) {
+        self.end_edit();
+        if page == self.page {
+            return;
+        }
+        self.back.push(std::mem::replace(&mut self.page, page));
+        self.forward.clear();
+        self.arrive();
+    }
+
+    fn arrive(&mut self) {
+        self.graph = None;
+        self.scroll_top = true;
+    }
+
+    /// A node's own page: a day's is the Calendar's, a tag's its list.
+    pub fn go_node(&mut self, key: Key) {
+        let key = self.ws.shown(key);
+        let page = match dates::read_day(&self.ws.block(key).content) {
+            Some(d) if self.ws.day(d) == Some(key) => Page::Day(d),
+            _ => Page::Node(key),
+        };
+        self.go(page);
+    }
+
+    pub fn can_step(&self, forward: bool) -> bool {
+        !(if forward { &self.forward } else { &self.back }).is_empty()
+    }
+
+    pub fn step(&mut self, forward: bool) {
+        self.end_edit();
+        let (from, to) = if forward { (&mut self.forward, &mut self.back) } else { (&mut self.back, &mut self.forward) };
+        while let Some(page) = from.pop() {
+            if matches!(page, Page::Node(k) if self.ws.get(k).is_none()) {
+                continue;
+            }
+            to.push(std::mem::replace(&mut self.page, page));
+            self.arrive();
+            return;
+        }
+    }
+
+    pub fn follow(&mut self, target: &Target, ctx: &egui::Context) {
+        match target {
+            Target::Node(id) => match self.ws.find(id) {
+                Some(key) => self.go_node(key),
+                None => self.say("That node isn't in this workspace."),
+            },
+            Target::Web(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
+            Target::File(path) => self.say(&format!("This demo doesn't open files: {path}")),
+        }
+    }
+
+    pub fn say(&mut self, text: &str) {
+        self.notice = Some((text.to_string(), self.now + 6.0));
+    }
+
+    pub fn set_dark(&mut self, dark: bool, ctx: &egui::Context) {
+        self.theme = Theme::new(dark);
+        self.theme.apply(ctx);
+    }
+
+    // --- the files -------------------------------------------------------------------
+
+    pub fn save(&mut self) {
+        self.changed_at = None;
+        match self.ws.save() {
+            Ok(Saved { conflicts, .. }) => {
+                if let Ok(mut w) = self.watch.lock() {
+                    *w = self.ws.watch();
+                }
+                if let Some((path, aside)) = conflicts.first() {
+                    let text = format!("{path} was changed by another program. Your version is in “{aside}”.");
+                    self.reload();
+                    self.say(&text);
+                }
+            }
+            Err(e) => {
+                self.say(&format!("The save failed: {e}. Your changes are still here, and it will be tried again."));
+                self.changed_at = Some(self.now + 5.0);
+            }
+        }
+    }
+
+    /// Reads the folder again, keeping the page and the open rows by their ids.
+    fn reload(&mut self) {
+        let dir = self.ws.dir.clone();
+        let id = match self.page {
+            Page::Node(k) if k != self.ws.home() => self.ws.id(k).map(str::to_string),
+            _ => None,
+        };
+        let row = self.edit.as_ref().map(|e| (e.row.uid, e.part, e.line.clone()));
+        match Workspace::open(&dir) {
+            Ok(ws) => self.ws = ws,
+            Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
+        }
+        if let Page::Node(_) = self.page {
+            self.page = Page::Node(id.and_then(|id| self.ws.find(&id)).unwrap_or(self.ws.home()));
+        }
+        // The steps back name rows of the outline that was.
+        self.back.retain(|p| !matches!(p, Page::Node(_)));
+        self.forward.retain(|p| !matches!(p, Page::Node(_)));
+        self.edit = None;
+        self.graph = None;
+        self.drag = None;
+        self.rows = self.rows_of_page();
+        if let Some((uid, part, line)) = row
+            && let Some(row) = self.rows.iter().find(|r| r.uid == uid).cloned()
+        {
+            self.edit_row(&row, part, line.caret);
+        }
+        if let Ok(mut w) = self.watch.lock() {
+            *w = self.ws.watch();
+        }
+    }
+
+    pub fn open_folder(&mut self, dir: &Path) {
+        self.save();
+        let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
+        match if empty { Workspace::create(dir) } else { Workspace::open(dir) } {
+            Ok(ws) => {
+                self.ws = ws;
+                self.page = Page::Node(self.ws.home());
+                self.back.clear();
+                self.forward.clear();
+                self.open.clear();
+                self.edit = None;
+                self.arrive();
+                if let Ok(mut w) = self.watch.lock() {
+                    *w = self.ws.watch();
+                }
+            }
+            Err(e) => self.say(&e.to_string()),
+        }
+    }
+
+    pub fn tick(&mut self, ctx: &egui::Context) {
+        self.now = ctx.input(|i| i.time);
+        if self.outside.swap(false, Ordering::Relaxed) && self.ws.changed_outside() {
+            if self.ws.is_dirty() {
+                self.save();
+            }
+            if self.ws.changed_outside() {
+                self.reload();
+            }
+        }
+        if let Some(at) = self.changed_at {
+            if self.now - at > 0.7 {
+                self.save();
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(750));
+            }
+        }
+        if self.notice.as_ref().is_some_and(|n| n.1 < self.now) {
+            self.notice = None;
+        }
+    }
+
+    /// Ends a step of undo and sets the save going.
+    pub fn done(&mut self, typing: Option<Key>) {
+        self.ws.commit(typing);
+        self.changed_at = Some(self.now);
+    }
+
+    // --- the rows ----------------------------------------------------------------------
+
+    pub fn push_rows(&self, out: &mut Vec<Row>, parent: Key, up: u64, depth: usize, above: &mut Vec<Key>) {
+        for key in self.ws.rows(parent) {
+            self.push_row(out, key, up, depth, false, above);
+        }
+    }
+
+    pub fn push_row(&self, out: &mut Vec<Row>, key: Key, up: u64, depth: usize, found: bool, above: &mut Vec<Key>) {
+        let node = self.ws.shown(key);
+        let uid = self.uid(up, key);
+        out.push(Row { uid, key, node, depth, up, found });
+        // A node placed inside itself opens once.
+        if !self.open.contains(&uid) || above.contains(&node) || above.len() > 60 {
+            return;
+        }
+        above.push(node);
+        if self.ws.block(node).is_search() {
+            for hit in self.results(node).unwrap_or_default() {
+                self.push_row(out, hit, uid, depth + 1, true, above);
+            }
+        }
+        self.push_rows(out, node, uid, depth + 1, above);
+        above.pop();
+    }
+
+    pub fn results(&self, node: Key) -> Result<Vec<Key>, String> {
+        search::run(&self.ws, node, self.ws.block(node).query.as_deref().unwrap_or("{}"))
+    }
+
+    pub fn has_rows(&self, node: Key) -> bool {
+        let b = self.ws.block(node);
+        self.ws.rows(node).next().is_some() || b.is_search() || !crate::outline::fields(&self.ws, node).is_empty()
+    }
+
+    fn rows_of_page(&self) -> Vec<Row> {
+        crate::outline::items(self).into_iter().filter_map(|i| if let crate::outline::Item::Row(r) = i { Some(r) } else { None }).collect()
+    }
+
+    fn row(&self, uid: u64) -> Option<Row> {
+        self.rows.iter().find(|r| r.uid == uid).cloned()
+    }
+
+    // --- editing -------------------------------------------------------------------------
+
+    pub fn edit_row(&mut self, row: &Row, part: Part, caret: usize) {
+        if self.edit.as_ref().is_some_and(|e| e.row.uid != row.uid || e.part != part) {
+            self.end_edit();
+        }
+        if self.ws.get(row.node).is_none() {
+            return;
+        }
+        let b = self.ws.block(row.node);
+        let mut line = Line::new(if part == Part::Note { &b.note } else { &b.content });
+        line.place(caret, false);
+        self.edit = Some(Edit {
+            row: row.clone(),
+            part,
+            line,
+            preedit: String::new(),
+            goal: None,
+            enter: None,
+            scroll: true,
+            laid: None,
+            pick: 0,
+            shut: false,
+            since: self.now,
+        });
+    }
+
+    pub fn end_edit(&mut self) {
+        if self.edit.take().is_some() {
+            self.ws.end_typing();
+        }
+    }
+
+    /// Edits a row made or moved just now, the rows read again first.
+    fn edit_new(&mut self, uid: u64, caret: usize) {
+        self.edit = None;
+        self.rows = self.rows_of_page();
+        if let Some(row) = self.row(uid) {
+            self.edit_row(&row, Part::Text, caret);
+        }
+    }
+
+    /// Takes what is typed into the outline.
+    fn typed(&mut self) {
+        let Some(e) = &mut self.edit else { return };
+        e.scroll = true;
+        e.goal = None;
+        e.since = self.now;
+        let node = e.row.node;
+        let raw = e.line.raw();
+        if e.part == Part::Note {
+            self.ws.set_note(node, &raw);
+            return self.done(Some(node));
+        }
+        let plain = self.ws.block(node).kind.is_none();
+        let before = self.ws.block(node).clone();
+        // `[] ` at the start of a line makes it a task, as `TODO ` does in the file.
+        if plain && before.task.is_none() && (raw.starts_with("[] ") || raw.starts_with("TODO ")) {
+            let n = if raw.starts_with('[') { 3 } else { 5 };
+            let caret = e.line.caret;
+            e.line = Line::new(&raw[n..]);
+            e.line.place(caret.saturating_sub(n), false);
+            let raw = e.line.raw();
+            self.ws.set_text(node, &raw);
+            self.ws.set_task(node, Some(Task::Todo));
+            return self.done(None);
+        }
+        self.ws.set_text(node, &raw);
+        // Text that ends as tags do (`:a:`) was read as tags: the line shows what the file now says.
+        let after = self.ws.block(node).clone();
+        if after.tags != before.tags {
+            let caret = e.line.caret;
+            e.line = Line::new(&after.content);
+            e.line.place(caret, false);
+        }
+        self.done(Some(node));
+    }
+
+    pub fn offers(&self) -> Option<(usize, Vec<Offer>)> {
+        let e = self.edit.as_ref()?;
+        if e.shut || e.part != Part::Text || self.ws.block(e.row.node).is_code() {
+            return None;
+        }
+        if let Some((from, typed)) = e.line.trigger('@') {
+            let mut out: Vec<Offer> = vec![];
+            if typed.is_empty() {
+                out.extend([dates::today(), dates::today() + chrono::Days::new(1)].map(Offer::Day));
+                out.extend(self.ws.library().into_iter().take(5).map(Offer::Node));
+            } else {
+                out.extend(dates::read_typed(&typed).map(Offer::Day));
+                out.extend(search::find(&self.ws, &typed, 8).into_iter().filter(|k| *k != e.row.node && !self.ws.is_file(*k)).take(6).map(Offer::Node));
+                out.push(Offer::NewPage(typed));
+            }
+            return Some((from, out));
+        }
+        let (from, typed) = e.line.trigger('#')?;
+        if typed.contains(char::is_whitespace) {
+            return None;
+        }
+        let low = typed.to_lowercase();
+        let mut out: Vec<Offer> = self.ws.tags().filter(|(t, _)| t.to_lowercase().contains(&low)).take(7).map(|(t, _)| Offer::Tag(t.into())).collect();
+        let name: String = typed.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
+        if !name.is_empty() && !out.contains(&Offer::Tag(name.clone())) {
+            out.push(Offer::Tag(name));
+        }
+        (!out.is_empty()).then_some((from, out))
+    }
+
+    pub fn take(&mut self, from: usize, offer: Offer) {
+        let Some(node) = self.edit.as_ref().map(|e| e.row.node) else { return };
+        self.ws.end_typing();
+        let raw = match offer {
+            Offer::Node(k) => self.ws.link_to(k),
+            Offer::Day(d) => {
+                let day = self.ws.ensure_day(d);
+                self.ws.link_to(day)
+            }
+            Offer::NewPage(name) => {
+                let page = self.ws.new_page(&name);
+                self.ws.link_to(page)
+            }
+            Offer::Tag(tag) => {
+                let mut tags = self.ws.block(node).tags.clone();
+                if !tags.contains(&tag) {
+                    tags.push(tag);
+                }
+                self.ws.set_tags(node, &tags);
+                String::new()
+            }
+        };
+        if let Some(e) = &mut self.edit {
+            e.line.replace_back_to(from, &raw);
+            e.pick = 0;
+        }
+        self.typed();
+        self.ws.end_typing();
+    }
+
+    fn beside(&self, uid: u64, step: isize) -> Option<Row> {
+        let i = self.rows.iter().position(|r| r.uid == uid)?;
+        self.rows.get(i.checked_add_signed(step)?).cloned()
+    }
+
+    fn step_row(&mut self, step: isize, goal: Option<f32>) -> bool {
+        let Some(e) = &self.edit else { return false };
+        let next = if e.part == Part::Title { if step > 0 { self.rows.first().cloned() } else { None } } else { self.beside(e.row.uid, step) };
+        let Some(row) = next else { return false };
+        self.edit_row(&row, Part::Text, if step < 0 && goal.is_none() { usize::MAX } else { 0 });
+        if let (Some(e), Some(_)) = (&mut self.edit, goal) {
+            e.goal = goal;
+            e.enter = Some(if step < 0 { Side::Bottom } else { Side::Top });
+        }
+        true
+    }
+
+    fn enter(&mut self) {
+        let Some(e) = &self.edit else { return };
+        let row = e.row.clone();
+        if e.part == Part::Title {
+            let new = self.ws.insert(row.node, 0, "");
+            self.done(None);
+            return self.edit_new(self.uid(row.uid, new), 0);
+        }
+        if row.found {
+            return self.end_edit();
+        }
+        self.ws.end_typing();
+        if e.line.caret == 0 && e.line.anchor == 0 && !e.line.is_empty() {
+            if let Some((parent, at)) = self.ws.place(row.key) {
+                self.ws.insert(parent, at, "");
+                self.done(None);
+                self.edit_new(row.uid, 0);
+            }
+            return;
+        }
+        // A quote's or a search's text is one line of its own: a new row comes after it, uncut.
+        let whole = self.ws.block(row.node).kind.is_some();
+        let (left, right) = if whole { (e.line.raw(), String::new()) } else { e.line.clone().split() };
+        let inside = self.open.contains(&row.uid) && self.ws.rows(row.node).next().is_some();
+        let new = self.ws.split(row.key, row.node, &left, &right, inside);
+        self.done(None);
+        let uid = self.uid(if inside { row.uid } else { row.up }, new);
+        self.edit_new(uid, 0);
+    }
+
+    fn indent(&mut self) {
+        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
+        let (row, caret) = (e.row.clone(), e.line.caret);
+        let Some(i) = self.rows.iter().position(|r| r.uid == row.uid) else { return };
+        let Some(above) = self.rows[..i].iter().rev().take_while(|r| r.depth >= row.depth).find(|r| r.up == row.up && !r.found).cloned() else { return };
+        let end = self.ws.node(above.node).children.len();
+        if self.ws.move_to(row.key, above.node, end) {
+            self.open.insert(above.uid);
+            self.done(None);
+            self.edit_new(self.uid(above.uid, row.key), caret);
+        }
+    }
+
+    fn outdent(&mut self) {
+        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
+        let (row, caret) = (e.row.clone(), e.line.caret);
+        let Some(up) = self.row(row.up).filter(|r| !r.found) else { return };
+        let Some((parent, at)) = self.ws.place(up.key) else { return };
+        if self.ws.move_to(row.key, parent, at + 1) {
+            self.done(None);
+            self.edit_new(self.uid(up.up, row.key), caret);
+        }
+    }
+
+    fn shift(&mut self, down: bool) {
+        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
+        let (row, caret) = (e.row.clone(), e.line.caret);
+        let Some((parent, _)) = self.ws.place(row.key) else { return };
+        let shown: Vec<Key> = self.ws.rows(parent).collect();
+        let Some(i) = shown.iter().position(|k| *k == row.key) else { return };
+        let Some(other) = i.checked_add_signed(if down { 1 } else { -1 }).and_then(|j| shown.get(j)) else { return };
+        let Some((_, at)) = self.ws.place(*other) else { return };
+        if self.ws.move_to(row.key, parent, if down { at + 1 } else { at }) {
+            self.done(None);
+            self.edit_new(row.uid, caret);
+        }
+    }
+
+    pub fn delete_row(&mut self) {
+        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
+        let row = e.row.clone();
+        let next = self.beside(row.uid, -1).map(|r| r.uid);
+        self.ws.end_typing();
+        self.ws.remove(row.key);
+        self.done(None);
+        self.edit = None;
+        self.rows = self.rows_of_page();
+        if let Some(r) = next.and_then(|u| self.row(u)) {
+            self.edit_row(&r, Part::Text, usize::MAX);
+        }
+    }
+
+    /// Backspace at a row's start, or Delete at its end: the two rows made one.
+    fn join(&mut self, forward: bool) {
+        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
+        let this = e.row.clone();
+        let Some(other) = self.beside(this.uid, if forward { 1 } else { -1 }) else { return };
+        let (into, from) = if forward { (this, other) } else { (other, this) };
+        self.ws.end_typing();
+        let b = self.ws.block(from.key).clone();
+        let empty = b.placement.is_none() && b.content.is_empty() && b.note.is_empty() && b.kind.is_none();
+        if from.key == from.node && empty && self.ws.node(from.key).children.is_empty() && self.ws.mentions(from.key).is_empty() {
+            self.ws.remove(from.key);
+            self.done(None);
+            return self.edit_new(into.uid, if forward { 0 } else { usize::MAX });
+        }
+        if into.key != into.node || from.key != from.node || from.found || into.found || !self.ws.can_join(into.key, from.key) {
+            return;
+        }
+        let at = Line::new(&self.ws.block(into.key).content).len();
+        self.ws.join(into.key, from.key);
+        if !self.ws.node(into.key).children.is_empty() {
+            self.open.insert(into.uid);
+        }
+        self.done(None);
+        self.edit_new(into.uid, at);
+    }
+
+    pub fn tick_task(&mut self, node: Key, make: bool) {
+        let task = match self.ws.block(node).task {
+            None if make => Some(Task::Todo),
+            None => return,
+            Some(Task::Todo) => Some(Task::Done),
+            Some(Task::Done) => Some(Task::Todo),
+        };
+        self.ws.end_typing();
+        self.ws.set_task(node, task);
+        self.done(None);
+    }
+
+    /// Several lines pasted: a row each, nested by their indent, bullets taken off.
+    fn paste(&mut self, text: &str) {
+        let Some(e) = &mut self.edit else { return };
+        let text = text.replace("\r\n", "\n");
+        let one = !text.trim_end_matches('\n').contains('\n');
+        if e.part == Part::Note || self.ws.block(e.row.node).is_code() || one {
+            e.line.insert(if one { text.trim_end_matches('\n') } else { &text });
+            return self.typed();
+        }
+        if e.part == Part::Title || e.row.found {
+            e.line.insert(&text.replace('\n', " "));
+            return self.typed();
+        }
+        self.ws.end_typing();
+        let row = e.row.clone();
+        let mut lines = text.lines().filter(|l| !l.trim().is_empty()).map(|l| {
+            let body = l.trim_start();
+            let indent: usize = l[..l.len() - body.len()].chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
+            let body = body.strip_prefix("- ").or_else(|| body.strip_prefix("* ")).or_else(|| body.strip_prefix("• ")).unwrap_or(body);
+            (indent, body.to_string())
+        });
+        let mut stack: Vec<(usize, Key)> = vec![];
+        let mut last = row.clone();
+        if e.line.is_empty() && let Some((indent, first)) = lines.next() {
+            self.ws.set_text(row.node, &first);
+            stack.push((indent, row.key));
+        }
+        for (indent, body) in lines {
+            while stack.len() > 1 && stack[stack.len() - 1].0 >= indent {
+                stack.pop();
+            }
+            let new = match stack.last() {
+                Some((i, parent)) if *i < indent => self.ws.insert(self.ws.shown(*parent), usize::MAX, &body),
+                Some(_) | None => {
+                    let Some((parent, at)) = self.ws.place(last.key) else { return };
+                    stack.clear();
+                    let new = self.ws.insert(parent, at + 1, &body);
+                    last.key = new;
+                    new
+                }
+            };
+            stack.push((indent, new));
+        }
+        self.done(None);
+        let uid = if last.key == row.key { row.uid } else { self.uid(row.up, last.key) };
+        self.edit_new(uid, usize::MAX);
+    }
+
+    pub fn undo(&mut self, forward: bool) {
+        let kept = self.edit.as_ref().map(|e| (e.row.uid, e.part));
+        let row = if forward { self.ws.redo() } else { self.ws.undo() };
+        self.changed_at = Some(self.now);
+        self.edit = None;
+        self.graph = None;
+        if matches!(self.page, Page::Node(k) if self.ws.get(k).is_none()) {
+            self.page = Page::Node(self.ws.home());
+        }
+        self.rows = self.rows_of_page();
+        let to = row.and_then(|k| self.rows.iter().find(|r| r.node == k || r.key == k).cloned());
+        if let Some(r) = to {
+            self.edit_row(&r, Part::Text, usize::MAX);
+        } else if let Some((r, part)) = kept.and_then(|(u, p)| Some((self.row(u)?, p))) {
+            self.edit_row(&r, part, usize::MAX);
+        }
+    }
+
+    // --- keys ----------------------------------------------------------------------------
+
+    pub fn keys(&mut self, ctx: &egui::Context) {
+        if self.palette.is_some() {
+            return;
+        }
+        let events = ctx.input(|i| i.events.clone());
+        for event in events {
+            if let Event::Key { key, physical_key, pressed: true, modifiers, .. } = &event
+                && self.shortcut(*key, *physical_key, *modifiers)
+            {
+                continue;
+            }
+            if self.edit.is_some() {
+                self.edit_event(&event, ctx);
+            }
+        }
+    }
+
+    fn shortcut(&mut self, key: K, physical: Option<K>, m: Modifiers) -> bool {
+        if m.alt && !m.command && key == K::ArrowLeft && self.edit.is_none() {
+            self.step(false);
+            return true;
+        }
+        if !m.command {
+            return false;
+        }
+        // A digit with Shift comes as its symbol, another on each keyboard.
+        let is = |k: K| key == k || physical == Some(k);
+        match () {
+            _ if key == K::Z => self.undo(m.shift),
+            _ if key == K::Y => self.undo(true),
+            _ if key == K::K || key == K::F => {
+                self.palette = Some((String::new(), 0));
+            }
+            _ if key == K::S => self.save(),
+            _ if is(K::OpenBracket) => self.step(false),
+            _ if is(K::CloseBracket) => self.step(true),
+            _ if is(K::Num1) && m.shift => self.go(Page::Day(dates::today())),
+            _ if is(K::Num1) => self.go(Page::Calendar),
+            _ if is(K::Num2) => self.go(Page::Node(self.ws.home())),
+            _ if is(K::Num3) => self.go(Page::Graph),
+            _ if is(K::Num5) => self.go(Page::Library),
+            _ if is(K::Num6) => self.go(Page::Tags),
+            _ => return false,
+        }
+        true
+    }
+
+    fn edit_event(&mut self, event: &Event, ctx: &egui::Context) {
+        let offers = self.offers();
+        let Some(e) = &mut self.edit else { return };
+        let lines = e.part == Part::Note || self.ws.block(e.row.node).is_code();
+        match event {
+            Event::Text(t) if !t.chars().all(char::is_control) => {
+                e.shut &= !t.contains(['@', '#']);
+                e.pick = 0;
+                e.line.insert(t);
+                self.typed();
+            }
+            Event::Paste(t) => self.paste(t),
+            Event::Copy => {
+                let raw = e.line.selected_raw();
+                if !raw.is_empty() {
+                    ctx.copy_text(raw);
+                }
+            }
+            Event::Cut => {
+                let raw = e.line.selected_raw();
+                if !raw.is_empty() {
+                    ctx.copy_text(raw);
+                    e.line.delete_selection();
+                    self.typed();
+                }
+            }
+            Event::Ime(ImeEvent::Preedit { text, .. }) => {
+                if !text.is_empty() {
+                    e.line.delete_selection();
+                }
+                e.preedit = text.clone();
+            }
+            Event::Ime(ImeEvent::Commit(text)) => {
+                e.preedit.clear();
+                e.line.insert(text);
+                self.typed();
+            }
+            Event::Key { key, pressed: true, modifiers: m, .. } => {
+                if let Some((from, list)) = &offers {
+                    match key {
+                        K::ArrowDown => return e.pick = (e.pick + 1) % list.len(),
+                        K::ArrowUp => return e.pick = (e.pick + list.len() - 1) % list.len(),
+                        K::Enter | K::Tab if !m.any() => {
+                            let offer = list[e.pick.min(list.len() - 1)].clone();
+                            return self.take(*from, offer);
+                        }
+                        K::Escape => return e.shut = true,
+                        _ => {}
+                    }
+                }
+                self.edit_key(*key, *m, lines);
+            }
+            _ => {}
+        }
+    }
+
+    fn edit_key(&mut self, key: K, m: Modifiers, lines: bool) {
+        let Some(e) = &mut self.edit else { return };
+        // A word at a time is Alt on a Mac and Ctrl elsewhere.
+        let word = if cfg!(target_os = "macos") { m.alt } else { m.ctrl };
+        let to_edge = m.mac_cmd;
+        e.since = self.now;
+        if !matches!(key, K::ArrowUp | K::ArrowDown) {
+            e.goal = None;
+        }
+        match key {
+            K::ArrowLeft | K::ArrowRight if !to_edge => {
+                let right = key == K::ArrowRight;
+                let edge = if right { e.line.len() } else { 0 };
+                e.scroll = true;
+                if e.line.caret == edge && e.line.selection().is_empty() && !m.shift {
+                    self.step_row(if right { 1 } else { -1 }, None);
+                } else {
+                    e.line.move_by(right, word, m.shift);
+                }
+            }
+            K::Home | K::End | K::ArrowLeft | K::ArrowRight => {
+                let end = matches!(key, K::End | K::ArrowRight);
+                let at = e.laid.as_ref().filter(|_| !m.command).map_or(if end { e.line.len() } else { 0 }, |l| l.row_edge(e.line.caret, end));
+                e.line.place(at, m.shift);
+            }
+            K::ArrowUp | K::ArrowDown if m.command && m.shift => self.shift(key == K::ArrowDown),
+            K::ArrowUp | K::ArrowDown => {
+                let down = key == K::ArrowDown;
+                let x = e.goal.unwrap_or_else(|| e.laid.as_ref().map_or(0.0, |l| l.caret(e.line.caret).left()));
+                e.goal = Some(x);
+                e.scroll = true;
+                match e.laid.as_ref().and_then(|l| l.vertical(e.line.caret, down, x)) {
+                    Some(at) => e.line.place(at, m.shift),
+                    None if m.shift => e.line.place(if down { usize::MAX } else { 0 }, true),
+                    None => drop(self.step_row(if down { 1 } else { -1 }, Some(x))),
+                }
+            }
+            K::Backspace if m.command && m.shift => self.delete_row(),
+            K::Backspace | K::Delete => {
+                let forward = key == K::Delete;
+                if e.line.delete(forward, word) {
+                    self.typed();
+                } else if !lines {
+                    self.join(forward);
+                }
+            }
+            K::Enter if m.command => {
+                let node = e.row.node;
+                self.tick_task(node, true);
+            }
+            K::Enter if m.alt => {
+                let (row, part) = (e.row.clone(), e.part);
+                match part {
+                    Part::Text => self.edit_row(&row, Part::Note, usize::MAX),
+                    Part::Note => self.edit_row(&row, Part::Text, usize::MAX),
+                    Part::Title => {}
+                }
+            }
+            K::Enter if lines => {
+                e.line.insert("\n");
+                self.typed();
+            }
+            K::Enter => self.enter(),
+            K::Tab if lines && e.part == Part::Text => {
+                e.line.insert("    ");
+                self.typed();
+            }
+            K::Tab if m.shift => self.outdent(),
+            K::Tab => self.indent(),
+            K::Escape if e.part == Part::Note => {
+                let row = e.row.clone();
+                self.edit_row(&row, Part::Text, usize::MAX);
+            }
+            K::Escape => self.end_edit(),
+            K::A if m.command => e.line.select_all(),
+            K::B if m.command => {
+                e.line.toggle_mark("*");
+                self.typed();
+            }
+            K::I if m.command => {
+                e.line.toggle_mark("/");
+                self.typed();
+            }
+            K::E if m.command => {
+                e.line.toggle_mark("~");
+                self.typed();
+            }
+            K::Period if m.command => {
+                let node = e.row.node;
+                self.go_node(node);
+            }
+            K::Space if m.command => {
+                let uid = e.row.uid;
+                self.toggle(uid);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn toggle(&mut self, uid: u64) {
+        if !self.open.remove(&uid) {
+            self.open.insert(uid);
+        }
+    }
+
+    /// Puts the dragged row before, after or inside another.
+    pub fn drop_row(&mut self, on: &Row, place: crate::outline::Drop) {
+        let Some(row) = self.drag.take() else { return };
+        if row.uid == on.uid || row.found {
+            return;
+        }
+        let (parent, at) = match place {
+            crate::outline::Drop::Inside => (on.node, 0),
+            _ => match self.ws.place(on.key) {
+                Some((p, i)) => (p, if place == crate::outline::Drop::After { i + 1 } else { i }),
+                None => return,
+            },
+        };
+        self.end_edit();
+        if self.ws.move_to(row.key, parent, at) {
+            if place == crate::outline::Drop::Inside {
+                self.open.insert(on.uid);
+            }
+            self.done(None);
+        } else {
+            self.say("A node can't go inside itself.");
+        }
+    }
+}
+
+impl eframe::App for Aleph {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.show(ui);
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if self.ws.is_dirty() {
+            self.save();
+        }
+    }
+}

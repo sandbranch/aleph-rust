@@ -1,0 +1,38 @@
+* Boat restoration  :project:
+:PROPERTIES:
+:ID: 01a283ec-6f40-7000-a000-00000000000e
+:status: In progress
+:started: [[id:00000000-0000-0000-0003-000020261201][2026-12-01 Tuesday]]
+:END:
+A 1962 clinker dinghy, four meters, larch on oak.
+** TODO Replace the two cracked planks
+:PROPERTIES:
+:ID: 01a24b4e-b8a0-7000-a000-000000000017
+:END:
+*** Larch, 9 mm, from [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
+:PROPERTIES:
+:ID: 01a25075-ff00-7000-a000-000000000018
+:END:
+** TODO New sail
+:PROPERTIES:
+:ID: 01a2559d-4560-7000-a000-000000000019
+:END:
+*** Ask [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]] for a price
+:PROPERTIES:
+:ID: 01a25ac4-8bc0-7000-a000-00000000001a
+:END:
+** DONE Strip the old paint
+:PROPERTIES:
+:ID: 01a25feb-d220-7000-a000-00000000001b
+:END:
+*   :snippet:
+:PROPERTIES:
+:ID: 01a29362-4260-7000-a000-000000000011
+:KIND: code
+:END:
+#+begin_src python
+def grits(start=80, stop=240):
+    while start <= stop:
+        yield start
+        start = round(start * 1.5)
+#+end_src
