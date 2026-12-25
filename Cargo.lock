@@ -164,6 +164,7 @@ version = "0.2.0"
 dependencies = [
  "aleph-core",
  "aleph-meaning",
+ "arboard",
  "chrono",
  "earcut",
  "eframe",

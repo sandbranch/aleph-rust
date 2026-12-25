@@ -5,6 +5,7 @@ use crate::app::{Aleph, Page, Part, Row};
 use crate::ask::Ask;
 use aleph_core::Key;
 use aleph_core::dates;
+use aleph_core::org::Task;
 use eframe::egui::{self, Key as K, Modifiers};
 
 pub struct Action {
@@ -68,6 +69,13 @@ pub const ACTIONS: &[Action] = &[
     any("outline.expand-level", "Expand a level", "Ctrl+Alt+ArrowRight"),
     any("outline.collapse-level", "Collapse a level", "Ctrl+Alt+ArrowLeft"),
     any("outline.collapse-all", "Collapse all", ""),
+    any("text.bold", "Bold", "Ctrl+B"),
+    any("text.italic", "Italic", "Ctrl+I"),
+    any("text.underline", "Underline", "Ctrl+U"),
+    any("text.strike", "Strikethrough", "Ctrl+Shift+X"),
+    any("text.code", "Code", "Ctrl+E"),
+    any("text.highlight", "Highlight", "Ctrl+Shift+H"),
+    any("text.clear", "Clear formatting", ""),
     any("page.view", "View of this page…", ""),
     any("page.history", "History of this page", ""),
     any("page.markdown", "Copy the page as Markdown", ""),
@@ -126,6 +134,11 @@ impl Aleph {
         }
         if !m.any() && self.edit.is_some() {
             return false;
+        }
+        // Ctrl+Enter leaves a code block.
+        if m.command && !m.shift && !m.alt && key == K::Enter && let Some(row) = self.edit.as_ref().filter(|e| e.part == Part::Text && self.ws.block(e.row.node).is_code()).map(|e| e.row.clone()) {
+            self.new_below(&row);
+            return true;
         }
         let lines = self.edit.as_ref().is_some_and(|e| e.part == Part::Note || self.ws.block(e.row.node).is_code());
         if lines && !m.command && matches!(key, K::Tab | K::Enter) && !m.alt {
@@ -191,7 +204,7 @@ impl Aleph {
         let Some((rows, caret)) = self.movable() else { return };
         let first = &rows[0];
         let Some(i) = self.rows.iter().position(|r| r.uid == first.uid) else { return };
-        let Some(above) = self.rows[..i].iter().rev().take_while(|r| r.depth >= first.depth).find(|r| r.up == first.up && !r.found).cloned() else { return };
+        let Some(above) = self.rows[..i].iter().rev().take_while(|r| r.depth >= first.depth).find(|r| r.up == first.up && !r.found).cloned() else { return self.ring(first.uid) };
         let mut out = vec![];
         for r in rows.iter().filter(|r| r.up == first.up) {
             let end = self.ws.node(above.node).children.len();
@@ -205,9 +218,9 @@ impl Aleph {
         }
     }
 
-    fn outdent(&mut self) {
+    pub(crate) fn outdent(&mut self) {
         let Some((rows, caret)) = self.movable() else { return };
-        let Some(up) = self.row(rows[0].up).filter(|r| !r.found) else { return };
+        let Some(up) = self.row(rows[0].up).filter(|r| !r.found) else { return self.ring(rows[0].uid) };
         let Some((parent, mut at)) = self.ws.place(up.key) else { return };
         let mut out = vec![];
         for r in rows.iter().filter(|r| r.up == up.uid) {
@@ -225,6 +238,7 @@ impl Aleph {
         let Some((rows, caret)) = self.movable() else { return };
         let Some((parent, _)) = self.ws.place(rows[0].key) else { return };
         if self.ws.setting(parent, "SORT").is_some() {
+            self.ring(rows[0].uid);
             return self.say("This list is sorted, so its rows keep their order. Its View can put it back in the order you gave it.");
         }
         let shown: Vec<Key> = self.ws.rows(parent).collect();
@@ -232,7 +246,7 @@ impl Aleph {
         let places: Vec<usize> = rows.iter().filter_map(|r| at(r.key)).collect();
         let (Some(first), Some(last)) = (places.iter().min(), places.iter().max()) else { return };
         // The one row they go past moves instead, so the chosen ones stay together.
-        let Some(other) = (if down { shown.get(last + 1) } else { first.checked_sub(1).and_then(|i| shown.get(i)) }) else { return };
+        let Some(other) = (if down { shown.get(last + 1) } else { first.checked_sub(1).and_then(|i| shown.get(i)) }) else { return self.ring(rows[0].uid) };
         let Some((_, to)) = self.ws.place(shown[if down { *first } else { *last }]) else { return };
         if self.ws.move_to(*other, parent, if down { to } else { to + 1 }) {
             let kept: Vec<(u64, Key)> = rows.iter().map(|r| (r.up, r.key)).collect();
@@ -262,6 +276,11 @@ impl Aleph {
         let next = before.and_then(|u| self.row(u)).or_else(|| after.and_then(|u| self.row(u)));
         match next {
             Some(r) if editing => self.edit_row(&r, Part::Text, usize::MAX),
+            None if editing => {
+                if let Some(k) = self.title_key() {
+                    self.edit_row(&self.title_row(k), Part::Title, usize::MAX);
+                }
+            }
             Some(r) if self.menu.is_none() => self.select(r.uid, false),
             _ => {}
         }
@@ -291,29 +310,53 @@ impl Aleph {
     pub fn select_key(&mut self, key: K, m: Modifiers) {
         let Some(head) = self.head else { return };
         match key {
-            K::ArrowUp | K::ArrowDown => {
+            K::ArrowUp | K::ArrowDown if m.shift => {
                 if let Some(r) = self.beside(head, if key == K::ArrowDown { 1 } else { -1 }) {
-                    self.select(r.uid, m.shift);
+                    self.select(r.uid, true);
                 }
             }
-            K::Enter => {
-                if let Some(r) = self.row(head) {
+            // The caret goes back to the row the choice began in, or to an end of what the pointer chose.
+            K::ArrowUp | K::ArrowDown | K::Enter => {
+                let chosen: Vec<Row> = self.rows.iter().filter(|r| self.selected.contains(&r.uid)).cloned().collect();
+                let from = self.origin.and_then(|(u, c)| Some((self.row(u)?, c)));
+                let end = if key == K::ArrowUp { chosen.first() } else { chosen.last() };
+                if let Some((r, caret)) = from.or_else(|| Some((end?.clone(), usize::MAX))) {
                     self.selected.clear();
-                    self.edit_row(&r, Part::Text, usize::MAX);
+                    self.edit_row(&r, Part::Text, caret);
                 }
             }
             K::Backspace | K::Delete => self.delete_rows(false),
             K::Escape => self.selected.clear(),
-            K::A if m.command => self.select_all(),
+            K::A if m.command => self.widen(),
             _ => {}
         }
     }
 
-    pub fn select_all(&mut self) {
-        self.end_edit();
-        self.selected = self.rows.iter().map(|r| r.uid).collect();
-        self.anchor = self.rows.first().map(|r| r.uid);
-        self.head = self.rows.last().map(|r| r.uid);
+    /// Chooses more: the rows beside, then the row above them, then the rows
+    /// beside that, up to every row of the page. A row brings its branch.
+    pub fn widen(&mut self) {
+        let from = self.targets();
+        self.edit = None;
+        self.rows = self.rows_of_page();
+        let Some(first) = from.iter().min_by_key(|r| r.depth) else { return };
+        let beside: Vec<u64> = match self.row(first.uid) {
+            Some(_) => self.rows.iter().filter(|r| r.up == first.up).map(|r| r.uid).collect(),
+            // From the title: every row of the page.
+            None => self.rows.iter().filter(|r| r.depth == 0).map(|r| r.uid).collect(),
+        };
+        let had = !self.selected.is_empty() && beside.iter().all(|u| self.selected.contains(u));
+        let mut chosen = match self.row(first.up) {
+            Some(up) if had => vec![up.uid],
+            _ => beside,
+        };
+        for r in &self.rows {
+            if chosen.contains(&r.up) && !chosen.contains(&r.uid) {
+                chosen.push(r.uid);
+            }
+        }
+        let ends: Vec<u64> = self.rows.iter().filter(|r| chosen.contains(&r.uid)).map(|r| r.uid).collect();
+        (self.anchor, self.head) = (ends.first().copied(), ends.last().copied());
+        self.selected = ends;
     }
 
     fn wrap(&mut self, rows: &[Row]) {
@@ -364,9 +407,13 @@ impl Aleph {
             ("row.add-tag", Some(_)) => self.ask(Ask::Tag(rows.iter().map(|r| r.node).collect())),
             ("row.add-field", Some(r)) => self.ask(Ask::Field(r.node)),
             ("row.checkbox", Some(_)) => {
-                let all = rows.iter().all(|r| self.ws.block(r.node).task.is_some());
-                for r in rows {
-                    self.ws.set_box(r.node, (!all).then(|| self.ws.block(r.node).task.unwrap_or(aleph_core::org::Task::Todo)));
+                // None, to do, done, and none again; of several, the least done leads.
+                let states: Vec<_> = rows.iter().map(|r| self.ws.block(r.node).task).collect();
+                let next = if states.contains(&None) { Some(Task::Todo) } else if states.contains(&Some(Task::Todo)) { Some(Task::Done) } else { None };
+                for (r, had) in rows.iter().zip(states) {
+                    if had.is_none() || next != Some(Task::Todo) {
+                        self.ws.set_box(r.node, next);
+                    }
                 }
                 self.done(None);
             }
@@ -379,10 +426,21 @@ impl Aleph {
             ("row.move-to", Some(_)) => self.ask(Ask::Move(rows.iter().filter(|r| !r.found).map(|r| r.key).collect())),
             ("row.place-in", Some(_)) => self.ask(Ask::Place(rows.iter().map(|r| r.node).collect())),
             ("row.duplicate", Some(_)) => {
+                // The copies of rows that stand together go after the last of them.
                 let mut last = None;
-                for r in rows.iter().rev().filter(|r| !r.found) {
-                    if let Some(new) = self.ws.duplicate(r.key) {
-                        last = Some((r.up, new));
+                let own: Vec<&Row> = rows.iter().filter(|r| !r.found).collect();
+                let runs: Vec<Vec<Key>> = own.chunk_by(|a, b| matches!((self.ws.place(a.key), self.ws.place(b.key)), (Some(a), Some(b)) if a.0 == b.0 && a.1 + 1 == b.1)).map(|run| run.iter().map(|r| r.key).collect()).collect();
+                for run in runs {
+                    let Some(mut after) = run.last().copied() else { continue };
+                    for key in run {
+                        let up = own.iter().find(|r| r.key == key).map_or(0, |r| r.up);
+                        if let (Some(new), Some((parent, at))) = (self.ws.duplicate(key), self.ws.place(after)) {
+                            // The copy itself may stand between the row and where it goes.
+                            let at = self.ws.place(after).map_or(at, |p| p.1);
+                            self.ws.move_to(new, parent, at + 1);
+                            after = new;
+                            last = Some((up, new));
+                        }
                     }
                 }
                 self.done(None);
@@ -408,7 +466,19 @@ impl Aleph {
                     _ => None,
                 };
                 for r in &rows {
+                    let b = self.ws.block(r.node).clone();
                     self.ws.turn_into(r.node, kind);
+                    // Code turned to text is a row a line.
+                    if b.is_code() && kind.is_none() {
+                        self.ws.set_note(r.node, &b.note);
+                        let lines = aleph_core::clip::plain_lines(&b.content, true);
+                        self.ws.set_text(r.node, &aleph_core::inline::from_text(&lines[0]));
+                        if let Some((parent, at)) = self.ws.place(r.key) {
+                            for (i, l) in lines.iter().enumerate().skip(1) {
+                                self.ws.insert(parent, at + i, &aleph_core::inline::from_text(l));
+                            }
+                        }
+                    }
                 }
                 self.done(None);
                 self.refresh();
@@ -436,7 +506,7 @@ impl Aleph {
             ("row.move-up", _) => self.shift(false),
             ("row.move-down", _) => self.shift(true),
             ("row.new-child", Some(r)) => {
-                let new = self.ws.insert(r.node, usize::MAX, "");
+                let new = self.ws.insert(r.node, 0, "");
                 self.open.insert(r.uid);
                 self.done(None);
                 self.selected.clear();
@@ -450,6 +520,7 @@ impl Aleph {
             ("outline.expand-level", _) => self.level(true),
             ("outline.collapse-level", _) => self.level(false),
             ("outline.collapse-all", _) => self.open.clear(),
+            (_, _) if id.starts_with("text.") => self.style(id),
             ("page.view", _) => match self.page_node() {
                 Some(k) => self.ask(Ask::View(k)),
                 None => self.say("This page has no view of its own."),

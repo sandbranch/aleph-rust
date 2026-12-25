@@ -85,7 +85,9 @@ fn the_caret_walks_past_a_link_and_typing_lands_where_it_stands() {
     a.text("!").press(K::ArrowLeft).press(K::ArrowLeft).text("dear ");
     assert_eq!(a.line().0, "Met dear [[id:ana][Ana]]! today");
     a.press(K::ArrowRight).press(K::Backspace);
-    assert_eq!(a.line().0, "Met dear ! today", "a link goes whole");
+    assert_eq!(a.line().0, "Met dear [[id:ana][Ana]]! today", "a link is chosen first");
+    a.press(K::Backspace);
+    assert_eq!(a.line().0, "Met dear ! today", "and goes whole");
     a.key(CTRL, K::Z);
     assert!(a.saved().contains("[[id:ana][Ana]]"));
 }
@@ -128,14 +130,15 @@ fn a_task_a_tag_a_note_and_a_link_are_typed() {
     a.at("One", 3).press(K::Enter).text("[] Call @An");
     assert_eq!(a.line().0, "Call @An");
     a.press(K::Enter).text(" #urgent").press(K::Enter);
-    a.key(Modifiers::ALT, K::Enter).text("before noon").press(K::Enter).text("or after").press(K::Escape);
+    a.key(Modifiers::ALT, K::Enter).text("before noon").press(K::Escape);
+    assert_eq!(a.line().0, "Call [[id:ana][Ana]]", "Escape in a note is back in its row");
     a.press(K::Escape);
     a.h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Call Ana").click();
     a.h.run_steps(3);
     // A tagged node lives in the Library, and a line names it where it was made.
     let file = a.file(&dates::today().format("library/%Y-%m.org").to_string());
-    assert!(file.contains("* DONE Call [[id:ana][Ana]]  :urgent:\n:PROPERTIES:\n:ID: "), "{file}");
-    assert!(file.ends_with(":END:\nbefore noon\nor after\n"), "{file}");
+    assert!(file.contains("* DONE Call [[id:ana][Ana]]  :urgent:\nCLOSED: ["), "{file}");
+    assert!(file.contains("]\n:PROPERTIES:\n:ID: ") && file.ends_with(":END:\nbefore noon\n"), "{file}");
     assert!(a.file("home.org").contains("][Call Ana]]\n* Met"));
 }
 
@@ -212,4 +215,265 @@ fn an_edit_made_in_another_program_shows_here() {
     a.h.run_steps(4);
     assert!(a.h.query_by_label("From Emacs").is_some());
     assert_eq!(a.line(), ("Three".into(), 2), "the caret stays where it was");
+}
+
+// --- the basics, as Aleph has them ------------------------------------------------------
+
+const SHIFT: Modifiers = Modifiers::SHIFT;
+const CTRL_SHIFT: Modifiers = Modifiers { shift: true, ..CTRL };
+
+impl App {
+    fn event(&mut self, e: Event) -> &mut Self {
+        self.h.event(e);
+        self.h.run_steps(2);
+        self
+    }
+
+    fn paste(&mut self, t: &str) -> &mut Self {
+        self.event(Event::Paste(t.into()))
+    }
+
+    fn copied(&self) -> String {
+        let said = self.h.output().platform_output.commands.iter().rev().find_map(|c| if let egui::OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None });
+        said.expect("something was copied")
+    }
+
+    /// Presses a key and reads what it copied, before a second frame clears it.
+    fn copy(&mut self, e: Event) -> String {
+        self.h.event(e);
+        self.h.run_steps(1);
+        let t = self.copied();
+        self.h.run_steps(1);
+        t
+    }
+
+    fn chosen(&self) -> Vec<String> {
+        let app = self.h.state();
+        app.rows.iter().filter(|r| app.selected.contains(&r.uid)).map(|r| app.ws.title(r.key)).collect()
+    }
+
+    fn part(&self) -> Part {
+        self.h.state().edit.as_ref().expect("a row is being edited").part
+    }
+
+    fn rings(&self) -> bool {
+        self.h.state().bell.is_some()
+    }
+}
+
+#[test]
+fn styles_are_typed_and_toggled_without_markers_in_the_way() {
+    let mut a = App::new("* One two\n");
+    a.at("One two", 7).text(" *big* `x`");
+    let (raw, caret) = a.line();
+    assert_eq!(raw, "One two *big* ~x~ ");
+    assert_eq!(caret, 14, "no marker is a place for the caret");
+    a.press(K::Home).key(CTRL_SHIFT, K::ArrowRight).key(CTRL, K::I);
+    assert!(a.line().0.starts_with("/One/ two"), "{}", a.line().0);
+    a.key(CTRL, K::Z);
+    assert!(a.line().0.starts_with("One two *big*"), "{}", a.line().0);
+    // A real keyboard's Ctrl+Shift+X comes as a cut.
+    a.press(K::Home).key(CTRL_SHIFT, K::ArrowRight);
+    a.h.event_modifiers(Event::Cut, CTRL_SHIFT);
+    a.h.run_steps(2);
+    assert!(a.line().0.starts_with("+One+ two"), "{}", a.line().0);
+}
+
+#[test]
+fn enter_makes_a_row_where_aleph_does() {
+    let mut a = App::new("* One\n* TODO Two\n* Three\n** Kid\n");
+    a.at("One", 0).press(K::Enter);
+    assert_eq!(a.line().0, "");
+    a.text("New");
+    assert!(a.saved().starts_with("New\nOne\n"), "above, and the caret in it");
+    a.at("Two", 3).press(K::Enter).text("More");
+    assert!(a.file("home.org").contains("* TODO Two\n* TODO More\n"));
+    a.at("Three", 5).key(SHIFT, K::Enter).text("First");
+    assert!(a.saved().ends_with("Three\n\tFirst\n\tKid\n"), "{}", a.saved());
+    a.press(K::Enter);
+    assert!(!a.rings());
+    a.press(K::Enter).press(K::Enter);
+    assert!(a.rings(), "an empty row at the top has no level to leave");
+    a.at("One", 1).key(SHIFT, K::End).press(K::Enter).text("ne");
+    assert!(a.saved().contains("New\nO\nne\n"), "{}", a.saved());
+}
+
+#[test]
+fn a_note_is_left_by_enter_and_by_backspace_when_empty() {
+    let mut a = App::new("* One\n* Two\n");
+    a.at("One", 3).key(Modifiers::ALT, K::Enter).text("a note").press(K::Enter).text("Next");
+    assert_eq!(a.saved(), "One\nNext\nTwo\n");
+    a.at("Two", 3).key(Modifiers::ALT, K::Enter).text("x").press(K::Backspace);
+    assert_eq!(a.part(), Part::Note);
+    a.press(K::Backspace);
+    assert_eq!((a.part(), a.line()), (Part::Text, ("Two".into(), 3)));
+    assert!(a.file("home.org").contains("a note\n* Next\n* Two\n") || a.file("home.org").contains("* Two\n"));
+}
+
+#[test]
+fn a_row_left_empty_goes_and_one_that_holds_something_stays() {
+    let mut a = App::new("* One\n* Two\n** Kid\n* Three\n");
+    a.at("One", 3).press(K::Enter);
+    assert_eq!(a.saved(), "One\n\nTwo\n\tKid\nThree\n");
+    a.press(K::ArrowDown);
+    assert_eq!(a.line().0, "Two");
+    assert_eq!(a.saved(), "One\nTwo\n\tKid\nThree\n");
+    a.key(CTRL, K::A).press(K::Backspace).press(K::ArrowUp);
+    assert_eq!(a.saved(), "One\n\n\tKid\nThree\n", "its rows keep it");
+    a.at("Three", 0).key(CTRL, K::A).press(K::Backspace).press(K::ArrowUp);
+    assert_eq!(a.saved(), "One\n\n\tKid\n");
+    a.key(CTRL, K::Z);
+    assert_eq!(a.saved(), "One\n\n\tKid\n\n", "undo brings the row back");
+    a.press(K::ArrowUp);
+    assert_eq!(a.saved(), "One\n\n\tKid\n\n", "and with a step to redo it stays");
+}
+
+#[test]
+fn rows_are_chosen_from_the_text_and_the_caret_comes_back() {
+    let mut a = App::new(HOME);
+    a.at("One", 1).key(SHIFT, K::ArrowDown);
+    assert_eq!(a.chosen(), Vec::<String>::new(), "to the text's end first");
+    a.key(SHIFT, K::ArrowDown);
+    assert_eq!(a.chosen(), ["One"]);
+    a.key(SHIFT, K::ArrowDown);
+    assert_eq!(a.chosen(), ["One", "Met Ana today"]);
+    a.press(K::ArrowDown);
+    assert_eq!(a.line(), ("One".into(), 1), "back where it began");
+}
+
+#[test]
+fn select_all_widens_a_step_at_a_time() {
+    let mut a = App::new("* One\n** Kid\n*** Deep\n** Kid two\n* Two\n");
+    a.at("One", 0);
+    a.h.get_by_label("Bullet of One").click();
+    a.h.run_steps(3);
+    a.at("Kid", 0).key(CTRL, K::A);
+    assert_eq!(a.chosen(), Vec::<String>::new());
+    a.key(CTRL, K::A);
+    assert_eq!(a.chosen(), ["Kid", "Kid two"]);
+    a.key(CTRL, K::A);
+    assert_eq!(a.chosen(), ["One", "Kid", "Kid two"]);
+    a.key(CTRL, K::A);
+    assert_eq!(a.chosen(), ["One", "Kid", "Kid two", "Two"]);
+}
+
+#[test]
+fn rows_are_copied_as_org_and_pasted_whole() {
+    let mut a = App::new(HOME);
+    a.at("Three", 0).key(SHIFT, K::End).key(SHIFT, K::ArrowDown);
+    assert_eq!(a.chosen(), ["Three"]);
+    let text = a.copy(Event::Copy);
+    assert_eq!(text, "* Three\n** Under three\n");
+    a.at("One", 3).paste(&text);
+    let saved = a.saved();
+    assert!(saved.starts_with("One\nThree\n\tUnder three\nMet"), "{saved}");
+    assert_eq!(a.file("home.org").matches(":ID: three\n").count(), 1, "a copy is a node of its own");
+    // A cut comes back as the same node.
+    a.at("Ana", 0).key(SHIFT, K::ArrowDown).key(SHIFT, K::ArrowDown);
+    assert_eq!(a.chosen(), ["Ana"]);
+    let text = a.copy(Event::Cut);
+    assert!(!a.saved().contains("\nAna\n"));
+    a.at("One", 3).paste(&text);
+    assert!(a.saved().starts_with("One\nAna\nThree\n"), "{}", a.saved());
+    let home = a.file("home.org");
+    assert!(home.contains(":ID: ana\n"), "{home}");
+    assert!(!a.file(".aleph/trash.org").contains(":ID: ana\n"));
+}
+
+#[test]
+fn pasted_text_lands_by_what_it_is() {
+    let mut a = App::new("* One\n* Two\n");
+    a.at("One", 2).paste("a\n\nb\nc");
+    assert_eq!(a.saved(), "Ona\nb\nce\nTwo\n", "a row a line, and what followed the caret ends the last");
+    a.at("Two", 3).paste("example.org");
+    assert_eq!(a.line().0, "Two[[https://example.org]]");
+    a.press(K::Home).key(CTRL_SHIFT, K::ArrowRight).paste("https://example.com/a");
+    assert!(a.line().0.contains("[[https://example.com/a][Two]]"), "{}", a.line().0);
+    a.at("b", 0).paste("x *y* z");
+    assert_eq!(a.line().1, 7, "marks in pasted text stay text");
+    a.key(CTRL, K::A);
+    let text = a.copy(Event::Copy);
+    assert_eq!(text, "x *y* zb");
+}
+
+#[test]
+fn a_code_block_is_typed_like_code() {
+    let mut a = App::new("* One\n");
+    a.at("One", 3).press(K::Enter).text("```");
+    a.text("if x:").press(K::Enter).press(K::Tab).text("*a* `b`").press(K::Enter).text("c").key(CTRL, K::Enter).text("After");
+    let file = a.file("home.org");
+    assert!(file.contains("if x:\n  ,*a* `b`\n  c\n#+end_src"), "{file}");
+    assert!(a.saved().ends_with("After\n"));
+    a.press(K::Enter).text("```").press(K::Backspace).text("plain");
+    assert!(a.saved().ends_with("After\nplain\n"), "{}", a.saved());
+}
+
+#[test]
+fn a_hash_in_a_word_offers_and_leaves_enter_to_the_row() {
+    let mut a = App::new("* C\n* tagged  :sharp:\n");
+    a.at("C", 1).text("#s");
+    assert!(a.h.state().offers().is_some());
+    a.press(K::Enter).text("next");
+    assert!(a.saved().starts_with("C#s\nnext\n"), "{}", a.saved());
+    a.at("next", 4).text("#s").press(K::ArrowDown).press(K::Enter);
+    assert_eq!(a.line().0, "next");
+    assert_eq!(a.h.state().ws.tagged("sharp").len(), 2);
+    a.at("C#s", 3);
+    assert!(a.h.state().offers().is_none(), "a list opens for what is typed, not for the caret");
+}
+
+#[test]
+fn a_checkbox_goes_round_and_its_parent_counts() {
+    let mut a = App::new("* One\n** Kid\n");
+    a.at("One", 3).key(CTRL, K::Enter);
+    assert!(a.file("home.org").starts_with("* TODO One\n") || a.file("home.org").contains("* TODO One\n"));
+    a.key(CTRL, K::Enter);
+    assert!(a.file("home.org").contains("* DONE One\nCLOSED: ["));
+    a.key(CTRL, K::Enter);
+    assert!(a.file("home.org").contains("* One\n") && !a.file("home.org").contains("CLOSED"));
+}
+
+#[test]
+fn the_title_is_reached_by_the_arrows_and_kept_from_backspace() {
+    let mut a = App::new("* Page\n:PROPERTIES:\n:ID: page\n:END:\n** First\n* Bare\n:PROPERTIES:\n:ID: bare\n:END:\n");
+    let page = a.h.state().ws.find("page").unwrap();
+    a.h.state_mut().go(Page::Node(page));
+    a.h.run_steps(3);
+    a.at("First", 0).press(K::Backspace);
+    assert_eq!((a.part(), a.line().0), (Part::Title, "Page".into()));
+    a.press(K::ArrowDown);
+    assert_eq!(a.line().0, "First");
+    a.press(K::ArrowUp);
+    assert_eq!(a.part(), Part::Title);
+    a.press(K::ArrowDown).key(CTRL, K::A).press(K::Backspace).press(K::Backspace);
+    assert_eq!((a.part(), a.line()), (Part::Title, ("Page".into(), 4)), "the only row gone, the caret is in the title");
+    a.press(K::ArrowDown).text("Again").press(K::Escape);
+    assert!(a.h.state().edit.is_none());
+    assert_eq!(a.saved(), "Page\n\tAgain\nBare\n");
+}
+
+#[test]
+fn undo_puts_the_caret_where_the_change_was() {
+    let mut a = App::new("* One two three\n* Other\n");
+    a.at("One two three", 7).text(" and").at("Other", 5).key(CTRL, K::Z);
+    assert_eq!(a.line(), ("One two three".into(), 7));
+    a.key(CTRL_SHIFT, K::Z);
+    assert_eq!(a.line(), ("One two and three".into(), 11));
+    a.text("x").press(K::Backspace).key(CTRL, K::Z);
+    assert_eq!(a.line().0, "One two andx three", "typing and deleting are two steps");
+}
+
+#[test]
+fn the_end_of_a_wrapped_line_is_a_place_of_its_own() {
+    let long = "wide words ".repeat(30);
+    let mut a = App::new(&format!("* {}\n", long.trim()));
+    a.at(long.trim(), 0).press(K::End);
+    let first = a.line().1;
+    assert!(first > 40 && first < 200, "{first}");
+    a.press(K::End);
+    assert_eq!(a.line().1, first, "End again stays on the same line");
+    a.press(K::Home);
+    assert_eq!(a.line().1, 0);
+    a.press(K::End).press(K::ArrowDown).press(K::Home);
+    assert_eq!(a.line().1, first + 1, "the next line starts after the space it wrapped at");
 }

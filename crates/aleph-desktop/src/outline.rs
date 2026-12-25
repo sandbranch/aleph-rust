@@ -338,7 +338,7 @@ struct Acts {
     open: Option<Key>,
     page: Option<Page>,
     follow: Option<Target>,
-    edit: Option<(Row, Part, usize)>,
+    edit: Option<(Row, Part, (usize, bool))>,
     tick: Option<Key>,
     drop: Option<(Row, Drop)>,
     add: Option<(Option<Key>, u64, usize)>,
@@ -415,8 +415,11 @@ impl Aleph {
             self.went = to;
             return;
         }
-        if let Some((row, part, caret)) = acts.edit {
+        if let Some((row, part, (caret, upstream))) = acts.edit {
             self.edit_row(&row, part, caret);
+            if let Some(e) = &mut self.edit {
+                e.upstream = upstream.then_some(e.line.caret);
+            }
         } else if pressed && !acts.in_editor && self.offers().is_none() && self.asking.is_none() {
             self.end_edit();
             if acts.choose.is_none() && self.drag.is_none() {
@@ -471,9 +474,9 @@ impl Aleph {
             self.edit_row(&Row { uid, key: new, node: new, depth, up, found: false, doc: false, beside: String::new() }, Part::Text, 0);
         }
         if let Some((row, place)) = acts.drop {
-            self.drop_row(&row, place);
+            self.drop_row(&row, place, ui.input(|i| i.modifiers.alt));
         }
-        if ui.input(|i| i.pointer.any_released()) {
+        if ui.input(|i| i.pointer.any_released() || i.key_pressed(egui::Key::Escape)) {
             self.drag = None;
         }
         if let Some(target) = acts.follow {
@@ -624,8 +627,9 @@ impl Aleph {
         let mut h = 42.0;
         match own.filter(|k| !self.ws.is_file(*k) && !self.ws.block(*k).is_code()) {
             Some(k) => {
-                let uid = self.uid(0, k);
-                let row = Row { uid, key: k, node: k, depth: 0, up: 0, found: true, doc: false, beside: String::new() };
+                let row = self.title_row(k);
+                let uid = row.uid;
+                let at = at + vec2(self.shake(ui, uid), 0.0);
                 let b = self.ws.block(k).clone();
                 h = self.words(ui, &row, Part::Title, &b.content, Look { size: 29.0, leading: 40.0, serif: true, ..Look::body(&t) }, pos2(at.x, y), width, acts).y;
                 let (mut x, mut line) = (at.x, 0.0);
@@ -747,7 +751,7 @@ impl Aleph {
     }
 
     /// The word a code block's header names its language by.
-    fn language(&self, node: Key) -> Option<String> {
+    pub(crate) fn language(&self, node: Key) -> Option<String> {
         let b = self.ws.block(node);
         b.is_code().then(|| b.code_header.as_deref().and_then(|h| h.split_whitespace().next()).unwrap_or("").to_string())
     }
@@ -759,6 +763,7 @@ impl Aleph {
     fn draw_row(&mut self, ui: &mut Ui, row: &Row, at: Pos2, width: f32, acts: &mut Acts) -> f32 {
         let t = self.theme.clone();
         let b = self.ws.block(row.node).clone();
+        let at = at + vec2(self.shake(ui, row.uid), 0.0);
         let x = at.x + row.depth as f32 * INDENT;
         // A document's row with rows under it is a heading, by how deep it is.
         let heading = row.doc && !b.is_code() && b.task.is_none() && self.ws.rows(row.node).next().is_some();
@@ -810,11 +815,34 @@ impl Aleph {
             let r = Rect::from_min_size(pos2(text_x, line), vec2(room, size.y + 10.0));
             ui.painter().set(under, egui::Shape::rect_filled(r, 5.0, t.sunken));
             y += 12.0;
+            if ui.rect_contains_pointer(r) {
+                let g = ui.painter().layout_no_wrap("Copy".into(), FontId::proportional(12.0), t.muted);
+                let at = Rect::from_min_size(pos2(r.right() - g.size().x - 18.0, r.top() + 4.0), g.size() + vec2(12.0, 5.0));
+                let hit = ui.interact(at, Id::new(("copy code", row.uid)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                hit.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Copy the code"));
+                ui.painter().rect(at, 4.0, if hit.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+                ui.painter().galley(at.min + vec2(6.0, 2.5), g, t.muted);
+                if hit.clicked() {
+                    ui.ctx().copy_text(b.content.clone());
+                    self.say("The code is copied.");
+                }
+            }
         }
         // The tags after the words, or under them when the line has no room.
         let (mut tag_x, mut tag_y) = (origin.x + size.x + 6.0, y - theme::LEADING + 1.75);
         if b.is_code() {
             (tag_x, tag_y) = (text_x, y);
+        }
+        // How many of the tasks under it are done.
+        let tasks: Vec<bool> = self.ws.rows(row.node).filter_map(|k| self.ws.block(self.ws.shown(k)).task).map(|t| t == Task::Done).collect();
+        if !tasks.is_empty() && !b.is_code() {
+            let said = format!("{}/{}", tasks.iter().filter(|d| **d).count(), tasks.len());
+            let g = ui.painter().layout_no_wrap(said, FontId::proportional(12.0), t.faint);
+            let end = tag_x + g.size().x + 8.0;
+            if end < text_x + room {
+                ui.painter().galley(pos2(tag_x + 2.0, tag_y + 2.0), g, t.faint);
+                tag_x = end;
+            }
         }
         if self.is_formula(row.node) {
             let editing = self.is_editing(row.uid, Part::Text);
@@ -867,6 +895,8 @@ impl Aleph {
         let whole = Rect::from_min_size(pos2(x, at.y), vec2(at.x + width - x, height));
         if self.selected.contains(&row.uid) {
             ui.painter().set(chosen, egui::Shape::rect_filled(whole.expand2(vec2(4.0, 0.0)), 4.0, t.selection));
+        } else if let Some(k) = self.glow(ui, row.uid) {
+            ui.painter().set(chosen, egui::Shape::rect_filled(whole.expand2(vec2(4.0, 0.0)), 4.0, t.accent.gamma_multiply(0.16 * k)));
         }
         self.bullet(ui, row, if row.doc { pos2(at.x - 14.0, middle) } else { pos2(x + 10.0, middle) }, acts);
         self.dropping(ui, row, Rect::from_min_size(pos2(x, at.y), vec2(at.x + width - x, height)), acts);
@@ -925,7 +955,7 @@ impl Aleph {
         }
         let place = if p.y < rect.center().y {
             Drop::Before
-        } else if p.x > rect.left() + INDENT * 2.0 {
+        } else if p.x > rect.left() + INDENT * 2.0 || (self.open.contains(&row.uid) && self.has_rows(row.node)) {
             Drop::Inside
         } else {
             Drop::After
@@ -973,8 +1003,7 @@ impl Aleph {
             if let Some(target) = read.link_at(p - at) {
                 acts.follow = Some(target.clone());
             } else {
-                let line = aleph_core::line::Line::new(raw);
-                let laid = text::write(ui, &t, &line, "", look, width, look.mono || part == Part::Note, None);
+                let laid = text::write(ui, &t, &self.line_of(row.node, part), "", look, width, None);
                 acts.edit = Some((row.clone(), part, laid.atom_at(p - at)));
             }
         }
@@ -987,29 +1016,35 @@ impl Aleph {
         let id = Id::new("editor");
         let language = self.edit.as_ref().and_then(|e| self.language(e.row.node)).filter(|_| look.mono);
         let Some(e) = &mut self.edit else { return Vec2::ZERO };
-        let plain = look.mono || e.part == Part::Note;
-        let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, plain, language.as_deref());
+        let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, language.as_deref());
         if r_secondary(ui, Rect::from_min_size(at, vec2(width, laid.galley.size().y))) && e.part == Part::Text {
             acts.menu = ui.input(|i| i.pointer.interact_pos()).map(|p| (e.row.clone(), p));
         }
         if let Some(side) = e.enter.take() {
             let y = if side == Side::Top { 2.0 } else { laid.galley.size().y - 2.0 };
-            e.line.place(laid.atom_at(vec2(e.goal.unwrap_or(0.0), y)), false);
+            let (atom, upstream) = laid.atom_at(vec2(e.goal.unwrap_or(0.0), y));
+            e.line.place(atom, false);
+            e.upstream = upstream.then_some(atom);
         }
         let size = laid.galley.size();
         let rect = Rect::from_min_size(at, vec2(width, size.y.max(look.leading)));
         let r = ui.interact(rect, id, Sense::click_and_drag()).on_hover_cursor(CursorIcon::Text);
         r.widget_info(|| WidgetInfo::text_edit(true, "", laid.galley.text(), "Editor"));
         if let Some(p) = r.interact_pointer_pos() {
-            let atom = laid.atom_at(p - at);
+            let (atom, upstream) = laid.atom_at(p - at);
             let extend = ui.input(|i| i.modifiers.shift);
-            if r.double_clicked() {
+            if r.triple_clicked() {
+                e.line.select_all();
+            } else if r.double_clicked() {
                 e.line.move_by(false, true, false);
                 e.line.move_by(true, true, true);
             } else if ui.input(|i| i.pointer.primary_pressed()) {
                 e.line.place(atom, extend);
+                e.upstream = upstream.then_some(atom);
+                self.ws.end_typing();
             } else if r.dragged() {
                 e.line.place(atom, true);
+                e.upstream = upstream.then_some(atom);
             }
             e.goal = None;
             e.since = ui.input(|i| i.time);
@@ -1019,7 +1054,7 @@ impl Aleph {
             ui.painter().rect_filled(band.translate(at.to_vec2()), 0.0, t.selection);
         }
         ui.painter().galley(at, laid.galley.clone(), look.color);
-        let caret = laid.caret(e.line.caret).translate(at.to_vec2());
+        let caret = laid.caret(e.line.caret, e.is_upstream()).translate(at.to_vec2());
         // The composed text is drawn before the caret it belongs to.
         let time = ui.input(|i| i.time) - e.since;
         if time % 1.06 < 0.53 {
@@ -1052,9 +1087,14 @@ impl Aleph {
         let Some((from, list)) = self.offers() else { return };
         let Some(at) = self.caret_at else { return };
         let t = self.theme.clone();
-        let picked = self.edit.as_ref().map_or(0, |e| e.pick).min(list.len() - 1);
+        let picked = self.picked(list.len());
         let mut take = None;
-        egui::Area::new(Id::new("offers")).fixed_pos(at + vec2(-10.0, 6.0)).order(egui::Order::Foreground).constrain(true).show(ui.ctx(), |ui| {
+        // Over the row where there is no room under it, so the words typed stay in sight.
+        let tall = list.len() as f32 * 30.0 + 14.0;
+        let above = at.y + 6.0 + tall > ui.ctx().content_rect().bottom() && at.y - 30.0 > tall;
+        let corner = if above { egui::Align2::LEFT_BOTTOM } else { egui::Align2::LEFT_TOP };
+        let at = at + vec2(-10.0, if above { -30.0 } else { 6.0 });
+        egui::Area::new(Id::new("offers")).fixed_pos(at).pivot(corner).order(egui::Order::Foreground).constrain(true).show(ui.ctx(), |ui| {
             crate::chrome::card(&t).show(ui, |ui| {
                 ui.set_width(300.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -1067,7 +1107,7 @@ impl Aleph {
                         Offer::Call(name, words) => (name.to_string(), words.to_string()),
                         Offer::Tag(tag) => (format!("#{}", tag.replace('_', " ")), String::new()),
                     };
-                    if crate::chrome::choice(ui, &t, &name, &hint, i == picked).clicked() {
+                    if crate::chrome::choice(ui, &t, &name, &hint, Some(i) == picked).clicked() {
                         take = Some(offer.clone());
                     }
                 }
@@ -1076,6 +1116,28 @@ impl Aleph {
         if let Some(offer) = take {
             self.take(from, offer);
         }
+    }
+}
+
+impl Aleph {
+    /// How far a refused row is to the side of its place, for a third of a second.
+    fn shake(&self, ui: &Ui, uid: u64) -> f32 {
+        let since = ui.input(|i| i.time) - self.bell.filter(|b| b.0 == uid).map_or(f64::MIN, |b| b.1);
+        if !(0.0..0.32).contains(&since) {
+            return 0.0;
+        }
+        ui.ctx().request_repaint();
+        let k = since / 0.32;
+        ((k * std::f64::consts::TAU * 2.0).sin() * 4.0 * (1.0 - k)) as f32
+    }
+
+    /// How much of the wash is left on a row an undo changed.
+    fn glow(&self, ui: &Ui, uid: u64) -> Option<f32> {
+        let since = ui.input(|i| i.time) - self.changed.filter(|c| c.0 == uid)?.1;
+        (since < 0.9).then(|| {
+            ui.ctx().request_repaint();
+            (1.0 - since / 0.9) as f32
+        })
     }
 }
 

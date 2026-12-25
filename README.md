@@ -22,7 +22,7 @@ cargo run --release -- ~/some/folder # a workspace of your own; try a copy first
 
 It has only been built and run on Linux so far. The parts it is made of support macOS and Windows, but that is not the same as having tried it. On a Mac it needs Apple silicon: the runtime for the model comes ready-made for that alone.
 
-`Ctrl+K` (`Cmd+K` on a Mac) finds nodes and every action. In a row: `Enter`, `Tab`, `Shift+Tab`, `Ctrl+Shift+Up/Down`, `Alt+Enter` for a note, `@` for a link or a day, `#` for a tag, `[] ` for a task, `=` for a formula, `Ctrl+Enter` to tick a task, `Ctrl+Z` to undo. A click on a bullet folds it, a double click opens it, a right click lists what can be done, a drag moves it.
+`Ctrl+K` (`Cmd+K` on a Mac) finds nodes and every action. In a row: `Enter`, `Tab`, `Shift+Tab`, `Ctrl+Shift+Up/Down`, `Alt+Enter` for a note, `@` for a link or a day, `#` for a tag, `[] ` for a task, `=` for a formula, ` ``` ` for code, `*bold*` and `Ctrl+B` for bold, `Ctrl+Enter` to make a task and tick it, `Ctrl+Z` to undo. A click on a bullet folds it, a double click opens it, a right click lists what can be done, a drag moves it.
 
 ## The model, smaller
 
@@ -65,6 +65,7 @@ The frame times are egui's own work and leave out the GPU's.
 - **It keeps every byte it wasn't asked to change.** Headings hold the lines they were read from, and a save joins them again.
 - **Any edits read back.** Random runs of edits: the saved files have to read back as the same outline, and undo has to return the first bytes.
 - **It never writes over another program's change.** Yours goes in a file beside it, and the window says so.
+- **It reads and writes a line as Aleph does.** `tools/inline.mts` has Aleph read and write 3,000 lines of links, emphasis and code, and type 300 more; the Rust side has to give the same (`crates/aleph-core/tests/inline.rs`).
 - **The keyboard and the pointer**, through the whole app: carets around links, wrapped lines, input methods, paste, folding, views, History, the Map.
 
 ## What is here, and what isn't

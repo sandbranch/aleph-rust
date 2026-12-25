@@ -190,6 +190,22 @@ fn is_planning(line: &str) -> bool {
     found
 }
 
+/// `body` with the time its task was done, or without one. Org keeps it first
+/// on the planning line, before when the task is scheduled and due.
+pub fn with_closed(body: &str, at: Option<&str>) -> String {
+    let first = body.split_inclusive('\n').next().filter(|l| is_planning(l));
+    let mut line = first.unwrap_or("").trim().to_string();
+    if let Some(i) = line.find("CLOSED:") {
+        let end = line[i..].find(']').map_or(line.len(), |n| i + n + 1);
+        line = format!("{}{}", &line[..i], line[end..].trim_start()).trim().to_string();
+    }
+    if let Some(at) = at {
+        line = format!("CLOSED: {at} {line}").trim().to_string();
+    }
+    let rest = &body[first.map_or(0, str::len)..];
+    if line.is_empty() { rest.to_string() } else { format!("{line}\n{rest}") }
+}
+
 /// A leading comma Org's writers put before a line that would read as structure.
 fn is_escaped_structure(line: &str) -> bool {
     let bare = line.trim_start_matches(',');

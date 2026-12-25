@@ -64,8 +64,8 @@ fn an_unedited_file_is_written_back_byte_for_byte() {
         org_files(&dir, &mut files);
         assert_eq!(texts.len(), files.len());
         for at in files {
-            let path = at.strip_prefix(&dir).unwrap().to_str().unwrap();
-            assert_eq!(texts[path], std::fs::read_to_string(&at).unwrap(), "{path}");
+            let path = at.strip_prefix(&dir).unwrap().to_str().unwrap().replace('\\', "/");
+            assert_eq!(texts[&path], std::fs::read_to_string(&at).unwrap(), "{path}");
         }
     }
 }

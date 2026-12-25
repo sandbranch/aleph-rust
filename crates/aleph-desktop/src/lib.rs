@@ -6,6 +6,7 @@ pub mod ask;
 pub mod chrome;
 pub mod code;
 pub mod graph;
+pub mod keys;
 pub mod map;
 pub mod meaning;
 pub mod outline;

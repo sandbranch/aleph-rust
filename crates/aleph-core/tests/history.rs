@@ -85,8 +85,8 @@ fn the_folders_own_versions_are_read_in() {
     h.settle();
     let carried = ws.dir.join(".aleph/history");
     std::fs::create_dir_all(&carried).unwrap();
-    let done = std::process::Command::new("git").env("GIT_DIR", t.path().join("history.git")).args(["bundle", "create", "--quiet"]).arg(carried.join("2026-11.bundle")).arg("refs/heads/main").status().unwrap();
-    assert!(done.success());
+    let done = std::process::Command::new("git").env("GIT_DIR", t.path().join("history.git")).args(["bundle", "create", "--quiet"]).arg(carried.join("2026-11.bundle")).arg("refs/heads/main").output().unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
     let there = History::open(&t.path().join("another.git"), &ws.dir).unwrap();
     assert_eq!(there.versions("trip").unwrap(), h.versions("trip").unwrap());
 }

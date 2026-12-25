@@ -4,7 +4,7 @@ use crate::theme::{BODY, LEADING, Theme, italic, semibold, title};
 use aleph_core::inline::{Piece, Style, Target, pieces};
 use aleph_core::line::{Atom, Line};
 use eframe::egui::text::{CCursor, LayoutJob, LayoutSection, TextFormat};
-use eframe::egui::{Align, Color32, FontFamily, FontId, Galley, Pos2, Rect, Stroke, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Align, Color32, FontFamily, FontId, Galley, Pos2, Rect, Stroke, Ui, Vec2, pos2};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -175,37 +175,13 @@ pub struct Written {
     starts: Vec<usize>,
 }
 
-/// Each atom's style, and whether it is a marker: what reads is what is
-/// written without its markers, so the two are walked together.
-fn styles(line: &Line) -> Vec<(Style, bool)> {
-    let read: Vec<(Option<char>, Style)> = pieces(&line.raw())
-        .into_iter()
-        .flat_map(|p| if p.link.is_some() { vec![(None, p.style)] } else { p.text.chars().map(|c| (Some(c), p.style)).collect() })
-        .collect();
-    let mut next = read.iter().peekable();
-    line.atoms()
-        .iter()
-        .map(|a| {
-            let hit = match (a, next.peek()) {
-                (Atom::Char(c), Some((Some(r), s))) if c == r => Some(*s),
-                (Atom::Pill { .. }, Some((None, s))) => Some(*s),
-                _ => None,
-            };
-            if hit.is_some() {
-                next.next();
-            }
-            hit.map_or((Style::default(), true), |s| (s, false))
-        })
-        .collect()
-}
-
 #[allow(clippy::too_many_arguments)]
-pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: f32, plain: bool, language: Option<&str>) -> Written {
+pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: f32, language: Option<&str>) -> Written {
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
     let mut starts = vec![];
     let mut at = 0;
-    let styles = if plain { vec![(Style::default(), false); line.len()] } else { styles(line) };
+    let addresses = line.addresses();
     let composing = |job: &mut LayoutJob| {
         let style = Style { underline: true, ..Style::default() };
         run(job, preedit, format(t, look, style, false))
@@ -215,16 +191,9 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
             at += composing(&mut job);
         }
         starts.push(at);
-        let (style, marker) = styles[i];
-        let mut f = format(t, look, style, matches!(atom, Atom::Pill { .. }));
+        let f = format(t, look, atom.style(), atom.is_pill() || addresses.iter().any(|a| a.contains(&i)));
         at += match atom {
-            Atom::Char(c) => {
-                // A bare address is one link to the reader and characters here.
-                if marker && !c.is_alphanumeric() {
-                    f.color = t.ghost;
-                }
-                run(&mut job, c.encode_utf8(&mut [0; 4]), f)
-            }
+            Atom::Char(c, _) => run(&mut job, c.encode_utf8(&mut [0; 4]), f),
             Atom::Pill { label, .. } => run(&mut job, if label.is_empty() { "…" } else { label }, f),
         };
     }
@@ -243,47 +212,83 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
 }
 
 impl Written {
-    pub fn caret(&self, atom: usize) -> Rect {
-        let r = self.galley.pos_from_cursor(CCursor::new(self.starts[atom.min(self.starts.len() - 1)]));
-        Rect::from_min_max(r.min, pos2(r.min.x, r.max.y))
+    /// The row on screen a character's place is in, and how far along it. A
+    /// place where a row wrapped is the start of the next one, or with
+    /// `upstream` the end of the one before.
+    fn spot(&self, c: usize, upstream: bool) -> (usize, usize) {
+        let mut left = c;
+        for (i, row) in self.galley.rows.iter().enumerate() {
+            let n = row.char_count_including_newline().0;
+            let last = i + 1 == self.galley.rows.len();
+            if left < n || last || (left == n && upstream && !row.ends_with_newline) {
+                return (i, left.min(row.char_count_excluding_newline().0));
+            }
+            left -= n;
+        }
+        (0, 0)
     }
 
-    /// The place between two atoms nearest a point: beside a link, never in it.
-    pub fn atom_at(&self, at: Vec2) -> usize {
-        let c: usize = self.galley.cursor_from_pos(at).index.into();
+    fn row_start(&self, row: usize) -> usize {
+        self.galley.rows[..row].iter().map(|r| r.char_count_including_newline().0).sum()
+    }
+
+    pub fn caret(&self, atom: usize, upstream: bool) -> Rect {
+        let (row, column) = self.spot(self.starts[atom.min(self.starts.len() - 1)], upstream);
+        let Some(row) = self.galley.rows.get(row) else { return Rect::ZERO };
+        let x = row.pos.x + row.x_offset(egui::text::CharIndex(column));
+        Rect::from_min_max(pos2(x, row.rect().top()), pos2(x, row.rect().bottom()))
+    }
+
+    /// The place on a row on screen nearest `x`: beside a link, never in it.
+    /// The end of a row that wrapped at a space is before that space.
+    fn on_row(&self, row: usize, x: f32) -> (usize, bool) {
+        let r = &self.galley.rows[row];
+        let column = r.char_at(x - r.pos.x).0;
+        let c = self.row_start(row) + column;
         let i = self.starts.partition_point(|s| *s <= c).saturating_sub(1);
         let (from, to) = (self.starts[i], self.starts.get(i + 1).copied().unwrap_or(self.starts[i]));
-        if c - from > (to - from) / 2 { i + 1 } else { i }
+        let atom = if c - from > (to - from) / 2 { i + 1 } else { i };
+        let wrapped = column > 0 && column == r.char_count_excluding_newline().0 && !r.ends_with_newline && row + 1 < self.galley.rows.len();
+        if !wrapped {
+            return (atom, false);
+        }
+        if r.glyphs.last().is_some_and(|g| g.chr.is_whitespace()) { (atom.saturating_sub(1), false) } else { (atom, true) }
+    }
+
+    /// The place between two atoms nearest a point, and whether it is the end
+    /// of a row there.
+    pub fn atom_at(&self, at: Vec2) -> (usize, bool) {
+        let rows = &self.galley.rows;
+        let row = rows.iter().position(|r| at.y < r.rect().bottom()).unwrap_or(rows.len().saturating_sub(1));
+        if rows.is_empty() { (0, false) } else { self.on_row(row, at.x) }
     }
 
     /// The caret one line up or down, `None` past the first or the last.
-    pub fn vertical(&self, atom: usize, down: bool, x: f32) -> Option<usize> {
-        let r = self.caret(atom);
-        let y = if down { r.bottom() + 2.0 } else { r.top() - 2.0 };
-        (y > 0.0 && y < self.galley.size().y).then(|| self.atom_at(vec2(x, y)))
+    pub fn vertical(&self, atom: usize, upstream: bool, down: bool, x: f32) -> Option<(usize, bool)> {
+        let (row, _) = self.spot(self.starts[atom.min(self.starts.len() - 1)], upstream);
+        let to = if down { row + 1 } else { row.checked_sub(1)? };
+        (to < self.galley.rows.len()).then(|| self.on_row(to, x))
     }
 
     /// The start or the end of the line on screen the caret is in.
-    pub fn row_edge(&self, atom: usize, end: bool) -> usize {
-        let y = self.caret(atom).center().y;
-        self.atom_at(vec2(if end { f32::MAX } else { 0.0 }, y))
+    pub fn row_edge(&self, atom: usize, upstream: bool, end: bool) -> (usize, bool) {
+        let (row, _) = self.spot(self.starts[atom.min(self.starts.len() - 1)], upstream);
+        self.on_row(row, if end { f32::MAX } else { f32::MIN })
     }
 
     pub fn bands(&self, range: Range<usize>) -> Vec<Rect> {
-        if range.is_empty() {
-            return vec![];
-        }
-        let (a, b) = (self.caret(range.start), self.caret(range.end));
+        let (from, to) = (self.starts[range.start.min(self.starts.len() - 1)], self.starts[range.end.min(self.starts.len() - 1)]);
         let mut out = vec![];
+        let mut at = 0;
         for row in &self.galley.rows {
-            let r = row.rect();
-            if r.bottom() <= a.top() + 1.0 || r.top() >= b.bottom() - 1.0 {
-                continue;
+            let (n, all) = (row.char_count_excluding_newline().0, row.char_count_including_newline().0);
+            let (a, b) = (from.max(at), to.min(at + all));
+            if a < b {
+                let x = |c: usize| row.pos.x + row.x_offset(egui::text::CharIndex((c - at).min(n)));
+                let past = if b > at + n { 4.0 } else { 0.0 };
+                out.push(Rect::from_min_max(pos2(x(a), row.rect().top()), pos2(x(b) + past, row.rect().bottom())));
             }
-            let first = (r.center().y - a.center().y).abs() < r.height() / 2.0;
-            let last = (r.center().y - b.center().y).abs() < r.height() / 2.0;
-            let (x0, x1) = (if first { a.left() } else { r.left() }, if last { b.left() } else { r.right().max(r.left() + 4.0) });
-            out.push(Rect::from_min_max(pos2(x0, r.top()), pos2(x1, r.bottom())));
+            at += all;
         }
         out
     }

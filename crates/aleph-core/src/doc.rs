@@ -7,6 +7,7 @@
 
 use crate::dates;
 use crate::inline;
+use crate::line::Line;
 use crate::org::{self, Block, Task};
 use chrono::NaiveDate;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -180,7 +181,7 @@ impl Workspace {
     }
 
     pub fn open(dir: &Path) -> io::Result<Self> {
-        let mut ws = Self::empty(dir.canonicalize()?);
+        let mut ws = Self::empty(plain_path(dir.canonicalize()?));
         if !ws.dir.join("home.org").is_file() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
         }
@@ -565,6 +566,29 @@ impl Workspace {
         row
     }
 
+    /// Whether the last step made a row, which nothing was done to since. The
+    /// step is taken back, as if the key had not been pressed.
+    pub fn take_back(&mut self, key: Key) -> bool {
+        self.commit(None);
+        if !self.undo.last().is_some_and(|s| matches!(s.before.get(&key), Some(None))) {
+            return false;
+        }
+        if let Some(step) = self.undo.pop() {
+            self.swap(step);
+        }
+        true
+    }
+
+    /// What a row said before the last undo, or the last redo.
+    pub fn said_before(&self, key: Key, redone: bool) -> Option<&Block> {
+        let step = if redone { self.undo.last() } else { self.redo.last() }?;
+        step.before.get(&key)?.as_ref().map(|n| &*n.block)
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
     pub fn redo(&mut self) -> Option<Key> {
         let step = self.redo.pop()?;
         let back = self.swap(step);
@@ -625,6 +649,12 @@ impl Workspace {
         }
         self.touch(key);
         self.node_mut(key).head = org::write_heading(&b.content, task, &b.tags);
+        if (task == Some(Task::Done)) != (b.task == Some(Task::Done)) {
+            self.end_line(key);
+            let at = (task == Some(Task::Done)).then(|| dates::timestamp(chrono::Local::now()));
+            let body = org::with_closed(&self.node(key).body, at.as_deref());
+            self.node_mut(key).body = body;
+        }
         self.changed(key);
     }
 
@@ -806,7 +836,7 @@ impl Workspace {
     /// Joins a row to the end of another: its text, its note and its rows.
     pub fn join(&mut self, into: Key, key: Key) {
         let (a, b) = (self.block(into).clone(), self.block(key).clone());
-        self.set_text(into, &format!("{}{}", a.content, b.content));
+        self.set_text(into, &Line::joined(&a.content, &b.content));
         if !b.note.is_empty() {
             self.set_note(into, &format!("{}\n{}", a.note, b.note));
         }
@@ -1057,9 +1087,16 @@ impl Watch {
     }
 }
 
+/// Windows gives a whole path as `\\?\C:\…`, which git and other programs
+/// don't take. One on a drive reads the same without its start.
+fn plain_path(path: PathBuf) -> PathBuf {
+    let short = path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).filter(|p| p.as_bytes().get(1) == Some(&b':') && p.len() < 248);
+    short.map(PathBuf::from).unwrap_or(path)
+}
+
 /// Writes a file so that a reader finds the old text or the new one, never a part.
 fn write_whole(at: &Path, text: &str) -> io::Result<()> {
-    let at = at.canonicalize().unwrap_or_else(|_| at.to_path_buf());
+    let at = at.canonicalize().map_or_else(|_| at.to_path_buf(), plain_path);
     let dir = at.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
     let name = at.file_name().unwrap_or_default().to_string_lossy();

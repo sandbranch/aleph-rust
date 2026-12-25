@@ -7,12 +7,12 @@ use crate::meaning::{Index, Job, Said};
 use crate::text::Written;
 use crate::theme::{self, Theme};
 use aleph_core::doc::{Saved, Watch};
-use aleph_core::inline::Target;
-use aleph_core::line::{Atom, Line};
+use aleph_core::inline::{self, Target};
+use aleph_core::line::{Atom, Kind, Line};
 use aleph_core::org::Task;
 use aleph_core::{Key, Workspace, dates, formula, search};
 use chrono::NaiveDate;
-use eframe::egui::{self, Event, ImeEvent, Key as K, Modifiers, Pos2};
+use eframe::egui::{self, Pos2};
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -81,10 +81,16 @@ pub struct Edit {
     pub enter: Option<Side>,
     pub scroll: bool,
     pub laid: Option<Written>,
-    /// The chosen line of the list `@` and `#` open, and whether Esc shut it.
-    pub pick: usize,
+    /// The caret's place when it is the end of a wrapped line, not the start of the next.
+    pub upstream: Option<usize>,
+    /// The line chosen by the arrows in the list `@` and `#` open, and whether
+    /// the list is shut: by Esc, or because nothing was typed for one.
+    pub pick: Option<usize>,
     pub shut: bool,
     pub since: f64,
+    /// What the last change was, and when: a step of undo ends where it turns.
+    pub deleting: bool,
+    pub last: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -127,6 +133,13 @@ pub struct Aleph {
     pub selected: Vec<u64>,
     pub anchor: Option<u64>,
     pub head: Option<u64>,
+    /// The row and the caret a choice of rows began from, when a key began it.
+    pub origin: Option<(u64, usize)>,
+    /// The row a refused gesture shakes, and the one an undo changed, with when.
+    pub bell: Option<(u64, f64)>,
+    pub changed: Option<(u64, f64)>,
+    pub clip: Option<crate::keys::Clip>,
+    pub clipboard: Option<arboard::Clipboard>,
     pub scroll_to: Option<u64>,
     /// The tab chosen in a list laid out as tabs, by the list.
     pub chosen: HashMap<u64, u64>,
@@ -165,7 +178,7 @@ pub struct Aleph {
     pub notice: Option<(String, f64)>,
     pub scroll_top: bool,
     changed_at: Option<f64>,
-    now: f64,
+    pub(crate) now: f64,
     watch: Arc<Mutex<Watch>>,
     outside: Arc<AtomicBool>,
 }
@@ -208,6 +221,11 @@ impl Aleph {
             selected: vec![],
             anchor: None,
             head: None,
+            origin: None,
+            bell: None,
+            changed: None,
+            clip: None,
+            clipboard: None,
             scroll_to: None,
             chosen: HashMap::new(),
             tabs: vec![Tab { page, back: vec![], forward: vec![] }],
@@ -259,6 +277,7 @@ impl Aleph {
     // --- pages ---------------------------------------------------------------------
 
     pub fn go(&mut self, page: Page) {
+        self.let_go(&page);
         self.end_edit();
         self.past = None;
         if page == self.page {
@@ -312,6 +331,7 @@ impl Aleph {
     }
 
     pub fn new_tab(&mut self, page: Page) {
+        self.let_go(&page);
         self.park();
         self.tab += 1;
         self.tabs.insert(self.tab, Tab { page, back: vec![], forward: vec![] });
@@ -657,6 +677,7 @@ impl Aleph {
             self.edit_row(&row, e.part, line.caret);
             if let Some(new) = self.edit.as_mut().filter(|n| n.line.raw().trim_end() == line.raw().trim_end()) {
                 new.line = line;
+                (new.shut, new.deleting, new.last) = (e.shut, e.deleting, e.last);
             }
         }
     }
@@ -679,9 +700,7 @@ impl Aleph {
             return;
         }
         self.selected.clear();
-        let b = self.ws.block(row.node);
-        let formula = b.kind.as_deref() == Some("formula");
-        let mut line = Line::new(&if part == Part::Note { b.note.clone() } else if formula { b.content.replace('\u{200B}', "") } else { b.content.clone() });
+        let mut line = self.line_of(row.node, part);
         line.place(caret, false);
         self.edit = Some(Edit {
             row: row.clone(),
@@ -692,14 +711,34 @@ impl Aleph {
             enter: None,
             scroll: true,
             laid: None,
-            pick: 0,
-            shut: false,
+            upstream: None,
+            pick: None,
+            shut: true,
             since: self.now,
+            deleting: false,
+            last: self.now,
         });
     }
 
+    /// Leaves the row being edited. One left empty goes; with something to
+    /// redo it stays, since an undo may be what emptied it.
     pub fn end_edit(&mut self) {
-        if self.edit.take().is_some() {
+        let Some(e) = self.edit.take() else { return };
+        self.ws.end_typing();
+        if e.part != Part::Text || self.ws.can_redo() || !self.is_spent(&e.row) {
+            return;
+        }
+        if !self.ws.take_back(e.row.key) {
+            self.ws.delete(e.row.key);
+        }
+        self.done(None);
+        self.rows = self.rows_of_page();
+    }
+
+    /// Lets the caret go from a row whose own page opens now.
+    fn let_go(&mut self, page: &Page) {
+        if matches!(page, Page::Node(k) if self.edit.as_ref().is_some_and(|e| e.row.node == *k)) {
+            self.edit = None;
             self.ws.end_typing();
         }
     }
@@ -714,7 +753,7 @@ impl Aleph {
     }
 
     /// Takes what is typed into the outline.
-    fn typed(&mut self) {
+    pub(crate) fn typed(&mut self) {
         let Some(e) = &mut self.edit else { return };
         e.scroll = true;
         e.goal = None;
@@ -727,6 +766,19 @@ impl Aleph {
         }
         let plain = self.ws.block(node).kind.is_none();
         let before = self.ws.block(node).clone();
+        // Alone in a row, these make it something else.
+        let becomes = match raw.as_str() {
+            "?" => Some("search"),
+            "```" => Some("code"),
+            _ => None,
+        };
+        if becomes.is_some() && plain && before.task.is_none() && e.part == Part::Text {
+            self.ws.end_typing();
+            self.ws.set_text(node, "");
+            self.ws.turn_into(node, becomes);
+            self.done(None);
+            return self.refresh();
+        }
         // `[] ` at the start of a line makes it a task, as `TODO ` does in the file.
         if plain && before.task.is_none() && (raw.starts_with("[] ") || raw.starts_with("TODO ")) {
             let n = if raw.starts_with('[') { 3 } else { 5 };
@@ -742,6 +794,11 @@ impl Aleph {
         let formula = before.kind.as_deref() == Some("formula");
         if (plain && before.task.is_none() && formula::begins(&raw)) || (formula && (!raw.contains('=') || raw.starts_with("=="))) {
             self.ws.set_setting(node, "KIND", (!formula).then_some("formula"));
+            let kind = if formula { Kind::Rich } else { Kind::Plain };
+            let (caret, text) = (e.line.caret, raw.replace(inline::ZWSP, ""));
+            e.line = Line::of(&text, kind);
+            e.line.place(caret, false);
+            e.shut = formula;
         }
         let raw = if self.ws.block(node).kind.as_deref() == Some("formula") { formula::stored(&raw) } else { raw };
         self.ws.set_text(node, &raw);
@@ -776,10 +833,7 @@ impl Aleph {
             }
             return Some((from, out));
         }
-        let (from, typed) = e.line.trigger('#').filter(|_| !formula)?;
-        if typed.contains(char::is_whitespace) {
-            return None;
-        }
+        let (from, typed, _) = e.line.hash().filter(|_| !formula)?;
         let low = typed.to_lowercase();
         let mut out: Vec<Offer> = self.all_tags().into_iter().filter(|t| t.to_lowercase().contains(&low)).take(7).map(Offer::Tag).collect();
         let name: String = typed.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
@@ -795,11 +849,11 @@ impl Aleph {
 
     /// In a formula: properties after `[@` or `[`, and functions by their first letters.
     fn formula_offers(&self, line: &Line) -> Option<(usize, Vec<Offer>)> {
-        let at = line.atoms()[..line.caret].iter().rposition(|a| *a == Atom::Char('['));
+        let at = line.atoms()[..line.caret].iter().rposition(|a| a.is('['));
         if let Some(at) = at {
-            let own = line.atoms().get(at + 1) == Some(&Atom::Char('@'));
+            let own = line.atoms().get(at + 1).is_some_and(|a| a.is('@'));
             let from = at + 1 + usize::from(own);
-            let typed: Option<String> = line.atoms()[from.min(line.caret)..line.caret].iter().map(|a| if let Atom::Char(c) = a { Some(*c) } else { None }).collect();
+            let typed: Option<String> = line.atoms()[from.min(line.caret)..line.caret].iter().map(|a| if let Atom::Char(c, _) = a { Some(*c) } else { None }).collect();
             if let Some(typed) = typed.filter(|t| !t.contains(']')) {
                 let low = search::fold(typed.trim());
                 let fields = self.ws.definitions().into_iter().filter(|d| search::fold(&d.name).contains(&low)).take(8).map(|d| Offer::Field(d.key)).collect();
@@ -807,7 +861,7 @@ impl Aleph {
             }
         }
         let (from, typed) = line.word()?;
-        if from == 0 || line.atoms()[..from].iter().filter(|a| **a == Atom::Char('"')).count() % 2 == 1 || !line.atoms()[..from].contains(&Atom::Char('=')) {
+        if from == 0 || line.atoms()[..from].iter().filter(|a| a.is('"')).count() % 2 == 1 || !line.atoms()[..from].iter().any(|a| a.is('=')) {
             return None;
         }
         let up = typed.to_uppercase();
@@ -849,7 +903,7 @@ impl Aleph {
                 // The text loses the name typed before the tag files the node.
                 if let Some(e) = &mut self.edit {
                     e.line.replace_back_to(from, "");
-                    e.pick = 0;
+                    e.pick = None;
                     let raw = e.line.raw();
                     self.ws.set_text(node, &raw);
                 }
@@ -860,7 +914,7 @@ impl Aleph {
         };
         if let Some(e) = &mut self.edit {
             e.line.replace_back_to(from, &raw);
-            e.pick = 0;
+            e.pick = None;
         }
         self.typed();
         self.ws.end_typing();
@@ -871,7 +925,7 @@ impl Aleph {
         self.rows.get(i.checked_add_signed(step)?).cloned()
     }
 
-    fn step_row(&mut self, step: isize, goal: Option<f32>) -> bool {
+    pub(crate) fn step_row(&mut self, step: isize, goal: Option<f32>) -> bool {
         let Some(e) = &self.edit else { return false };
         let next = if e.part == Part::Title { if step > 0 { self.rows.first().cloned() } else { None } } else { self.beside(e.row.uid, step) };
         let Some(row) = next else { return false };
@@ -881,62 +935,6 @@ impl Aleph {
             e.enter = Some(if step < 0 { Side::Bottom } else { Side::Top });
         }
         true
-    }
-
-    fn enter(&mut self) {
-        let Some(e) = &self.edit else { return };
-        let row = e.row.clone();
-        if e.part == Part::Title {
-            let new = self.ws.insert(row.node, 0, "");
-            self.done(None);
-            return self.edit_new(self.uid(row.uid, new), 0);
-        }
-        if row.found {
-            return self.end_edit();
-        }
-        self.ws.end_typing();
-        if e.line.caret == 0 && e.line.anchor == 0 && !e.line.is_empty() {
-            if let Some((parent, at)) = self.ws.place(row.key) {
-                self.ws.insert(parent, at, "");
-                self.done(None);
-                self.edit_new(row.uid, 0);
-            }
-            return;
-        }
-        // A quote's or a search's text is one line of its own: a new row comes after it, uncut.
-        let whole = self.ws.block(row.node).kind.is_some();
-        let (left, right) = if whole { (e.line.raw(), String::new()) } else { e.line.clone().split() };
-        let inside = self.open.contains(&row.uid) && self.ws.rows(row.node).next().is_some();
-        let new = self.ws.split(row.key, row.node, &left, &right, inside);
-        self.done(None);
-        let uid = self.uid(if inside { row.uid } else { row.up }, new);
-        self.edit_new(uid, 0);
-    }
-
-    /// Backspace at a row's start, or Delete at its end: the two rows made one.
-    fn join(&mut self, forward: bool) {
-        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
-        let this = e.row.clone();
-        let Some(other) = self.beside(this.uid, if forward { 1 } else { -1 }) else { return };
-        let (into, from) = if forward { (this, other) } else { (other, this) };
-        self.ws.end_typing();
-        let b = self.ws.block(from.key).clone();
-        let empty = b.placement.is_none() && b.content.is_empty() && b.note.is_empty() && b.kind.is_none();
-        if from.key == from.node && empty && self.ws.node(from.key).children.is_empty() && self.ws.mentions(from.key).is_empty() {
-            self.ws.remove(from.key);
-            self.done(None);
-            return self.edit_new(into.uid, if forward { 0 } else { usize::MAX });
-        }
-        if into.key != into.node || from.key != from.node || from.found || into.found || !self.ws.can_join(into.key, from.key) {
-            return;
-        }
-        let at = Line::new(&self.ws.block(into.key).content).len();
-        self.ws.join(into.key, from.key);
-        if !self.ws.node(into.key).children.is_empty() {
-            self.open.insert(into.uid);
-        }
-        self.done(None);
-        self.edit_new(into.uid, at);
     }
 
     pub fn tick_task(&mut self, node: Key, make: bool) {
@@ -979,54 +977,6 @@ impl Aleph {
         }
     }
 
-    /// Several lines pasted: a row each, nested by their indent, bullets taken off.
-    fn paste(&mut self, text: &str) {
-        let Some(e) = &mut self.edit else { return };
-        let text = text.replace("\r\n", "\n");
-        let one = !text.trim_end_matches('\n').contains('\n');
-        if e.part == Part::Note || self.ws.block(e.row.node).is_code() || one {
-            e.line.insert(if one { text.trim_end_matches('\n') } else { &text });
-            return self.typed();
-        }
-        if e.part == Part::Title || e.row.found {
-            e.line.insert(&text.replace('\n', " "));
-            return self.typed();
-        }
-        self.ws.end_typing();
-        let row = e.row.clone();
-        let mut lines = text.lines().filter(|l| !l.trim().is_empty()).map(|l| {
-            let body = l.trim_start();
-            let indent: usize = l[..l.len() - body.len()].chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
-            let body = body.strip_prefix("- ").or_else(|| body.strip_prefix("* ")).or_else(|| body.strip_prefix("• ")).unwrap_or(body);
-            (indent, body.to_string())
-        });
-        let mut stack: Vec<(usize, Key)> = vec![];
-        let mut last = row.clone();
-        if e.line.is_empty() && let Some((indent, first)) = lines.next() {
-            self.ws.set_text(row.node, &first);
-            stack.push((indent, row.key));
-        }
-        for (indent, body) in lines {
-            while stack.len() > 1 && stack[stack.len() - 1].0 >= indent {
-                stack.pop();
-            }
-            let new = match stack.last() {
-                Some((i, parent)) if *i < indent => self.ws.insert(self.ws.shown(*parent), usize::MAX, &body),
-                Some(_) | None => {
-                    let Some((parent, at)) = self.ws.place(last.key) else { return };
-                    stack.clear();
-                    let new = self.ws.insert(parent, at + 1, &body);
-                    last.key = new;
-                    new
-                }
-            };
-            stack.push((indent, new));
-        }
-        self.done(None);
-        let uid = if last.key == row.key { row.uid } else { self.uid(row.up, last.key) };
-        self.edit_new(uid, usize::MAX);
-    }
-
     pub fn undo(&mut self, forward: bool) {
         let kept = self.edit.as_ref().map(|e| (e.row.uid, e.part));
         let row = if forward { self.ws.redo() } else { self.ws.undo() };
@@ -1037,218 +987,22 @@ impl Aleph {
         self.selected.clear();
         self.leave_gone();
         self.rows = self.rows_of_page();
-        let to = row.and_then(|k| self.rows.iter().find(|r| r.node == k || r.key == k).cloned());
-        if let Some(r) = to {
-            self.edit_row(&r, Part::Text, usize::MAX);
+        let to = row.and_then(|k| Some((k, self.rows.iter().find(|r| r.node == k || r.key == k).cloned()?)));
+        if let Some((k, r)) = to {
+            // The caret goes to where the text changed.
+            let was = self.ws.said_before(k, forward).cloned();
+            let noted = was.as_ref().is_some_and(|w| w.note != self.ws.block(k).note && w.content == self.ws.block(k).content && !self.ws.block(k).note.is_empty());
+            let part = if noted { Part::Note } else { Part::Text };
+            let now = self.line_of(r.node, part);
+            let caret = was.map_or(usize::MAX, |w| {
+                let then = Line::of(if noted { &w.note } else { &w.content }, now.kind());
+                let same = now.atoms().iter().rev().zip(then.atoms().iter().rev()).take_while(|(a, b)| a == b).count();
+                now.len() - same.min(now.len())
+            });
+            self.edit_row(&r, part, caret);
+            self.changed = Some((r.uid, self.now));
         } else if let Some((r, part)) = kept.and_then(|(u, p)| Some((self.row(u)?, p))) {
             self.edit_row(&r, part, usize::MAX);
-        }
-    }
-
-    // --- keys ----------------------------------------------------------------------------
-
-    pub fn keys(&mut self, ctx: &egui::Context) {
-        if self.asking.is_some() {
-            return;
-        }
-        let events = ctx.input(|i| i.events.clone());
-        for event in events {
-            if let Event::Key { key, physical_key, pressed: true, modifiers, .. } = &event {
-                if self.shortcut(*key, *physical_key, *modifiers, ctx) {
-                    // What it opened takes the next key.
-                    if self.asking.is_some() {
-                        return;
-                    }
-                    continue;
-                }
-                if self.edit.is_none() && !self.selected.is_empty() {
-                    self.select_key(*key, *modifiers);
-                    continue;
-                }
-            }
-            if self.edit.is_some() {
-                self.edit_event(&event, ctx);
-            } else if !self.selected.is_empty() {
-                let keys: Vec<Key> = self.targets().iter().map(|r| r.key).collect();
-                match event {
-                    Event::Copy => ctx.copy_text(self.ws.as_list(&keys)),
-                    Event::Cut => {
-                        ctx.copy_text(self.ws.as_list(&keys));
-                        self.delete_rows(false);
-                    }
-                    _ => {}
-                }
-            }
-        }
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
-        if !dropped.is_empty() {
-            let row = self.edit.as_ref().map(|e| e.row.clone());
-            self.attach(row.as_ref(), &dropped);
-        }
-    }
-
-    fn edit_event(&mut self, event: &Event, ctx: &egui::Context) {
-        let offers = self.offers();
-        let Some(e) = &mut self.edit else { return };
-        let lines = e.part == Part::Note || self.ws.block(e.row.node).is_code();
-        match event {
-            Event::Text(t) if !t.chars().all(char::is_control) => {
-                e.shut &= !t.contains(['@', '#']);
-                e.pick = 0;
-                e.line.insert(t);
-                self.typed();
-            }
-            Event::Paste(t) => self.paste(t),
-            Event::Copy => {
-                let raw = e.line.selected_raw();
-                if !raw.is_empty() {
-                    ctx.copy_text(raw);
-                }
-            }
-            Event::Cut => {
-                let raw = e.line.selected_raw();
-                if !raw.is_empty() {
-                    ctx.copy_text(raw);
-                    e.line.delete_selection();
-                    self.typed();
-                }
-            }
-            Event::Ime(ImeEvent::Preedit { text, .. }) => {
-                if !text.is_empty() {
-                    e.line.delete_selection();
-                }
-                e.preedit = text.clone();
-            }
-            Event::Ime(ImeEvent::Commit(text)) => {
-                e.preedit.clear();
-                e.line.insert(text);
-                self.typed();
-            }
-            Event::Key { key, pressed: true, modifiers: m, .. } => {
-                if let Some((from, list)) = &offers {
-                    match key {
-                        K::ArrowDown => return e.pick = (e.pick + 1) % list.len(),
-                        K::ArrowUp => return e.pick = (e.pick + list.len() - 1) % list.len(),
-                        K::Enter | K::Tab if !m.any() => {
-                            let offer = list[e.pick.min(list.len() - 1)].clone();
-                            return self.take(*from, offer);
-                        }
-                        K::Escape => return e.shut = true,
-                        _ => {}
-                    }
-                }
-                self.edit_key(*key, *m, lines, ctx);
-            }
-            _ => {}
-        }
-    }
-
-    fn edit_key(&mut self, key: K, m: Modifiers, lines: bool, ctx: &egui::Context) {
-        let Some(e) = &mut self.edit else { return };
-        // A word at a time is Alt on a Mac and Ctrl elsewhere.
-        let word = if cfg!(target_os = "macos") { m.alt } else { m.ctrl };
-        let to_edge = m.mac_cmd;
-        e.since = self.now;
-        if !matches!(key, K::ArrowUp | K::ArrowDown) {
-            e.goal = None;
-        }
-        match key {
-            K::ArrowLeft | K::ArrowRight if !to_edge => {
-                let right = key == K::ArrowRight;
-                let edge = if right { e.line.len() } else { 0 };
-                e.scroll = true;
-                if e.line.caret == edge && e.line.selection().is_empty() && !m.shift {
-                    self.step_row(if right { 1 } else { -1 }, None);
-                } else {
-                    e.line.move_by(right, word, m.shift);
-                }
-            }
-            K::Home | K::End | K::ArrowLeft | K::ArrowRight => {
-                let end = matches!(key, K::End | K::ArrowRight);
-                let at = e.laid.as_ref().filter(|_| !m.command).map_or(if end { e.line.len() } else { 0 }, |l| l.row_edge(e.line.caret, end));
-                e.line.place(at, m.shift);
-            }
-            K::ArrowUp | K::ArrowDown => {
-                let down = key == K::ArrowDown;
-                let x = e.goal.unwrap_or_else(|| e.laid.as_ref().map_or(0.0, |l| l.caret(e.line.caret).left()));
-                e.goal = Some(x);
-                e.scroll = true;
-                match e.laid.as_ref().and_then(|l| l.vertical(e.line.caret, down, x)) {
-                    Some(at) => e.line.place(at, m.shift),
-                    // Past the text's edge the rows themselves are chosen.
-                    None if m.shift && e.part == Part::Text => {
-                        let uid = e.row.uid;
-                        self.end_edit();
-                        self.select(uid, false);
-                    }
-                    None if m.shift => e.line.place(if down { usize::MAX } else { 0 }, true),
-                    None => drop(self.step_row(if down { 1 } else { -1 }, Some(x))),
-                }
-            }
-            // An empty task loses its box first, then the row goes.
-            K::Backspace if e.line.is_empty() && e.part == Part::Text && self.ws.block(e.row.node).task.is_some() => {
-                let node = e.row.node;
-                self.ws.set_box(node, None);
-                self.done(None);
-            }
-            K::Backspace | K::Delete => {
-                let forward = key == K::Delete;
-                if e.line.delete(forward, word) {
-                    self.typed();
-                } else if !lines {
-                    self.join(forward);
-                }
-            }
-            K::Enter if lines => {
-                e.line.insert("\n");
-                self.typed();
-            }
-            K::Enter => self.enter(),
-            K::Tab if lines && e.part == Part::Text => {
-                e.line.insert("    ");
-                self.typed();
-            }
-            K::Tab => self.run("row.indent", ctx),
-            K::Escape if e.part == Part::Note => {
-                let row = e.row.clone();
-                self.edit_row(&row, Part::Text, usize::MAX);
-            }
-            K::Escape => {
-                let (uid, title) = (e.row.uid, e.part == Part::Title);
-                self.end_edit();
-                if !title {
-                    self.select(uid, false);
-                }
-            }
-            K::A if m.command => {
-                // Once for the text, again for the rows.
-                if e.line.selection().len() == e.line.len() { self.select_all() } else { e.line.select_all() }
-            }
-            K::B if m.command => {
-                e.line.toggle_mark("*");
-                self.typed();
-            }
-            K::I if m.command => {
-                e.line.toggle_mark("/");
-                self.typed();
-            }
-            K::E if m.command => {
-                e.line.toggle_mark("~");
-                self.typed();
-            }
-            K::U if m.command => {
-                e.line.toggle_mark("_");
-                self.typed();
-            }
-            K::X if m.command && m.shift => {
-                e.line.toggle_mark("+");
-                self.typed();
-            }
-            K::H if m.command && m.shift => {
-                e.line.toggle_mark("==");
-                self.typed();
-            }
-            _ => {}
         }
     }
 
@@ -1259,7 +1013,7 @@ impl Aleph {
     }
 
     /// Puts the dragged row before, after or inside another.
-    pub fn drop_row(&mut self, on: &Row, place: crate::outline::Drop) {
+    pub fn drop_row(&mut self, on: &Row, place: crate::outline::Drop, copy: bool) {
         let Some(row) = self.drag.take() else { return };
         // One of several chosen brings the others.
         let rows = if self.selected.contains(&row.uid) { self.targets() } else { vec![row] };
@@ -1267,27 +1021,32 @@ impl Aleph {
             return;
         }
         let (parent, mut at) = match place {
-            crate::outline::Drop::Inside => (on.node, 0),
+            // Into a shut row as its last, and it stays shut.
+            crate::outline::Drop::Inside => (on.node, if self.open.contains(&on.uid) { 0 } else { usize::MAX }),
             _ => match self.ws.place(on.key) {
                 Some((p, i)) => (p, if place == crate::outline::Drop::After { i + 1 } else { i }),
                 None => return,
             },
         };
-        self.end_edit();
+        self.edit = None;
+        self.ws.end_typing();
         let mut any = false;
         for r in &rows {
-            if self.ws.move_to(r.key, parent, at) {
+            if copy {
+                if let Some(new) = self.ws.place_also(r.node, parent, at) {
+                    any = true;
+                    at = self.ws.place(new).map_or(at, |p| p.1 + 1);
+                }
+            } else if self.ws.move_to(r.key, parent, at) {
                 any = true;
                 at = self.ws.place(r.key).map_or(at, |p| p.1 + 1);
             }
         }
         if any {
-            if place == crate::outline::Drop::Inside {
-                self.open.insert(on.uid);
-            }
             self.done(None);
             self.selected.clear();
         } else {
+            self.ring(on.uid);
             self.say("A node can't go inside itself.");
         }
     }
