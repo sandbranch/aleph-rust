@@ -429,6 +429,36 @@ pub fn with_key(body: &str, kind: Option<&str>, key: &str, value: &str) -> Strin
     out
 }
 
+/// Every value a key has in the drawer, in order.
+pub fn drawer_values(body: &str, key: &str) -> Vec<String> {
+    lines(body)
+        .zip(parts(body, None))
+        .filter(|(_, p)| *p == Part::Drawer)
+        .filter_map(|(l, _)| drawer_entry(l))
+        .filter(|(k, v)| *k == key && !v.is_empty())
+        .map(|(_, v)| v.to_string())
+        .collect()
+}
+
+/// `body` with every line of one drawer key gone.
+pub fn without_key(body: &str, kind: Option<&str>, key: &str) -> String {
+    let parts = parts(body, kind);
+    lines(body).zip(&parts).filter(|(l, p)| **p != Part::Drawer || drawer_entry(l).is_none_or(|(k, _)| k != key)).map(|(l, _)| l).collect()
+}
+
+/// `body` with a key that may have several lines, the second and later marked `+`.
+pub fn with_repeated(body: &str, kind: Option<&str>, key: &str, values: &[String]) -> String {
+    let mut out = without_key(body, kind, key);
+    let Some((first, rest)) = values.split_first() else { return out };
+    out = with_key(&out, kind, key, first);
+    for v in rest {
+        let parts = parts(&out, kind);
+        let end: usize = lines(&out).zip(&parts).take_while(|(l, p)| **p != Part::Drawer || l.trim() != ":END:").map(|(l, _)| l.len()).sum();
+        out.insert_str(end, &format!(":{key}+: {v}\n"));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

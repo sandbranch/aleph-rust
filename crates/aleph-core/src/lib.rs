@@ -3,6 +3,7 @@
 
 pub mod dates;
 pub mod doc;
+pub mod fields;
 pub mod inline;
 pub mod line;
 pub mod org;

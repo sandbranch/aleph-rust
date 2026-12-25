@@ -27,6 +27,8 @@ const ANCHORS: [(&str, &str, &str); 6] = [
     ("properties.org", "00000000-0000-0000-0000-000000000005", "Properties"),
     ("favorites.org", "00000000-0000-0000-0000-000000000006", "Favorites"),
 ];
+/// What the Trash holds, as Org (`workspace-trash.ts`).
+pub const TRASH: &str = ".aleph/trash.org";
 const MARK: &str = "# Written by Aleph: ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -37,12 +39,14 @@ pub struct Node {
     /// What follows the stars, newline included. Empty for a file's own node.
     head: String,
     /// The lines under the heading; for a file's own node, those before its first heading.
-    body: String,
+    pub(crate) body: String,
     /// Stars beyond the one more than its parent's that a child needs.
     gap: usize,
     pub parent: Option<Key>,
     pub children: Vec<Key>,
     pub block: Rc<Block>,
+    /// Whether it is in the Trash, as every row under one that is.
+    trashed: bool,
 }
 
 struct File {
@@ -104,7 +108,7 @@ fn is_month(stem: &str) -> bool {
 
 /// Whether a path is one Aleph's layout names (`namedByLayout`).
 pub fn named_by_layout(path: &str) -> bool {
-    if ANCHORS.iter().any(|(p, ..)| *p == path) {
+    if path == TRASH || ANCHORS.iter().any(|(p, ..)| *p == path) {
         return true;
     }
     let Some(stem) = path.strip_suffix(".org") else { return false };
@@ -163,7 +167,7 @@ impl Workspace {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
         }
         let mut paths = vec![];
-        for sub in ["", "calendar", "library"] {
+        for sub in ["", "calendar", "library", ".aleph"] {
             let Ok(entries) = std::fs::read_dir(ws.dir.join(sub)) else { continue };
             for e in entries {
                 let name = e?.file_name().to_string_lossy().into_owned();
@@ -171,7 +175,11 @@ impl Workspace {
                     continue;
                 }
                 let path = if sub.is_empty() { name } else { format!("{sub}/{name}") };
-                if named_by_layout(&path) { paths.push(path) } else { ws.left_out.push(path) }
+                if named_by_layout(&path) {
+                    paths.push(path);
+                } else if sub != ".aleph" {
+                    ws.left_out.push(path);
+                }
             }
         }
         paths.sort();
@@ -194,6 +202,7 @@ impl Workspace {
             parent: None,
             children: vec![],
             block: Rc::default(),
+            trashed: path == TRASH,
         });
         let mut open: Vec<(usize, Key)> = vec![(0, root)];
         for line in org::lines(body) {
@@ -214,6 +223,7 @@ impl Workspace {
                 parent: Some(parent),
                 children: vec![],
                 block: Rc::default(),
+                trashed: path == TRASH,
             });
             self.node_mut(parent).children.push(key);
             open.push((level, key));
@@ -265,6 +275,11 @@ impl Workspace {
     }
 
     fn index(&mut self, key: Key, add: bool) {
+        // What the Trash holds is found nowhere. A step touches every row it
+        // moves in or out, so each is asked where it was and where it is.
+        if self.is_trashed(key) {
+            return;
+        }
         let Some(b) = self.get(key).map(|n| n.block.clone()) else { return };
         if let Some(id) = &b.id {
             if add {
@@ -367,7 +382,20 @@ impl Workspace {
 
     pub fn mentions(&self, key: Key) -> Vec<Key> {
         let Some(id) = self.id(key) else { return vec![] };
-        self.refs.get(id).into_iter().flatten().copied().filter(|k| self.get(*k).is_some()).collect()
+        let mut out: Vec<Key> = self.refs.get(id).into_iter().flatten().copied().filter(|k| self.get(*k).is_some()).collect();
+        // A value written in a Properties outline is a line that is one link: its holder is what mentions the node.
+        for line in self.placed.get(id).into_iter().flatten().filter(|k| self.get(**k).is_some()) {
+            let path = self.path_to(*line);
+            if let [.., holder, outline, _] = path[..]
+                && self.block(outline).kind.as_deref() == Some("properties")
+                && self.block(outline).id.is_none()
+            {
+                out.push(holder);
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
     }
 
     pub fn tags(&self) -> impl Iterator<Item = (&str, usize)> {
@@ -423,7 +451,7 @@ impl Workspace {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = Key> + '_ {
-        self.nodes.iter().enumerate().filter(|(_, n)| n.is_some()).map(|(i, _)| Key(i as u32))
+        self.nodes.iter().enumerate().filter(|(_, n)| n.as_ref().is_some_and(|n| !n.trashed)).map(|(i, _)| Key(i as u32))
     }
 
     pub fn is_file(&self, key: Key) -> bool {
@@ -644,15 +672,22 @@ impl Workspace {
 
     /// A new row under `parent`, at `at` in its list, with an id of its own.
     pub fn insert(&mut self, parent: Key, at: usize, raw: &str) -> Key {
+        self.insert_bare(parent, at, raw, &format!(":PROPERTIES:\n:ID: {}\n:END:\n", dates::new_block_id()))
+    }
+
+    /// A new heading with these lines under it: a placement line has none.
+    pub(crate) fn insert_bare(&mut self, parent: Key, at: usize, raw: &str, body: &str) -> Key {
         self.end_file(parent);
         self.level(parent);
+        let trashed = self.node(parent).trashed;
         let key = self.add(Node {
             head: org::write_heading(raw, None, &[]),
-            body: format!(":PROPERTIES:\n:ID: {}\n:END:\n", dates::new_block_id()),
+            body: body.to_string(),
             gap: 0,
             parent: Some(parent),
             children: vec![],
             block: Rc::default(),
+            trashed,
         });
         self.step.before.insert(key, None);
         self.touch(parent);
@@ -695,6 +730,13 @@ impl Workspace {
         let list = &mut self.node_mut(parent).children;
         list.insert(at.min(list.len()), key);
         self.node_mut(key).parent = Some(parent);
+        let trashed = self.node(parent).trashed;
+        if self.node(key).trashed != trashed {
+            for k in self.subtree(key) {
+                self.touch(k);
+                self.node_mut(k).trashed = trashed;
+            }
+        }
         true
     }
 
@@ -730,15 +772,13 @@ impl Workspace {
     }
 
     fn is_placed(&self, key: Key) -> bool {
-        self.id(key).and_then(|id| self.placed.get(id)).is_some_and(|p| !p.is_empty())
+        !self.places(key).is_empty()
     }
 
     /// Whether a node stands in more than one place. A page of the Library is
     /// only kept there; its places are the lines that name it.
     pub fn in_many_places(&self, key: Key) -> bool {
-        let lines = self.id(key).and_then(|id| self.placed.get(id)).map_or(0, BTreeSet::len);
-        let kept = self.files.iter().any(|f| Some(f.root) == self.node(key).parent && f.path.starts_with("library"));
-        lines + usize::from(!kept) > 1
+        self.places(key).len() + usize::from(!self.in_library(key)) > 1
     }
 
     /// Joins a row to the end of another: its text, its note and its rows.
@@ -755,7 +795,86 @@ impl Workspace {
         self.remove(key);
     }
 
-    fn ensure_file(&mut self, path: &str, top: &str) -> Key {
+    /// A file's own node, by its path.
+    pub fn root(&self, path: &str) -> Option<Key> {
+        self.file(path).map(|f| f.root)
+    }
+
+    pub fn path_of(&self, root: Key) -> Option<&str> {
+        self.files.iter().find(|f| f.root == root).map(|f| f.path.as_str())
+    }
+
+    pub fn is_trashed(&self, key: Key) -> bool {
+        self.get(key).is_some_and(|n| n.trashed)
+    }
+
+    /// The lines that stand for a node, those of fields and favorites left out.
+    pub fn places(&self, key: Key) -> Vec<Key> {
+        let Some(id) = self.id(key) else { return vec![] };
+        // Asked of the rows and not of the index alone: an edit in progress is indexed when it ends.
+        let fresh = self.step.before.keys().copied().filter(|k| self.get(*k).is_some_and(|n| !n.trashed && n.block.placement.as_deref() == Some(id)));
+        let mut out: Vec<Key> = self.placed.get(id).into_iter().flatten().copied().chain(fresh).collect();
+        out.sort();
+        out.dedup();
+        out.retain(|k| {
+            let Some(n) = self.get(*k) else { return false };
+            let root = self.path_of(self.root_of(*k)).unwrap_or("");
+            !n.trashed && n.block.placement.as_deref() == Some(id) && !matches!(root, "favorites.org" | "tags.org" | "properties.org") && !self.in_properties(*k)
+        });
+        out
+    }
+
+    /// Whether a heading is part of a node's Properties outline.
+    pub fn in_properties(&self, key: Key) -> bool {
+        self.path_to(key).iter().rev().take(2).any(|k| self.block(*k).kind.as_deref() == Some("properties") && self.block(*k).id.is_none())
+    }
+
+    /// Reads a line just put in, so that this step's next edit counts it.
+    pub(crate) fn read_placed(&mut self, key: Key) {
+        self.read_node(key);
+    }
+
+    /// Sets one of Aleph's own keys in a node's drawer, or takes it away.
+    pub fn set_setting(&mut self, key: Key, name: &str, value: Option<&str>) {
+        if self.setting(key, name).as_deref() == value && self.repeated(key, name).len() < 2 {
+            return;
+        }
+        self.touch(key);
+        self.end_line(key);
+        let kind = self.block(key).kind.clone();
+        let body = match value {
+            Some(v) => org::with_key(&self.node(key).body, kind.as_deref(), name, v),
+            None => org::without_key(&self.node(key).body, kind.as_deref(), name),
+        };
+        self.node_mut(key).body = body;
+        self.changed(key);
+    }
+
+    pub(crate) fn set_repeated(&mut self, key: Key, name: &str, values: &[String]) {
+        self.touch(key);
+        self.end_line(key);
+        let kind = self.block(key).kind.clone();
+        self.node_mut(key).body = org::with_repeated(&self.node(key).body, kind.as_deref(), name, values);
+        self.changed(key);
+    }
+
+    /// Gives a row another's text, keyword and lines, whole.
+    pub(crate) fn copy_lines(&mut self, from: Key, to: Key) {
+        self.touch(to);
+        let (head, body) = (self.node(from).head.clone(), self.node(from).body.clone());
+        let n = self.node_mut(to);
+        (n.head, n.body) = (head, body);
+        self.end_line(to);
+        self.read_node(to);
+    }
+
+    /// The file of one of Aleph's own nodes, made when the folder has none.
+    pub(crate) fn ensure_anchor(&mut self, path: &str) -> Key {
+        let top = ANCHORS.iter().find(|(p, ..)| *p == path).map(|(_, id, name)| format!(":PROPERTIES:\n:ID: {id}\n:END:\n#+title: {name}\n"));
+        self.ensure_file(path, &top.unwrap_or_default())
+    }
+
+    pub(crate) fn ensure_file(&mut self, path: &str, top: &str) -> Key {
         if let Some(f) = self.file(path) {
             return f.root;
         }
@@ -876,7 +995,7 @@ pub struct Watch {
 impl Watch {
     pub fn changed(&self) -> bool {
         let mut seen = 0;
-        for sub in ["", "calendar", "library"] {
+        for sub in ["", "calendar", "library", ".aleph"] {
             let Ok(entries) = std::fs::read_dir(self.dir.join(sub)) else { continue };
             for e in entries.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
