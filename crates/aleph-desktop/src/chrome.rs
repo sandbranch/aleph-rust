@@ -144,6 +144,7 @@ impl Aleph {
         }
         self.offer_list(ui);
         self.settings_pane(&ctx);
+        self.date_box(&ctx);
         self.ask_box(&ctx);
         if let Some((text, until)) = &self.notice {
             let now = ctx.input(|i| i.time);

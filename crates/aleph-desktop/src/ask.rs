@@ -68,6 +68,8 @@ pub enum Act {
     LinkNew(String),
     /// A field to give a node; made when no definition has the name.
     Field(Key, String),
+    /// A date field's value, to change on a calendar.
+    Date(Key, String, String),
     Value { node: Key, field: String, value: Typed, on: bool },
     Language(Key, String),
     Name(Key, String, bool),
@@ -179,6 +181,14 @@ pub fn say_rule(ws: &Workspace, f: &Value) -> String {
 impl Aleph {
     pub fn ask(&mut self, what: Ask) {
         let at = if what == Ask::Find { None } else { self.asking_at.take().or(self.caret_at) };
+        // A date is picked on a calendar.
+        if let Ask::Value(node, id) = &what
+            && self.ws.definition(id).is_some_and(|d| d.kind == "date")
+        {
+            let old = self.ws.definition(id).filter(|d| !d.multi).and_then(|_| self.ws.own_fields(*node).into_iter().find(|f| f.def.as_ref() == Some(id))?.values.into_iter().find(|v| !v.is_empty()));
+            self.asking = None;
+            return self.pick_date(*node, id, old, at.unwrap_or(eframe::egui::pos2(460.0, 160.0)));
+        }
         self.asking = Some(Asking { what, query: String::new(), pick: 0, at });
     }
 
@@ -654,6 +664,10 @@ impl Aleph {
                 self.ask(Ask::Value(node, id));
             }
             Act::Value { node, field, value, on } => self.pick_value(node, &field, value, on),
+            Act::Date(node, field, old) => {
+                let at = self.asking_at.take().unwrap_or_default();
+                return self.pick_date(node, &field, Some(old), at);
+            }
             Act::Language(k, l) => self.ws.set_language(k, &l),
             Act::Name(k, name, on) => {
                 let mut names = self.ws.other_names(k);

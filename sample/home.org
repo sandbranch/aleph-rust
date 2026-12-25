@@ -45,6 +45,12 @@ Click into the row below and walk through it with the arrow keys. A link is one 
 :PROPERTIES:
 :ID: 01a28913-b5a0-7000-a000-00000000000f
 :END:
+* TODO Check the bilge pump
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000061
+:when: <2026-12-28 Mon 09:00 +1w>
+:END:
+Tick it, and its date moves on a week. Open it and click the date for the calendar.
 * DONE Measure the mast step  :errand:
 :PROPERTIES:
 :ID: 01a28e3a-fc00-7000-a000-000000000010

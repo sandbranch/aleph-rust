@@ -17,5 +17,6 @@ pub mod search;
 pub mod settings;
 pub mod shape;
 pub mod view;
+pub mod when;
 
 pub use doc::{Key, Workspace};

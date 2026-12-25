@@ -8,7 +8,7 @@
 
 use crate::doc::{Key, Workspace};
 use crate::org::Task;
-use crate::{dates, inline, org};
+use crate::{dates, inline, org, when};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ValuesMode {
@@ -234,11 +234,41 @@ impl Workspace {
     }
 
     /// Ticks a task or unticks it, and its tag's field with it.
+    /// One that repeats moves its dates on and stays to do.
     pub fn set_box(&mut self, key: Key, task: Option<Task>) {
+        if task == Some(Task::Done) && self.block(key).task == Some(Task::Todo) && self.move_dates_on(key) {
+            return;
+        }
         self.set_task(key, task);
         if let Some((field, value)) = self.box_value(key) {
             self.write_field(key, &field, &[value]);
         }
+    }
+
+    /// The stamps a done task moves: on its planning line, in its fields and in its note.
+    pub fn repeats(&self, key: Key) -> bool {
+        self.dates_moved(key).is_some()
+    }
+
+    fn dates_moved(&self, key: Key) -> Option<(String, Vec<(Key, String)>)> {
+        let now = chrono::Local::now().naive_local();
+        let kind = self.block(key).kind.clone();
+        let was = &self.node(key).body;
+        let body = org::map_lines(was, kind.as_deref(), |l| when::move_on(l, now));
+        let outline = self.held(key, "properties").map_or(&[][..], |o| &self.node(o).children);
+        let values = outline.iter().flat_map(|f| &self.node(*f).children).filter(|v| self.block(**v).placement.is_none());
+        let values: Vec<(Key, String)> = values.filter_map(|v| Some((*v, when::move_on(&self.block(*v).content, now)?))).collect();
+        (body != *was || !values.is_empty()).then_some((body, values))
+    }
+
+    fn move_dates_on(&mut self, key: Key) -> bool {
+        let Some((body, values)) = self.dates_moved(key) else { return false };
+        self.rewrite(key, None, body);
+        for (k, text) in values {
+            self.set_text(k, &text);
+        }
+        self.set_setting(key, "LAST_REPEAT", Some(&crate::dates::timestamp(chrono::Local::now())));
+        true
     }
 
     /// A node's fields as its page lists them: its tags' first, filled or

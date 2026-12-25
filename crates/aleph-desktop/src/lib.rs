@@ -5,6 +5,7 @@ pub mod app;
 pub mod ask;
 pub mod chrome;
 pub mod code;
+pub mod date;
 pub mod graph;
 pub mod keys;
 pub mod map;

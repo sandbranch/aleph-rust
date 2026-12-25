@@ -8,6 +8,7 @@ use crate::theme::{self, SMALL};
 use aleph_core::inline::Target;
 use aleph_core::org::Task;
 use aleph_core::fields::{Field, ValuesMode};
+use aleph_core::when::{Repeat, When};
 use aleph_core::view::{Layout, View};
 use aleph_core::{Key, Workspace, dates, inline};
 use chrono::{Datelike, NaiveDate};
@@ -1251,7 +1252,9 @@ impl Aleph {
         if area.hovered() {
             ui.painter().rect_filled(area.rect.expand2(vec2(5.0, 0.0)), 4.0, t.hover);
         }
-        let options = field.def.as_ref().and_then(|d| self.ws.definition(d)).is_some_and(|d| d.values == ValuesMode::Fixed);
+        let def = field.def.as_ref().and_then(|d| self.ws.definition(d));
+        let options = def.as_ref().is_some_and(|d| d.values == ValuesMode::Fixed);
+        let date = def.is_some_and(|d| d.kind == "date");
         let mut y = at.y;
         let look = Look { color: t.ink, ..Look::small(t) };
         for v in field.values.iter().filter(|v| !v.is_empty()) {
@@ -1269,8 +1272,13 @@ impl Aleph {
                 match r.interact_pointer_pos().and_then(|p| read.link_at(p - origin)) {
                     Some(target) => acts.follow = Some(target.clone()),
                     None if set => {}
+                    None if date => acts.act = Some((Act::Date(node, id.clone(), v.clone()), origin + vec2(0.0, 20.0))),
                     None => acts.act = Some((Act::Ask(Ask::Value(node, id.clone())), origin + vec2(0.0, 20.0))),
                 }
+            }
+            if let Some(r) = When::read(v).and_then(|(_, cookies)| Repeat::of(&cookies)) {
+                let at = origin + vec2(read.galley.size().x + 8.0, 1.0);
+                ui.painter().text(at, Align2::LEFT_TOP, r.words(), FontId::proportional(SMALL), t.faint);
             }
             y += read.galley.size().y.max(19.0) + 3.0;
             ui.painter().galley(origin, read.galley, t.ink);

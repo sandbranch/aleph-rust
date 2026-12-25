@@ -206,6 +206,12 @@ pub fn with_closed(body: &str, at: Option<&str>) -> String {
     if line.is_empty() { rest.to_string() } else { format!("{line}\n{rest}") }
 }
 
+/// `body` with its planning line, drawer and note each passed through `f`, a line at a time; a code block stays as it is.
+pub fn map_lines(body: &str, kind: Option<&str>, f: impl Fn(&str) -> Option<String>) -> String {
+    let kinds = parts(body, kind);
+    lines(body).zip(kinds).map(|(l, part)| if part == Part::Body { l.to_string() } else { f(l).unwrap_or_else(|| l.to_string()) }).collect()
+}
+
 /// A leading comma Org's writers put before a line that would read as structure.
 fn is_escaped_structure(line: &str) -> bool {
     let bare = line.trim_start_matches(',');

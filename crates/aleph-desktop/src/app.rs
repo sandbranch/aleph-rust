@@ -159,6 +159,8 @@ pub struct Aleph {
     pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
+    /// The date picker, when it is open.
+    pub picking: Option<crate::date::Picker>,
     /// The Settings window, when it is open.
     pub pane: Option<crate::settings::Pane>,
     pub mode: crate::settings::Mode,
@@ -263,6 +265,7 @@ impl Aleph {
             sidebar_shut: false,
             images: HashMap::new(),
             settings: None,
+            picking: None,
             pane: None,
             mode: if dark { crate::settings::Mode::Dark } else { crate::settings::Mode::Light },
             zoom: 1.0,
@@ -1054,8 +1057,12 @@ impl Aleph {
             Some(Task::Done) => Some(Task::Todo),
         };
         self.ws.end_typing();
+        let moves = task == Some(Task::Done) && self.ws.repeats(node);
         self.ws.set_box(node, task);
         self.done(None);
+        if moves {
+            self.say("It repeats, so its dates moved on.");
+        }
     }
 
     /// Copies files into the workspace's `assets` and names each in a row.

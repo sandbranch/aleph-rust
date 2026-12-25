@@ -36,6 +36,10 @@ case "$(uname -s)" in
   *)
     name=aleph-rust-$version-windows-x86_64; mkdir -p "$out/$name"
     cp target/release/aleph-rust.exe "$out/$name"; licenses "$out/$name/licenses"
+    # Microsoft's C++ runtime, which not every Windows has. Visual Studio keeps it apart to be shipped beside a program.
+    vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath)
+    crt=$(find "$(cygpath -u "$vs")/VC/Redist/MSVC" -type d -path '*/x64/Microsoft.VC*.CRT' | sort -V | tail -1)
+    cp "$crt"/{msvcp140,msvcp140_1,vcruntime140,vcruntime140_1}.dll "$out/$name"
     (cd "$out" && 7z a -bso0 "$name.zip" "$name") ;;
 esac
 rm -r "${out:?}/$name"

@@ -544,3 +544,37 @@ fn recent_lists_what_was_opened_and_unused_files_are_found() {
     let s = a.h.state().stored();
     assert_eq!((s.files, s.bytes, s.unused), (2, 30, vec![("lost.png".to_string(), 20)]));
 }
+
+#[test]
+fn a_date_is_picked_on_a_calendar_in_words_and_with_a_repeat() {
+    let mut a = App::new();
+    std::fs::write(a.dir.path().join("properties.org"), format!("{FIELDS}* when\n:PROPERTIES:\n:ID: when\n:TYPE: date\n:MULTI: false\n:END:\n")).unwrap();
+    std::fs::write(a.dir.path().join("home.org"), "#+title: Home\n* TODO Tea\n:PROPERTIES:\n:ID: t\n:when: <2026-09-24 Thu 09:00>\n:END:\n* Note\n:PROPERTIES:\n:ID: n\n:when: <2026-09-25 Fri>\n:END:\n").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2300));
+    a.h.run_steps(4);
+    let value = |a: &App, id: &str| {
+        let ws = &a.h.state().ws;
+        ws.own_fields(ws.find(id).unwrap()).into_iter().find(|f| f.name == "when").map(|f| f.values.join(" "))
+    };
+    // A day pressed keeps the time, and the task may repeat.
+    a.click("Bullet of Tea").click("Value of when").click("Pick 2026-09-26").click("+ Repeat").click("Repeat by day").click("Done");
+    assert_eq!(value(&a, "t").as_deref(), Some("<2026-09-26 Sat 09:00 +1d>"));
+    let t = a.h.state().ws.find("t").unwrap();
+    a.h.state_mut().tick_task(t, false);
+    a.h.run_steps(3);
+    assert_eq!(a.h.state().ws.block(t).task, Some(aleph_core::org::Task::Todo), "it repeats");
+    assert_eq!(value(&a, "t").as_deref(), Some("<2026-09-27 Sun 09:00 +1d>"));
+    a.key(CTRL, K::Z).key(CTRL, K::Z);
+    assert_eq!(value(&a, "t").as_deref(), Some("<2026-09-24 Thu 09:00>"));
+    // Words do as well. A repeat is for tasks.
+    a.click("Value of when").text("12 october 2026 14:00-15:30 every 2 weeks").press(K::Enter);
+    assert_eq!(value(&a, "t").as_deref(), Some("<2026-10-12 Mon 14:00-15:30 +2w>"));
+    a.click("Bullet of Tea").click("Bullet of Note").click("Value of when").text("2026-10-01 every week").press(K::Enter);
+    assert_eq!(value(&a, "n").as_deref(), Some("<2026-10-01 Thu>"));
+    a.click("Value of when").press(K::Escape);
+    assert_eq!(value(&a, "n").as_deref(), Some("<2026-10-01 Thu>"));
+    a.click("Value of when").click("+ End day").click("Pick 2026-10-03").click("Done");
+    assert_eq!(value(&a, "n").as_deref(), Some("<2026-10-01 Thu>--<2026-10-03 Sat>"));
+    a.click("Value of when").click("Clear");
+    assert_eq!(value(&a, "n"), None);
+}

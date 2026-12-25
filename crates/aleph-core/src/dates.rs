@@ -131,21 +131,9 @@ pub fn day_label(d: NaiveDate) -> String {
     if d.year() == today().year() { base } else { format!("{base} {}", d.year()) }
 }
 
-/// A date typed after `@`.
+/// The day typed after `@`, in words or numbers.
 pub fn read_typed(text: &str) -> Option<NaiveDate> {
-    let t = text.trim().to_lowercase();
-    let now = today();
-    match t.as_str() {
-        "today" => return Some(now),
-        "tomorrow" => return now.succ_opt(),
-        "yesterday" => return now.pred_opt(),
-        _ => {}
-    }
-    if let Ok(d) = NaiveDate::parse_from_str(&t, "%Y-%m-%d") {
-        return Some(d);
-    }
-    let name = t.strip_prefix("next ").unwrap_or(&t);
-    (1..=7).filter_map(|n| now.checked_add_days(chrono::Days::new(n))).find(|d| d.format("%A").to_string().to_lowercase() == name)
+    crate::when::read_words(text, Local::now().naive_local()).map(|w| w.start.day)
 }
 
 #[cfg(test)]
