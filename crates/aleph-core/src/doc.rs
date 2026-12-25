@@ -339,7 +339,9 @@ impl Workspace {
     }
 
     pub fn find(&self, id: &str) -> Option<Key> {
-        self.by_id.get(id).copied()
+        // A node made in the step still open isn't in the index yet.
+        let new = || self.step.before.keys().copied().find(|k| self.get(*k).is_some_and(|n| !n.trashed && n.block.id.as_deref() == Some(id)));
+        self.by_id.get(id).copied().or_else(new)
     }
 
     pub fn id(&self, key: Key) -> Option<&str> {
@@ -859,6 +861,17 @@ impl Workspace {
     }
 
     /// Gives a row another's text, keyword and lines, whole.
+    /// Puts other lines in place of a node's own.
+    pub(crate) fn rewrite(&mut self, key: Key, head: Option<String>, body: String) {
+        self.touch(key);
+        let n = self.node_mut(key);
+        if let Some(head) = head {
+            n.head = head;
+        }
+        n.body = body;
+        self.changed(key);
+    }
+
     pub(crate) fn copy_lines(&mut self, from: Key, to: Key) {
         self.touch(to);
         let (head, body) = (self.node(from).head.clone(), self.node(from).body.clone());

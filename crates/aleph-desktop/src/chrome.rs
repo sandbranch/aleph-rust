@@ -2,9 +2,10 @@
 //! search box and the notices.
 
 use crate::app::{Aleph, Page};
+use crate::ask::Ask;
 use crate::theme::{self, Theme};
-use aleph_core::{Key, dates, search};
-use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Id, Key as K, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use aleph_core::{Key, dates};
+use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 
 #[derive(Clone, Copy)]
 enum Icon {
@@ -13,6 +14,8 @@ enum Icon {
     Graph,
     Library,
     Tags,
+    Fields,
+    Trash,
     Dot,
 }
 
@@ -51,6 +54,19 @@ fn icon(ui: &Ui, i: Icon, c: Pos2, color: Color32) {
             p.add(Shape::closed_line(shape, s));
             p.circle_filled(c + vec2(3.0, -3.0), 1.2, color);
         }
+        Icon::Fields => {
+            for (y, x) in [(-4.0, -2.0), (0.5, 2.5), (5.0, -0.5)] {
+                line((-6.0, y), (6.0, y));
+                p.circle(c + vec2(x, y), 1.9, ui.visuals().panel_fill, s);
+            }
+        }
+        Icon::Trash => {
+            line((-6.0, -4.5), (6.0, -4.5));
+            line((-2.0, -6.5), (2.0, -6.5));
+            line((-4.5, -4.5), (-3.5, 6.5));
+            line((4.5, -4.5), (3.5, 6.5));
+            line((-3.5, 6.5), (3.5, 6.5));
+        }
         Icon::Dot => {
             p.circle_filled(c, 2.5, color);
         }
@@ -83,24 +99,6 @@ pub fn choice(ui: &mut Ui, t: &Theme, name: &str, hint: &str, picked: bool) -> R
     r
 }
 
-#[derive(Clone)]
-enum Found {
-    Node(Key),
-    Do(&'static str, &'static str),
-}
-
-const ACTIONS: [(&str, &str); 9] = [
-    ("Open today", "Ctrl+Shift+1"),
-    ("Calendar", "Ctrl+1"),
-    ("Notebook", "Ctrl+2"),
-    ("Graph", "Ctrl+3"),
-    ("Library", "Ctrl+5"),
-    ("Tags", "Ctrl+6"),
-    ("Light or dark", ""),
-    ("Open a folder…", ""),
-    ("Undo", "Ctrl+Z"),
-];
-
 impl Aleph {
     pub fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -108,13 +106,16 @@ impl Aleph {
         self.keys(&ctx);
         let t = self.theme.clone();
         let side = egui::Frame::new().fill(t.surface).inner_margin(egui::Margin::symmetric(8, 12));
-        egui::Panel::left("sidebar").exact_size(220.0).resizable(false).frame(side).show_separator_line(true).show(ui, |ui| self.sidebar(ui));
+        if !self.sidebar_shut {
+            egui::Panel::left("sidebar").exact_size(220.0).resizable(false).frame(side).show_separator_line(true).show(ui, |ui| self.sidebar(ui));
+        }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.surface)).show(ui, |ui| {
+            self.tab_strip(ui);
             self.bar(ui);
             if self.page == Page::Graph { self.graph_page(ui) } else { self.outline(ui) }
         });
         self.offer_list(ui);
-        self.find_box(&ctx);
+        self.ask_box(&ctx);
         if let Some((text, until)) = &self.notice {
             let now = ctx.input(|i| i.time);
             ctx.request_repaint_after(std::time::Duration::from_secs_f64((until - now).max(0.1)));
@@ -141,6 +142,8 @@ impl Aleph {
             (Icon::Graph, "Graph", Page::Graph),
             (Icon::Library, "Library", Page::Library),
             (Icon::Tags, "Tags", Page::Tags),
+            (Icon::Fields, "Properties", Page::Fields),
+            (Icon::Trash, "Trash", Page::Trash),
         ] {
             let on = self.page == page || (on_day && page == Page::Calendar) || (on_tag && page == Page::Tags);
             if entry(ui, &t, i, name, on).clicked() {
@@ -152,8 +155,9 @@ impl Aleph {
         if !pins.is_empty() {
             ui.add_space(14.0);
             for pin in pins {
-                if entry(ui, &t, Icon::Dot, &self.ws.title(pin), self.page == Page::Node(pin)).clicked() {
-                    self.go_node(pin);
+                let page = self.page_of(pin);
+                if entry(ui, &t, Icon::Dot, &self.ws.title(pin), self.page == page).clicked() {
+                    self.go(page);
                 }
             }
         }
@@ -161,18 +165,76 @@ impl Aleph {
             ui.horizontal(|ui| {
                 let quiet = |s: &str| egui::Button::new(egui::RichText::new(s).size(12.0).color(t.muted)).frame(false);
                 if ui.add(quiet(if t.dark { "Light" } else { "Dark" })).clicked() {
-                    self.set_dark(!t.dark, ui.ctx());
+                    self.run("app.theme", ui.ctx());
                 }
                 if ui.add(quiet("Open folder…")).clicked() {
-                    self.choose_folder();
+                    self.choose_folder(ui.ctx());
                 }
             });
         });
     }
 
-    fn choose_folder(&mut self) {
+    /// The pages open side by side, shown when there are two or more.
+    fn tab_strip(&mut self, ui: &mut Ui) {
+        if self.tabs.len() < 2 {
+            return;
+        }
+        let t = self.theme.clone();
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+        ui.painter().rect_filled(rect, 0.0, t.sunken);
+        let wide = (rect.width() / self.tabs.len() as f32).min(190.0);
+        let mut act = None;
+        for i in 0..self.tabs.len() {
+            let on = i == self.tab;
+            let name = self.page_name(if on { &self.page } else { &self.tabs[i].page });
+            let r = Rect::from_min_size(rect.min + vec2(i as f32 * wide, 3.0), vec2(wide - 2.0, 31.0));
+            let hit = ui.interact(r, Id::new(("page tab", i)), Sense::click());
+            hit.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, format!("Tab {name}")));
+            if on || hit.hovered() {
+                ui.painter().rect_filled(r, 6.0, if on { t.surface } else { t.hover });
+            }
+            let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::proportional(13.0), if on { t.ink } else { t.muted });
+            job.wrap = egui::text::TextWrapping::truncate_at_width(wide - 40.0);
+            let g = ui.painter().layout_job(job);
+            ui.painter().galley(pos2(r.left() + 10.0, r.center().y - g.size().y / 2.0), g, t.ink);
+            let c = r.right_center() - vec2(14.0, 0.0);
+            let shut = ui.interact(Rect::from_center_size(c, Vec2::splat(18.0)), Id::new(("shut tab", i)), Sense::click());
+            shut.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close tab"));
+            let s = Stroke::new(1.2, if shut.hovered() { t.ink } else { t.faint });
+            ui.painter().line_segment([c - Vec2::splat(3.0), c + Vec2::splat(3.0)], s);
+            ui.painter().line_segment([c + vec2(-3.0, 3.0), c + vec2(3.0, -3.0)], s);
+            if shut.clicked() || hit.middle_clicked() {
+                act = Some((i, true));
+            } else if hit.clicked() {
+                act = Some((i, false));
+            }
+        }
+        match act {
+            Some((i, true)) => self.close_tab(i),
+            Some((i, false)) => self.to_tab(i),
+            None => {}
+        }
+    }
+
+    pub fn page_name(&self, page: &Page) -> String {
+        match page {
+            Page::Node(k) if self.ws.get(*k).is_none() => "Gone".into(),
+            Page::Node(k) => self.crumb(*k),
+            Page::Day(d) => dates::day_label(*d),
+            Page::Tag(t) => format!("#{t}"),
+            Page::Calendar => "Calendar".into(),
+            Page::Library => "Library".into(),
+            Page::Tags => "Tags".into(),
+            Page::Fields => "Properties".into(),
+            Page::Trash => "Trash".into(),
+            Page::Graph => "Graph".into(),
+        }
+    }
+
+    pub fn choose_folder(&mut self, ctx: &egui::Context) {
         if let Some(dir) = rfd::FileDialog::new().set_title("Choose a workspace folder").pick_folder() {
             self.open_folder(&dir);
+            self.keep_settings(ctx);
         }
     }
 
@@ -202,64 +264,24 @@ impl Aleph {
         ui.painter().rect_filled(hint, 6.0, if r.hovered() { t.hover } else { t.sunken });
         ui.painter().text(hint.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "Find", FontId::proportional(13.0), t.muted);
         ui.painter().text(hint.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, "Ctrl+K", FontId::proportional(12.0), t.faint);
+        // The view of the page's own list, beside the search.
+        if self.page_node().is_some() {
+            let at = Rect::from_min_size(hint.left_top() - vec2(66.0, 0.0), vec2(58.0, 26.0));
+            let v = ui.interact(at, Id::new("page view"), Sense::click());
+            v.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "View"));
+            if v.hovered() {
+                ui.painter().rect_filled(at, 6.0, t.hover);
+            }
+            ui.painter().text(at.center(), Align2::CENTER_CENTER, "View", FontId::proportional(13.0), t.muted);
+            if v.clicked() {
+                self.asking_at = Some(at.left_bottom());
+                self.asked_now = true;
+                self.run("page.view", ui.ctx());
+            }
+        }
         if r.clicked() {
-            self.palette = Some((String::new(), 0));
-        }
-    }
-
-    fn find_box(&mut self, ctx: &egui::Context) {
-        let Some((mut query, mut pick)) = self.palette.take() else { return };
-        let t = self.theme.clone();
-        let low = query.trim().to_lowercase();
-        let mut list: Vec<Found> = search::find(&self.ws, &query, 9).into_iter().map(Found::Node).collect();
-        list.extend(ACTIONS.iter().filter(|a| a.0.to_lowercase().contains(&low)).map(|a| Found::Do(a.0, a.1)));
-        let (up, down, enter, escape) = ctx.input_mut(|i| {
-            let mut hit = |k: K| i.consume_key(egui::Modifiers::NONE, k);
-            (hit(K::ArrowUp), hit(K::ArrowDown), hit(K::Enter), hit(K::Escape))
-        });
-        if !list.is_empty() {
-            pick = (pick.min(list.len() - 1) + list.len() + usize::from(down) - usize::from(up)) % list.len();
-        }
-        let mut chosen = enter.then(|| list.get(pick).cloned()).flatten();
-        let screen = ctx.content_rect();
-        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, Id::new("scrim"))).rect_filled(screen, 0.0, Color32::from_rgba_unmultiplied(21, 22, 30, if t.dark { 130 } else { 60 }));
-        let area = egui::Area::new(Id::new("find box")).order(egui::Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| {
-            card(&t).show(ui, |ui| {
-                ui.set_width(540.0);
-                ui.spacing_mut().item_spacing.y = 1.0;
-                let field = egui::TextEdit::singleline(&mut query).hint_text("Find a node, or an action").font(FontId::proportional(17.0)).frame(egui::Frame::new().inner_margin(10.0)).desired_width(f32::INFINITY);
-                let r = ui.add(field);
-                r.request_focus();
-                if r.changed() {
-                    pick = 0;
-                }
-                for (i, f) in list.iter().enumerate() {
-                    let (name, hint) = match f {
-                        Found::Node(k) => (self.ws.title(*k), self.ws.path_to(*k).last().map_or(String::new(), |p| self.crumb(*p))),
-                        Found::Do(name, key) => (name.to_string(), key.to_string()),
-                    };
-                    if choice(ui, &t, &name, &hint, i == pick).clicked() {
-                        chosen = Some(f.clone());
-                    }
-                }
-            })
-        });
-        let away = ctx.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
-        match chosen {
-            Some(Found::Node(k)) => self.go_node(k),
-            Some(Found::Do(name, _)) => match name {
-                "Open today" => self.go(Page::Day(dates::today())),
-                "Calendar" => self.go(Page::Calendar),
-                "Notebook" => self.go(Page::Node(self.ws.home())),
-                "Graph" => self.go(Page::Graph),
-                "Library" => self.go(Page::Library),
-                "Tags" => self.go(Page::Tags),
-                "Light or dark" => self.set_dark(!t.dark, ctx),
-                "Open a folder…" => self.choose_folder(),
-                _ => self.undo(false),
-            },
-            None if !escape && !away => self.palette = Some((query, pick)),
-            None => {}
+            self.ask(Ask::Find);
+            self.asked_now = true;
         }
     }
 }

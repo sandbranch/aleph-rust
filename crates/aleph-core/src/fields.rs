@@ -588,15 +588,15 @@ impl Workspace {
             self.remove(key);
             if let Some(node) = node {
                 let last = self.places(node).is_empty() && self.in_library(node) && self.block(node).tags.is_empty();
-                if last && self.mentions(node).is_empty() { self.to_trash(node) } else { self.settle_filing(node) }
+                if last && self.mentions(node).is_empty() { self.bin(node) } else { self.settle_filing(node) }
             }
             return;
         }
         let empty = b.content.trim().is_empty() && b.note.is_empty() && b.tags.is_empty() && b.properties.is_empty() && b.kind.is_none();
-        if empty && self.node(key).children.is_empty() { self.remove(key) } else { self.to_trash(key) }
+        if empty && self.node(key).children.is_empty() { self.remove(key) } else { self.bin(key) }
     }
 
-    fn to_trash(&mut self, key: Key) {
+    fn bin(&mut self, key: Key) {
         let Some((parent, at)) = self.place(key) else { return };
         let lines = self.places(key);
         self.ensure_id(key);

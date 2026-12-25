@@ -122,6 +122,52 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, name: &dyn Fn
     Read { galley: ui.painter().layout_job(job), links }
 }
 
+/// The colors of a code block's characters, one each.
+fn code_colors(t: &Theme, code: &str, language: &str) -> Vec<Color32> {
+    use crate::code::{Token, tokens};
+    let of = |k: Token| match k {
+        Token::Plain => t.ink,
+        Token::Word => t.tag("", Some("purple")),
+        Token::Text => t.tag("", Some("green")),
+        Token::Number => t.tag("", Some("red")),
+        Token::Name => t.tag("", Some("blue")),
+        Token::Comment => t.muted,
+    };
+    tokens(code, language).into_iter().flat_map(|(text, k)| text.chars().map(move |_| k)).map(of).collect()
+}
+
+/// Gives a code block's text its colors. `skip` characters from `at` are being
+/// composed, and aren't in the code yet.
+fn paint_code(t: &Theme, job: &mut LayoutJob, code: &str, language: &str, at: usize, skip: usize) {
+    let colors = code_colors(t, code, language);
+    let old = std::mem::take(&mut job.sections);
+    let text = std::mem::take(&mut job.text);
+    let Some(base) = old.first().map(|s| s.format.clone()) else { return };
+    let mut now = String::new();
+    let mut color = base.color;
+    for (i, c) in text.chars().enumerate() {
+        let want = if i < at { colors.get(i) } else if i < at + skip { None } else { colors.get(i - skip) }.copied().unwrap_or(base.color);
+        if want != color && !now.is_empty() {
+            run(job, &std::mem::take(&mut now), TextFormat { color, ..base.clone() });
+        }
+        color = want;
+        now.push(c);
+    }
+    run(job, &now, TextFormat { color, ..base });
+}
+
+/// A code block as it reads.
+pub fn read_code(ui: &Ui, t: &Theme, code: &str, look: Look, width: f32, language: &str) -> Read {
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = width;
+    run(&mut job, code, format(t, look, Style::default(), false));
+    paint_code(t, &mut job, code, language, 0, 0);
+    if code.is_empty() {
+        job.append("", 0.0, format(t, look, Style::default(), false));
+    }
+    Read { galley: ui.painter().layout_job(job), links: vec![] }
+}
+
 /// A line laid out with the caret in it.
 pub struct Written {
     pub galley: Arc<Galley>,
@@ -153,7 +199,8 @@ fn styles(line: &Line) -> Vec<(Style, bool)> {
         .collect()
 }
 
-pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: f32, plain: bool) -> Written {
+#[allow(clippy::too_many_arguments)]
+pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: f32, plain: bool, language: Option<&str>) -> Written {
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
     let mut starts = vec![];
@@ -185,6 +232,10 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
         at += composing(&mut job);
     }
     starts.push(at);
+    if let Some(l) = language.filter(|_| at > 0) {
+        let composed = preedit.chars().count();
+        paint_code(t, &mut job, &line.raw(), l, starts[line.caret], composed);
+    }
     if at == 0 {
         job.append("", 0.0, format(t, look, Style::default(), false));
     }

@@ -1,0 +1,512 @@
+//! Everything a key, the palette or a row's menu can do, in one table, with
+//! Aleph's names and keys (`packages/desktop/src/lib/action-catalog.ts`).
+
+use crate::app::{Aleph, Page, Part, Row};
+use crate::ask::Ask;
+use aleph_core::Key;
+use aleph_core::dates;
+use eframe::egui::{self, Key as K, Modifiers};
+
+pub struct Action {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub keys: &'static str,
+    /// It is about a row, and does nothing with none.
+    pub row: bool,
+}
+
+const fn row(id: &'static str, name: &'static str, keys: &'static str) -> Action {
+    Action { id, name, keys, row: true }
+}
+const fn any(id: &'static str, name: &'static str, keys: &'static str) -> Action {
+    Action { id, name, keys, row: false }
+}
+
+pub const ACTIONS: &[Action] = &[
+    row("row.open", "Open the row", "Ctrl+."),
+    row("row.open-in-new-tab", "Open in new tab", ""),
+    row("row.add-tag", "Add tag", "Ctrl+Shift+T"),
+    row("row.add-field", "Add field", "Ctrl+Shift+F"),
+    row("row.checkbox", "Add or remove checkbox", "Ctrl+Enter"),
+    row("row.note", "Add or edit note", "Alt+Enter"),
+    row("row.view", "View…", ""),
+    row("row.move-to", "Move to…", "Ctrl+Shift+M"),
+    row("row.place-in", "Place also in…", ""),
+    row("row.duplicate", "Duplicate", "Ctrl+D"),
+    row("row.other-names", "Other names…", ""),
+    row("row.attach-file", "Attach file…", ""),
+    row("row.pin", "Pin to sidebar", ""),
+    row("row.unpin", "Unpin from sidebar", ""),
+    row("row.turn-into-code", "Turn into code block", ""),
+    row("row.turn-into-search", "Turn into search node", ""),
+    row("row.turn-into-text", "Turn into text", ""),
+    row("row.language", "Language…", ""),
+    row("row.show-in-graph", "Show in graph", ""),
+    row("row.copy-link", "Copy link", ""),
+    row("row.copy-markdown", "Copy as Markdown", ""),
+    row("row.wrap", "Put under a new row", ""),
+    row("row.unwrap", "Unwrap", ""),
+    row("row.indent", "Indent", "Tab"),
+    row("row.outdent", "Outdent", "Shift+Tab"),
+    row("row.move-up", "Move up", "Ctrl+Shift+ArrowUp"),
+    row("row.move-down", "Move down", "Ctrl+Shift+ArrowDown"),
+    row("row.new-child", "New child row", "Shift+Enter"),
+    row("row.expand", "Expand", "Ctrl+ArrowDown"),
+    row("row.collapse", "Collapse", "Ctrl+ArrowUp"),
+    row("row.toggle", "Expand or collapse", "Ctrl+Space"),
+    row("row.delete-instance", "Delete this row", "Ctrl+Shift+Backspace"),
+    row("row.delete", "Delete block", ""),
+    any("outline.expand-level", "Expand a level", "Ctrl+Alt+ArrowRight"),
+    any("outline.collapse-level", "Collapse a level", "Ctrl+Alt+ArrowLeft"),
+    any("outline.collapse-all", "Collapse all", ""),
+    any("page.view", "View of this page…", ""),
+    any("page.markdown", "Copy the page as Markdown", ""),
+    any("go.today", "Today", "Ctrl+Shift+1"),
+    any("go.calendar", "Calendar", "Ctrl+1"),
+    any("go.home", "Notebook", "Ctrl+2"),
+    any("go.graph", "Graph", "Ctrl+3"),
+    any("go.library", "Library", "Ctrl+5"),
+    any("go.tags", "Tags", "Ctrl+6"),
+    any("go.properties", "Properties", "Ctrl+7"),
+    any("go.trash", "Trash", "Ctrl+8"),
+    any("go.random", "Random node", "Ctrl+Shift+L"),
+    any("go.back", "Back", "Ctrl+["),
+    any("go.forward", "Forward", "Ctrl+]"),
+    any("go.up-level", "Up a level", "Ctrl+Shift+."),
+    any("go.first-row", "First row", "Ctrl+Home"),
+    any("go.last-row", "Last row", "Ctrl+End"),
+    any("app.palette", "Find a node, or an action", "Ctrl+K"),
+    any("go.search", "Search", "Ctrl+F"),
+    any("app.new-tab", "New tab", "Ctrl+T"),
+    any("app.close-tab", "Close tab", "Ctrl+W"),
+    any("app.reopen-tab", "Reopen closed tab", "Ctrl+Alt+T"),
+    any("app.next-tab", "Next tab", "Ctrl+Tab"),
+    any("app.previous-tab", "Previous tab", "Ctrl+Shift+Tab"),
+    any("app.sidebar", "Show or hide the sidebar", "Ctrl+\\"),
+    any("app.theme", "Light or dark", ""),
+    any("app.larger", "Larger", "Ctrl+="),
+    any("app.smaller", "Smaller", "Ctrl+-"),
+    any("app.size", "Normal size", "Ctrl+0"),
+    any("app.open", "Open a folder…", "Ctrl+O"),
+    any("app.save", "Save now", "Ctrl+S"),
+    any("app.redo", "Redo", "Ctrl+Shift+Z"),
+    any("app.undo", "Undo", "Ctrl+Z"),
+];
+
+/// Whether a key pressed is the one an action names.
+fn is_pressed(keys: &str, key: K, physical: Option<K>, m: Modifiers) -> bool {
+    let (mods, name) = keys.rsplit_once('+').unwrap_or(("", keys));
+    let Some(want) = K::from_name(name) else { return false };
+    let has = |s: &str| mods.split('+').any(|w| w == s);
+    // A digit or a sign with Shift comes as its symbol, another on each keyboard.
+    (key == want || (physical == Some(want) && !want.name().chars().all(char::is_alphabetic))) && m.command == has("Ctrl") && m.shift == has("Shift") && m.alt == has("Alt")
+}
+
+impl Aleph {
+    /// Runs what a key is for; `false` when it is for the text being typed.
+    pub fn shortcut(&mut self, key: K, physical: Option<K>, m: Modifiers, ctx: &egui::Context) -> bool {
+        if m.alt && !m.command && self.edit.is_none() && matches!(key, K::ArrowLeft | K::ArrowRight) {
+            self.step(key == K::ArrowRight);
+            return true;
+        }
+        if m.command && key == K::Y {
+            self.undo(true);
+            return true;
+        }
+        if !m.any() && self.edit.is_some() {
+            return false;
+        }
+        let lines = self.edit.as_ref().is_some_and(|e| e.part == Part::Note || self.ws.block(e.row.node).is_code());
+        if lines && !m.command && matches!(key, K::Tab | K::Enter) && !m.alt {
+            return false;
+        }
+        let Some(a) = ACTIONS.iter().find(|a| is_pressed(a.keys, key, physical, m)) else { return false };
+        if a.row && self.targets().is_empty() {
+            return false;
+        }
+        self.run(a.id, ctx);
+        true
+    }
+
+    /// The rows an action is about: the chosen ones, the menu's, or the one being edited.
+    pub fn targets(&self) -> Vec<Row> {
+        if let Some(r) = &self.menu {
+            return vec![r.clone()];
+        }
+        if !self.selected.is_empty() {
+            // A row under a chosen one goes with it.
+            let mut out: Vec<Row> = vec![];
+            let mut inside: Vec<u64> = vec![];
+            for r in &self.rows {
+                if inside.contains(&r.up) {
+                    inside.push(r.uid);
+                } else if self.selected.contains(&r.uid) {
+                    inside.push(r.uid);
+                    out.push(r.clone());
+                }
+            }
+            return out;
+        }
+        if let Some(e) = &self.edit {
+            return vec![e.row.clone()];
+        }
+        vec![]
+    }
+
+    /// Those of the rows whose place is this list's to change, and the caret when it is in one.
+    fn movable(&self) -> Option<(Vec<Row>, Option<usize>)> {
+        let rows = self.targets();
+        let caret = self.edit.as_ref().filter(|e| rows.len() == 1 && e.row.uid == rows[0].uid).map(|e| (e.part, e.line.caret));
+        if rows.is_empty() || rows.iter().any(|r| r.found || r.depth == usize::MAX) || caret.is_some_and(|c| c.0 != Part::Text) {
+            return None;
+        }
+        Some((rows, caret.map(|c| c.1)))
+    }
+
+    fn moved(&mut self, rows: &[(u64, Key)], caret: Option<usize>) {
+        self.done(None);
+        let uids: Vec<u64> = rows.iter().map(|(up, k)| self.uid(*up, *k)).collect();
+        if let (Some(c), Some(uid)) = (caret, uids.first()) {
+            return self.edit_new(*uid, c);
+        }
+        self.edit = None;
+        self.rows = self.rows_of_page();
+        if !self.selected.is_empty() {
+            self.selected = uids;
+        }
+    }
+
+    fn indent(&mut self) {
+        let Some((rows, caret)) = self.movable() else { return };
+        let first = &rows[0];
+        let Some(i) = self.rows.iter().position(|r| r.uid == first.uid) else { return };
+        let Some(above) = self.rows[..i].iter().rev().take_while(|r| r.depth >= first.depth).find(|r| r.up == first.up && !r.found).cloned() else { return };
+        let mut out = vec![];
+        for r in rows.iter().filter(|r| r.up == first.up) {
+            let end = self.ws.node(above.node).children.len();
+            if self.ws.move_to(r.key, above.node, end) {
+                out.push((above.uid, r.key));
+            }
+        }
+        if !out.is_empty() {
+            self.open.insert(above.uid);
+            self.moved(&out, caret);
+        }
+    }
+
+    fn outdent(&mut self) {
+        let Some((rows, caret)) = self.movable() else { return };
+        let Some(up) = self.row(rows[0].up).filter(|r| !r.found) else { return };
+        let Some((parent, mut at)) = self.ws.place(up.key) else { return };
+        let mut out = vec![];
+        for r in rows.iter().filter(|r| r.up == up.uid) {
+            if self.ws.move_to(r.key, parent, at + 1) {
+                at += 1;
+                out.push((up.up, r.key));
+            }
+        }
+        if !out.is_empty() {
+            self.moved(&out, caret);
+        }
+    }
+
+    fn shift(&mut self, down: bool) {
+        let Some((rows, caret)) = self.movable() else { return };
+        let Some((parent, _)) = self.ws.place(rows[0].key) else { return };
+        if self.ws.setting(parent, "SORT").is_some() {
+            return self.say("This list is sorted, so its rows keep their order. Its View can put it back in the order you gave it.");
+        }
+        let shown: Vec<Key> = self.ws.rows(parent).collect();
+        let at = |k: Key| shown.iter().position(|s| *s == k);
+        let places: Vec<usize> = rows.iter().filter_map(|r| at(r.key)).collect();
+        let (Some(first), Some(last)) = (places.iter().min(), places.iter().max()) else { return };
+        // The one row they go past moves instead, so the chosen ones stay together.
+        let Some(other) = (if down { shown.get(last + 1) } else { first.checked_sub(1).and_then(|i| shown.get(i)) }) else { return };
+        let Some((_, to)) = self.ws.place(shown[if down { *first } else { *last }]) else { return };
+        if self.ws.move_to(*other, parent, if down { to } else { to + 1 }) {
+            let kept: Vec<(u64, Key)> = rows.iter().map(|r| (r.up, r.key)).collect();
+            self.moved(&kept, caret);
+        }
+    }
+
+    /// Takes the rows from where they stand; `whole` takes their nodes from everywhere.
+    pub fn delete_rows(&mut self, whole: bool) {
+        let rows: Vec<Row> = self.targets().into_iter().filter(|r| whole || !r.found).collect();
+        let Some(first) = rows.first() else { return };
+        let before = self.beside(first.uid, -1).map(|r| r.uid);
+        let after = rows.last().and_then(|l| {
+            let i = self.rows.iter().position(|r| r.uid == l.uid)?;
+            self.rows[i + 1..].iter().find(|r| r.depth <= l.depth).map(|r| r.uid)
+        });
+        let editing = self.edit.is_some();
+        self.ws.end_typing();
+        for r in &rows {
+            self.ws.delete(if whole { r.node } else { r.key });
+        }
+        self.done(None);
+        self.edit = None;
+        self.selected.clear();
+        self.leave_gone();
+        self.rows = self.rows_of_page();
+        let next = before.and_then(|u| self.row(u)).or_else(|| after.and_then(|u| self.row(u)));
+        match next {
+            Some(r) if editing => self.edit_row(&r, Part::Text, usize::MAX),
+            Some(r) if self.menu.is_none() => self.select(r.uid, false),
+            _ => {}
+        }
+    }
+
+    /// A page whose node went to the Trash isn't stayed on.
+    pub fn leave_gone(&mut self) {
+        if matches!(self.page, Page::Node(k) if self.ws.get(k).is_none() || self.ws.is_trashed(k)) {
+            self.page = Page::Node(self.ws.home());
+            self.scroll_top = true;
+        }
+    }
+
+    pub fn select(&mut self, uid: u64, extend: bool) {
+        let anchor = if extend { self.anchor.unwrap_or(uid) } else { uid };
+        self.anchor = Some(anchor);
+        self.head = Some(uid);
+        let at = |u: u64| self.rows.iter().position(|r| r.uid == u);
+        self.selected = match (at(anchor), at(uid)) {
+            (Some(a), Some(b)) => self.rows[a.min(b)..=a.max(b)].iter().map(|r| r.uid).collect(),
+            _ => vec![uid],
+        };
+        self.scroll_to = Some(uid);
+    }
+
+    /// Keys while rows are chosen and no text is edited.
+    pub fn select_key(&mut self, key: K, m: Modifiers) {
+        let Some(head) = self.head else { return };
+        match key {
+            K::ArrowUp | K::ArrowDown => {
+                if let Some(r) = self.beside(head, if key == K::ArrowDown { 1 } else { -1 }) {
+                    self.select(r.uid, m.shift);
+                }
+            }
+            K::Enter => {
+                if let Some(r) = self.row(head) {
+                    self.selected.clear();
+                    self.edit_row(&r, Part::Text, usize::MAX);
+                }
+            }
+            K::Backspace | K::Delete => self.delete_rows(false),
+            K::Escape => self.selected.clear(),
+            K::A if m.command => self.select_all(),
+            _ => {}
+        }
+    }
+
+    pub fn select_all(&mut self) {
+        self.end_edit();
+        self.selected = self.rows.iter().map(|r| r.uid).collect();
+        self.anchor = self.rows.first().map(|r| r.uid);
+        self.head = self.rows.last().map(|r| r.uid);
+    }
+
+    fn wrap(&mut self, rows: &[Row]) {
+        let Some((parent, at)) = self.ws.place(rows[0].key) else { return };
+        let over = self.ws.insert(parent, at, "");
+        for r in rows {
+            self.ws.move_to(r.key, over, usize::MAX);
+        }
+        self.done(None);
+        let uid = self.uid(rows[0].up, over);
+        self.open.insert(uid);
+        self.selected.clear();
+        self.edit_new(uid, 0);
+    }
+
+    fn unwrap(&mut self, row: &Row) {
+        let Some((parent, at)) = self.ws.place(row.key).filter(|_| row.key == row.node) else { return };
+        for (i, k) in self.ws.rows(row.key).collect::<Vec<_>>().into_iter().enumerate() {
+            self.ws.move_to(k, parent, at + 1 + i);
+        }
+        self.ws.delete(row.key);
+        self.done(None);
+        self.edit = None;
+        self.selected.clear();
+    }
+
+    /// Opens or closes every row that is as deep as the deepest ones open.
+    fn level(&mut self, more: bool) {
+        let deepest = self.rows.iter().filter(|r| self.open.contains(&r.uid)).map(|r| r.depth).max();
+        let depth = match (more, deepest) {
+            (true, d) => d.map_or(0, |d| d + 1),
+            (false, Some(d)) => d,
+            (false, None) => return,
+        };
+        let rows: Vec<Row> = self.rows.iter().filter(|r| r.depth == depth).cloned().collect();
+        for r in rows {
+            if more && self.has_rows(r.node) { self.open.insert(r.uid) } else { self.open.remove(&r.uid) };
+        }
+    }
+
+    pub fn run(&mut self, id: &str, ctx: &egui::Context) {
+        let rows = self.targets();
+        let one = rows.first().cloned();
+        self.ws.end_typing();
+        match (id, one) {
+            ("row.open", Some(r)) => self.go_node(r.node),
+            ("row.open-in-new-tab", Some(r)) => self.new_tab(self.page_of(r.node)),
+            ("row.add-tag", Some(_)) => self.ask(Ask::Tag(rows.iter().map(|r| r.node).collect())),
+            ("row.add-field", Some(r)) => self.ask(Ask::Field(r.node)),
+            ("row.checkbox", Some(_)) => {
+                let all = rows.iter().all(|r| self.ws.block(r.node).task.is_some());
+                for r in rows {
+                    self.ws.set_box(r.node, (!all).then(|| self.ws.block(r.node).task.unwrap_or(aleph_core::org::Task::Todo)));
+                }
+                self.done(None);
+            }
+            ("row.note", Some(r)) => {
+                let on_note = self.edit.as_ref().is_some_and(|e| e.part == Part::Note);
+                self.selected.clear();
+                self.edit_row(&r, if on_note { Part::Text } else { Part::Note }, usize::MAX);
+            }
+            ("row.view", Some(r)) => self.ask(Ask::View(r.node)),
+            ("row.move-to", Some(_)) => self.ask(Ask::Move(rows.iter().filter(|r| !r.found).map(|r| r.key).collect())),
+            ("row.place-in", Some(_)) => self.ask(Ask::Place(rows.iter().map(|r| r.node).collect())),
+            ("row.duplicate", Some(_)) => {
+                let mut last = None;
+                for r in rows.iter().rev().filter(|r| !r.found) {
+                    if let Some(new) = self.ws.duplicate(r.key) {
+                        last = Some((r.up, new));
+                    }
+                }
+                self.done(None);
+                if let Some((up, new)) = last {
+                    if self.edit.is_some() { self.edit_new(self.uid(up, new), usize::MAX) } else { self.refresh() }
+                }
+            }
+            ("row.other-names", Some(r)) => self.ask(Ask::Names(r.node)),
+            ("row.attach-file", Some(r)) => {
+                if let Some(paths) = rfd::FileDialog::new().set_title("Attach files").pick_files() {
+                    self.attach(Some(&r), &paths);
+                }
+            }
+            ("row.pin" | "row.unpin", Some(r)) => {
+                self.ws.toggle_pin(r.node);
+                self.done(None);
+            }
+            ("row.turn-into-code" | "row.turn-into-search" | "row.turn-into-text", Some(_)) => {
+                let kind = match id {
+                    "row.turn-into-code" => Some("code"),
+                    "row.turn-into-search" => Some("search"),
+                    _ => None,
+                };
+                for r in &rows {
+                    self.ws.turn_into(r.node, kind);
+                }
+                self.done(None);
+                self.refresh();
+            }
+            ("row.language", Some(r)) => self.ask(Ask::Language(r.node)),
+            ("row.show-in-graph", Some(r)) => {
+                self.go(Page::Graph);
+                self.graph_on = Some(r.node);
+            }
+            ("row.copy-link", Some(r)) => {
+                let link = self.ws.link_to(r.node);
+                self.done(None);
+                ctx.copy_text(link);
+                self.say("The link is copied. Paste it in any row.");
+            }
+            ("row.copy-markdown", Some(r)) => ctx.copy_text(self.ws.as_markdown(r.node)),
+            ("row.wrap", Some(r)) if !r.found => self.wrap(&rows),
+            ("row.unwrap", Some(r)) if !r.found => self.unwrap(&r),
+            ("row.indent", _) => self.indent(),
+            ("row.outdent", _) => self.outdent(),
+            ("row.move-up", _) => self.shift(false),
+            ("row.move-down", _) => self.shift(true),
+            ("row.new-child", Some(r)) => {
+                let new = self.ws.insert(r.node, usize::MAX, "");
+                self.open.insert(r.uid);
+                self.done(None);
+                self.selected.clear();
+                self.edit_new(self.uid(r.uid, new), 0);
+            }
+            ("row.expand", _) => self.open.extend(rows.iter().map(|r| r.uid)),
+            ("row.collapse", _) => self.open.retain(|u| !rows.iter().any(|r| r.uid == *u)),
+            ("row.toggle", _) => rows.iter().for_each(|r| self.toggle(r.uid)),
+            ("row.delete-instance", _) => self.delete_rows(false),
+            ("row.delete", _) => self.delete_rows(true),
+            ("outline.expand-level", _) => self.level(true),
+            ("outline.collapse-level", _) => self.level(false),
+            ("outline.collapse-all", _) => self.open.clear(),
+            ("page.view", _) => match self.page_node() {
+                Some(k) => self.ask(Ask::View(k)),
+                None => self.say("This page has no view of its own."),
+            },
+            ("page.markdown", _) => {
+                if let Some(k) = self.page_node() {
+                    ctx.copy_text(self.ws.as_markdown(k));
+                    self.say("The page is copied as Markdown.");
+                }
+            }
+            ("go.today", _) => self.go(Page::Day(dates::today())),
+            ("go.calendar", _) => self.go(Page::Calendar),
+            ("go.home", _) => self.go(Page::Node(self.ws.home())),
+            ("go.graph", _) => self.go(Page::Graph),
+            ("go.library", _) => self.go(Page::Library),
+            ("go.tags", _) => self.go(Page::Tags),
+            ("go.properties", _) => self.go(Page::Fields),
+            ("go.trash", _) => self.go(Page::Trash),
+            ("go.random", _) => {
+                let all: Vec<Key> = self.ws.keys().filter(|k| aleph_core::search::is_listed(&self.ws, *k) && !self.ws.title(*k).is_empty()).collect();
+                let at = ctx.input(|i| (i.time * 1000.0) as usize).wrapping_mul(2_654_435_761);
+                if let Some(k) = all.get(at % all.len().max(1)) {
+                    self.go_node(*k);
+                }
+            }
+            ("go.back", _) => self.step(false),
+            ("go.forward", _) => self.step(true),
+            ("go.up-level", _) => {
+                if let Page::Node(k) = self.page {
+                    let up = self.ws.path_to(k).pop();
+                    match up {
+                        Some(p) if !self.ws.is_file(p) || p == self.ws.home() => self.go_node(p),
+                        Some(_) => self.go(Page::Library),
+                        None => {}
+                    }
+                }
+            }
+            ("go.first-row" | "go.last-row", _) => {
+                let r = if id == "go.first-row" { self.rows.first() } else { self.rows.last() };
+                if let Some(r) = r.cloned() {
+                    self.edit_row(&r, Part::Text, usize::MAX);
+                }
+            }
+            ("app.palette" | "go.search", _) => self.ask(Ask::Find),
+            ("app.new-tab", _) => self.new_tab(Page::Node(self.ws.home())),
+            ("app.close-tab", _) => self.close_tab(self.tab),
+            ("app.reopen-tab", _) => {
+                if let Some(p) = self.closed.pop() {
+                    self.new_tab(p);
+                }
+            }
+            ("app.next-tab", _) => self.to_tab((self.tab + 1) % self.tabs.len()),
+            ("app.previous-tab", _) => self.to_tab((self.tab + self.tabs.len() - 1) % self.tabs.len()),
+            ("app.sidebar", _) => self.sidebar_shut = !self.sidebar_shut,
+            ("app.theme", _) => {
+                self.set_dark(!self.theme.dark, ctx);
+                self.keep_settings(ctx);
+            }
+            ("app.larger" | "app.smaller" | "app.size", _) => {
+                let z = ctx.zoom_factor();
+                ctx.set_zoom_factor(match id {
+                    "app.larger" => (z + 0.1).min(3.0),
+                    "app.smaller" => (z - 0.1).max(0.5),
+                    _ => 1.0,
+                });
+                self.keep_settings(ctx);
+            }
+            ("app.open", _) => self.choose_folder(ctx),
+            ("app.save", _) => self.save(),
+            ("app.undo", _) => self.undo(false),
+            ("app.redo", _) => self.undo(true),
+            _ => {}
+        }
+        self.menu = None;
+    }
+}

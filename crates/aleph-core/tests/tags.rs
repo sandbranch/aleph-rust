@@ -18,6 +18,13 @@ fn corpus() -> (tempfile::TempDir, Workspace) {
     (dir, ws)
 }
 
+fn open(files: &[(&str, &str)]) -> (tempfile::TempDir, Workspace) {
+    let dir = tempfile::tempdir().unwrap();
+    files.iter().for_each(|(path, text)| std::fs::write(dir.path().join(path), text).unwrap());
+    let ws = Workspace::open(dir.path()).unwrap();
+    (dir, ws)
+}
+
 fn named(ws: &Workspace, text: &str) -> Key {
     ws.keys().find(|k| ws.block(*k).content == text && ws.block(*k).placement.is_none()).unwrap_or_else(|| panic!("no node {text}"))
 }
@@ -134,4 +141,50 @@ fn a_node_in_two_places_lives_in_the_library_and_leaves_it_with_one() {
     ws.commit(None);
     assert!(!ws.in_library(a) && ws.places(a).is_empty());
     assert_eq!(ws.place(a), Some((home, 0)));
+}
+
+#[test]
+fn a_node_turns_into_code_and_back() {
+    let (_dir, mut ws) = open(&[("home.org", "#+title: Home\n* let x = 1;\n:PROPERTIES:\n:ID: a\n:END:\n* *star line\n:PROPERTIES:\n:ID: b\n:END:\nand its note\n")]);
+    let (a, b) = (ws.find("a").unwrap(), ws.find("b").unwrap());
+    ws.turn_into(a, Some("code"));
+    ws.set_language(a, "rust");
+    assert_eq!(ws.block(a).content, "let x = 1;");
+    assert!(ws.texts()["home.org"].contains(":KIND: code\n:END:\n#+begin_src rust\nlet x = 1;\n#+end_src\n"), "{}", ws.texts()["home.org"]);
+    ws.turn_into(a, None);
+    assert!(ws.texts()["home.org"].starts_with("#+title: Home\n* let x = 1;\n:PROPERTIES:\n:ID: a\n:END:\n* "), "{}", ws.texts()["home.org"]);
+    ws.turn_into(b, Some("code"));
+    ws.turn_into(b, None);
+    assert_eq!((ws.block(b).content.as_str(), ws.block(b).note.as_str()), ("*star line", "and its note"));
+    ws.turn_into(b, Some("search"));
+    ws.commit(None);
+    assert!(ws.block(b).is_search());
+    assert_eq!(aleph_core::search::run(&ws, b, ws.block(b).query.as_deref().unwrap()).unwrap(), vec![]);
+}
+
+#[test]
+fn a_copy_has_ids_of_its_own() {
+    let (_dir, mut ws) = open(&[("home.org", "#+title: Home\n* One :thing:\n:PROPERTIES:\n:ID: a\n:END:\n** Two\n:PROPERTIES:\n:ID: b\n:END:\n** [[id:c][Three]]\n* Three\n:PROPERTIES:\n:ID: c\n:END:\n")]);
+    let row = ws.rows(ws.home()).next().unwrap();
+    let copy = ws.duplicate(row).unwrap();
+    let node = ws.shown(copy);
+    assert_ne!(ws.id(node), Some("a"));
+    assert_eq!(ws.as_list(&[copy]), "- One #thing\n\t- Two\n\t- Three\n");
+    assert_ne!(ws.id(ws.rows(node).next().unwrap()), Some("b"));
+}
+
+#[test]
+fn a_tag_gets_fields_and_another_name() {
+    let (_dir, mut ws) = open(&[("home.org", "#+title: Home\n* One :thing:\n:PROPERTIES:\n:ID: a\n:END:\n"), ("tags.org", "#+title: Tags\n* thing\n* more\n:PROPERTIES:\n:ID: m\n:EXTENDS: thing\n:END:\n")]);
+    let size = ws.ensure_field("size", "number");
+    ws.toggle_tag_field("thing", &size);
+    assert_eq!(ws.tag_fields("more"), vec![size.clone()]);
+    let def = ws.definition(&size).unwrap();
+    let small = ws.option_value(&def, "Small");
+    assert_eq!(small, ws.option_value(&def, "small"));
+    assert!(ws.rename_tag("thing", "a thing"));
+    assert_eq!(ws.block(ws.find("a").unwrap()).tags, vec!["a_thing"]);
+    assert_eq!(ws.tag_fields("more"), vec![size.clone()]);
+    ws.toggle_tag_field("a_thing", &size);
+    assert!(ws.tag_fields("more").is_empty());
 }

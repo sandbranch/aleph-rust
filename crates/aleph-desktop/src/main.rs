@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 const USAGE: &str = "aleph-rust [--dark] [FOLDER]
 
 FOLDER is an Aleph workspace: a folder that holds home.org. An empty or new
-folder becomes one. With none, a sample workspace opens, a copy of its own that
-your edits stay in.";
+folder becomes one. With none, the folder opened last opens, or a sample
+workspace, a copy of its own that your edits stay in.";
 
 /// The sample workspace's files, copied out the first time it is opened.
 const SAMPLE: [(&str, &str); 7] = [
@@ -22,10 +22,14 @@ const SAMPLE: [(&str, &str); 7] = [
     ("calendar/2026-12.org", include_str!("../../../sample/calendar/2026-12.org")),
 ];
 
-fn sample() -> std::io::Result<PathBuf> {
+/// The program's own folder under one of the desktop's (`XDG_DATA_HOME`...).
+fn own_folder(var: &str, usual: &str) -> PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map_or_else(std::env::temp_dir, PathBuf::from);
-    let data = std::env::var_os("XDG_DATA_HOME").map_or_else(|| home.join(".local/share"), PathBuf::from);
-    let dir = data.join("aleph-rust/Sample");
+    std::env::var_os(var).map_or_else(|| home.join(usual), PathBuf::from).join("aleph-rust")
+}
+
+fn sample() -> std::io::Result<PathBuf> {
+    let dir = own_folder("XDG_DATA_HOME", ".local/share").join("Sample");
     if !dir.join("home.org").exists() {
         for (path, text) in SAMPLE {
             let at = dir.join(path);
@@ -43,7 +47,11 @@ fn open(folder: Option<&Path>) -> std::io::Result<Workspace> {
 }
 
 fn main() -> eframe::Result {
-    let (mut dark, mut folder) = (false, None);
+    let settings = own_folder("XDG_CONFIG_HOME", ".config").join("settings.json");
+    let kept: serde_json::Value = std::fs::read_to_string(&settings).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let mut dark = kept["dark"].as_bool().unwrap_or(false);
+    let zoom = kept["zoom"].as_f64().unwrap_or(1.0).clamp(0.5, 3.0) as f32;
+    let mut folder = None;
     for arg in std::env::args_os().skip(1) {
         match arg.to_str() {
             Some("-h" | "--help") => {
@@ -58,6 +66,7 @@ fn main() -> eframe::Result {
             _ => folder = Some(PathBuf::from(arg)),
         }
     }
+    let folder = folder.or_else(|| kept["folder"].as_str().map(PathBuf::from).filter(|f| f.join("home.org").exists()));
     let ws = open(folder.as_deref()).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
@@ -66,5 +75,12 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_title("Aleph (Rust demo)").with_app_id("aleph-rust").with_inner_size([1200.0, 800.0]).with_min_inner_size([560.0, 360.0]),
         ..Default::default()
     };
-    eframe::run_native("aleph-rust", options, Box::new(move |cc| Ok(Box::new(Aleph::new(&cc.egui_ctx, ws, dark)))))
+    eframe::run_native("aleph-rust", options, Box::new(move |cc| {
+        // Its own keys for this keep the size between runs.
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        cc.egui_ctx.set_zoom_factor(zoom);
+        let mut app = Aleph::new(&cc.egui_ctx, ws, dark);
+        app.settings = Some(settings);
+        Ok(Box::new(app))
+    }))
 }

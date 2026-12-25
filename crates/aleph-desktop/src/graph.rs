@@ -113,6 +113,8 @@ impl Aleph {
         let place = |p: Pos2| rect.center() + pan + p.to_vec2() * zoom;
         let size = |links: usize| (3.0 + (links as f32).sqrt() * 1.5) * zoom.sqrt();
         let over = back.hover_pos().and_then(|p| g.dots.iter().position(|d| place(d.at).distance(p) < size(d.links) + 4.0));
+        // The node it was opened on stays lit until the pointer is on another.
+        let over = over.or_else(|| self.graph_on.and_then(|k| g.dots.iter().position(|d| d.key == k)));
         if back.drag_started() {
             g.held = over;
         }

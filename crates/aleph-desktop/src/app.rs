@@ -1,6 +1,7 @@
 //! The window: which page is open, the row being edited, and what a key does.
 //! Drawing is in `outline.rs`, `chrome.rs` and `graph.rs`.
 
+use crate::ask::Asking;
 use crate::graph::Graph;
 use crate::text::Written;
 use crate::theme::{self, Theme};
@@ -13,7 +14,7 @@ use chrono::NaiveDate;
 use eframe::egui::{self, Event, ImeEvent, Key as K, Modifiers, Pos2};
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -26,6 +27,9 @@ pub enum Page {
     Library,
     Tags,
     Tag(String),
+    /// The fields: Aleph's Properties.
+    Fields,
+    Trash,
     Graph,
 }
 
@@ -43,6 +47,18 @@ pub struct Row {
     pub up: u64,
     /// Shown because it was found, so where it stands isn't this list's to change.
     pub found: bool,
+    /// In a list laid out as a document: no bullet, and a row with rows is a heading.
+    pub doc: bool,
+    /// What its list's view shows beside it.
+    pub beside: String,
+}
+
+/// A page kept open beside others, with its own way back.
+#[derive(Clone)]
+pub struct Tab {
+    pub page: Page,
+    back: Vec<Page>,
+    forward: Vec<Page>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,7 +111,27 @@ pub struct Aleph {
     pub rows: Vec<Row>,
     pub heights: HashMap<(u64, u32), f32>,
     pub drag: Option<Row>,
-    pub palette: Option<(String, usize)>,
+    pub asking: Option<Asking>,
+    /// Where the next list to pick from opens, and that it opened this frame.
+    pub asking_at: Option<Pos2>,
+    pub asked_now: bool,
+    /// The row whose menu is open.
+    pub menu: Option<Row>,
+    /// Rows chosen, by `uid`, and the two ends of a run of them.
+    pub selected: Vec<u64>,
+    pub anchor: Option<u64>,
+    pub head: Option<u64>,
+    pub scroll_to: Option<u64>,
+    /// The tab chosen in a list laid out as tabs, by the list.
+    pub chosen: HashMap<u64, u64>,
+    pub tabs: Vec<Tab>,
+    pub tab: usize,
+    pub closed: Vec<Page>,
+    pub sidebar_shut: bool,
+    pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
+    /// Where the look and the last folder are kept; a test keeps none.
+    pub settings: Option<PathBuf>,
+    pub graph_on: Option<Key>,
     pub graph: Option<Graph>,
     pub caret_at: Option<Pos2>,
     pub notice: Option<(String, f64)>,
@@ -129,7 +165,7 @@ impl Aleph {
         Self {
             ws,
             theme,
-            page,
+            page: page.clone(),
             back: vec![],
             forward: vec![],
             open: HashSet::new(),
@@ -137,7 +173,22 @@ impl Aleph {
             rows: vec![],
             heights: HashMap::new(),
             drag: None,
-            palette: None,
+            asking: None,
+            asking_at: None,
+            asked_now: false,
+            menu: None,
+            selected: vec![],
+            anchor: None,
+            head: None,
+            scroll_to: None,
+            chosen: HashMap::new(),
+            tabs: vec![Tab { page, back: vec![], forward: vec![] }],
+            tab: 0,
+            closed: vec![],
+            sidebar_shut: false,
+            images: HashMap::new(),
+            settings: None,
+            graph_on: None,
             graph: None,
             caret_at: None,
             notice: None,
@@ -152,9 +203,11 @@ impl Aleph {
     pub fn uid(&self, up: u64, key: Key) -> u64 {
         let mut h = DefaultHasher::new();
         up.hash(&mut h);
-        match self.ws.id(key) {
+        // By the node it shows: a row keeps its name when the Library files its node.
+        let node = self.ws.shown(key);
+        match self.ws.id(node) {
             Some(id) => id.hash(&mut h),
-            None => key.hash(&mut h),
+            None => node.hash(&mut h),
         }
         h.finish()
     }
@@ -174,15 +227,93 @@ impl Aleph {
     fn arrive(&mut self) {
         self.graph = None;
         self.scroll_top = true;
+        self.selected.clear();
+        self.menu = None;
+    }
+
+    pub fn page_of(&self, key: Key) -> Page {
+        let key = self.ws.shown(key);
+        match dates::read_day(&self.ws.block(key).content) {
+            Some(d) if self.ws.day(d) == Some(key) => Page::Day(d),
+            _ if self.ws.root("tags.org").is_some_and(|r| self.ws.node(key).parent == Some(r)) => Page::Tag(self.ws.block(key).content.clone()),
+            _ => Page::Node(key),
+        }
+    }
+
+    /// The node whose list the page is.
+    pub fn page_node(&self) -> Option<Key> {
+        match &self.page {
+            Page::Node(k) => Some(*k),
+            Page::Day(d) => self.ws.day(*d),
+            Page::Tag(t) => self.ws.tag_node(t),
+            _ => None,
+        }
+    }
+
+    // --- tabs -----------------------------------------------------------------------
+
+    fn park(&mut self) {
+        self.end_edit();
+        self.tabs[self.tab] = Tab { page: self.page.clone(), back: std::mem::take(&mut self.back), forward: std::mem::take(&mut self.forward) };
+    }
+
+    fn unpark(&mut self) {
+        let t = self.tabs[self.tab].clone();
+        (self.page, self.back, self.forward) = (t.page, t.back, t.forward);
+        self.arrive();
+        self.leave_gone();
+    }
+
+    pub fn new_tab(&mut self, page: Page) {
+        self.park();
+        self.tab += 1;
+        self.tabs.insert(self.tab, Tab { page, back: vec![], forward: vec![] });
+        self.unpark();
+    }
+
+    pub fn to_tab(&mut self, i: usize) {
+        if i != self.tab && i < self.tabs.len() {
+            self.park();
+            self.tab = i;
+            self.unpark();
+        }
+    }
+
+    pub fn close_tab(&mut self, i: usize) {
+        if self.tabs.len() < 2 {
+            return;
+        }
+        self.park();
+        self.closed.push(self.tabs.remove(i).page);
+        if i < self.tab || self.tab == self.tabs.len() {
+            self.tab -= 1;
+        }
+        self.unpark();
+    }
+
+    /// Every tab but the open one forgets pages named by rows that are no more.
+    fn forget_tabs(&mut self) {
+        self.tabs = vec![Tab { page: self.page.clone(), back: vec![], forward: vec![] }];
+        self.tab = 0;
+        self.closed.clear();
+        self.selected.clear();
+        self.menu = None;
+        self.asking = None;
+    }
+
+    // --- what is kept between runs ------------------------------------------------------
+
+    pub fn keep_settings(&self, ctx: &egui::Context) {
+        let Some(path) = &self.settings else { return };
+        let zoom = (f64::from(ctx.zoom_factor()) * 100.0).round() / 100.0;
+        let text = serde_json::json!({ "dark": self.theme.dark, "zoom": zoom, "folder": self.ws.dir }).to_string();
+        // Losing them costs a click, so a disk that is full or read-only stops nothing.
+        let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
 
     /// A node's own page: a day's is the Calendar's, a tag's its list.
     pub fn go_node(&mut self, key: Key) {
-        let key = self.ws.shown(key);
-        let page = match dates::read_day(&self.ws.block(key).content) {
-            Some(d) if self.ws.day(d) == Some(key) => Page::Day(d),
-            _ => Page::Node(key),
-        };
+        let page = self.page_of(key);
         self.go(page);
     }
 
@@ -210,7 +341,14 @@ impl Aleph {
                 None => self.say("That node isn't in this workspace."),
             },
             Target::Web(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
-            Target::File(path) => self.say(&format!("This demo doesn't open files: {path}")),
+            Target::File(path) => {
+                let at = self.ws.dir.join(path);
+                if !at.exists() {
+                    self.say(&format!("There is no file {path} in this workspace."));
+                } else if let Err(e) = open::that_detached(&at) {
+                    self.say(&format!("{path} couldn't be opened: {e}"));
+                }
+            }
         }
     }
 
@@ -266,6 +404,8 @@ impl Aleph {
         self.edit = None;
         self.graph = None;
         self.drag = None;
+        self.forget_tabs();
+        self.leave_gone();
         self.rows = self.rows_of_page();
         if let Some((uid, part, line)) = row
             && let Some(row) = self.rows.iter().find(|r| r.uid == uid).cloned()
@@ -288,6 +428,8 @@ impl Aleph {
                 self.forward.clear();
                 self.open.clear();
                 self.edit = None;
+                self.images.clear();
+                self.forget_tabs();
                 self.arrive();
                 if let Ok(mut w) = self.watch.lock() {
                     *w = self.ws.watch();
@@ -327,44 +469,40 @@ impl Aleph {
 
     // --- the rows ----------------------------------------------------------------------
 
-    pub fn push_rows(&self, out: &mut Vec<Row>, parent: Key, up: u64, depth: usize, above: &mut Vec<Key>) {
-        for key in self.ws.rows(parent) {
-            self.push_row(out, key, up, depth, false, above);
-        }
-    }
-
-    pub fn push_row(&self, out: &mut Vec<Row>, key: Key, up: u64, depth: usize, found: bool, above: &mut Vec<Key>) {
-        let node = self.ws.shown(key);
-        let uid = self.uid(up, key);
-        out.push(Row { uid, key, node, depth, up, found });
-        // A node placed inside itself opens once.
-        if !self.open.contains(&uid) || above.contains(&node) || above.len() > 60 {
-            return;
-        }
-        above.push(node);
-        if self.ws.block(node).is_search() {
-            for hit in self.results(node).unwrap_or_default() {
-                self.push_row(out, hit, uid, depth + 1, true, above);
-            }
-        }
-        self.push_rows(out, node, uid, depth + 1, above);
-        above.pop();
-    }
-
     pub fn results(&self, node: Key) -> Result<Vec<Key>, String> {
         search::run(&self.ws, node, self.ws.block(node).query.as_deref().unwrap_or("{}"))
     }
 
     pub fn has_rows(&self, node: Key) -> bool {
         let b = self.ws.block(node);
-        self.ws.rows(node).next().is_some() || b.is_search() || !crate::outline::fields(&self.ws, node).is_empty()
+        self.ws.rows(node).next().is_some() || b.is_search() || self.has_fields(node)
     }
 
-    fn rows_of_page(&self) -> Vec<Row> {
+    pub fn has_fields(&self, node: Key) -> bool {
+        let b = self.ws.block(node);
+        !b.properties.is_empty() || self.ws.node(node).children.iter().any(|k| self.ws.block(*k).kind.as_deref() == Some("properties")) || b.tags.iter().any(|t| !self.ws.tag_fields(t).is_empty())
+    }
+
+    /// Reads the rows again after a change that isn't typing, the caret kept.
+    pub fn refresh(&mut self) {
+        self.rows = self.rows_of_page();
+        if let Some(e) = self.edit.take()
+            && let Some(row) = self.row(e.row.uid)
+        {
+            // A space typed last isn't in the file, and is still in the line.
+            let line = e.line;
+            self.edit_row(&row, e.part, line.caret);
+            if let Some(new) = self.edit.as_mut().filter(|n| n.line.raw().trim_end() == line.raw().trim_end()) {
+                new.line = line;
+            }
+        }
+    }
+
+    pub fn rows_of_page(&self) -> Vec<Row> {
         crate::outline::items(self).into_iter().filter_map(|i| if let crate::outline::Item::Row(r) = i { Some(r) } else { None }).collect()
     }
 
-    fn row(&self, uid: u64) -> Option<Row> {
+    pub fn row(&self, uid: u64) -> Option<Row> {
         self.rows.iter().find(|r| r.uid == uid).cloned()
     }
 
@@ -374,9 +512,10 @@ impl Aleph {
         if self.edit.as_ref().is_some_and(|e| e.row.uid != row.uid || e.part != part) {
             self.end_edit();
         }
-        if self.ws.get(row.node).is_none() {
+        if self.ws.get(row.node).is_none() || self.ws.is_trashed(row.node) {
             return;
         }
+        self.selected.clear();
         let b = self.ws.block(row.node);
         let mut line = Line::new(if part == Part::Note { &b.note } else { &b.content });
         line.place(caret, false);
@@ -402,7 +541,7 @@ impl Aleph {
     }
 
     /// Edits a row made or moved just now, the rows read again first.
-    fn edit_new(&mut self, uid: u64, caret: usize) {
+    pub fn edit_new(&mut self, uid: u64, caret: usize) {
         self.edit = None;
         self.rows = self.rows_of_page();
         if let Some(row) = self.row(uid) {
@@ -468,7 +607,7 @@ impl Aleph {
             return None;
         }
         let low = typed.to_lowercase();
-        let mut out: Vec<Offer> = self.ws.tags().filter(|(t, _)| t.to_lowercase().contains(&low)).take(7).map(|(t, _)| Offer::Tag(t.into())).collect();
+        let mut out: Vec<Offer> = self.all_tags().into_iter().filter(|t| t.to_lowercase().contains(&low)).take(7).map(Offer::Tag).collect();
         let name: String = typed.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
         if !name.is_empty() && !out.contains(&Offer::Tag(name.clone())) {
             out.push(Offer::Tag(name));
@@ -490,12 +629,16 @@ impl Aleph {
                 self.ws.link_to(page)
             }
             Offer::Tag(tag) => {
-                let mut tags = self.ws.block(node).tags.clone();
-                if !tags.contains(&tag) {
-                    tags.push(tag);
+                // The text loses the name typed before the tag files the node.
+                if let Some(e) = &mut self.edit {
+                    e.line.replace_back_to(from, "");
+                    e.pick = 0;
+                    let raw = e.line.raw();
+                    self.ws.set_text(node, &raw);
                 }
-                self.ws.set_tags(node, &tags);
-                String::new()
+                self.ws.add_tag(node, &tag);
+                self.done(None);
+                return self.refresh();
             }
         };
         if let Some(e) = &mut self.edit {
@@ -506,7 +649,7 @@ impl Aleph {
         self.ws.end_typing();
     }
 
-    fn beside(&self, uid: u64, step: isize) -> Option<Row> {
+    pub fn beside(&self, uid: u64, step: isize) -> Option<Row> {
         let i = self.rows.iter().position(|r| r.uid == uid)?;
         self.rows.get(i.checked_add_signed(step)?).cloned()
     }
@@ -553,58 +696,6 @@ impl Aleph {
         self.edit_new(uid, 0);
     }
 
-    fn indent(&mut self) {
-        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
-        let (row, caret) = (e.row.clone(), e.line.caret);
-        let Some(i) = self.rows.iter().position(|r| r.uid == row.uid) else { return };
-        let Some(above) = self.rows[..i].iter().rev().take_while(|r| r.depth >= row.depth).find(|r| r.up == row.up && !r.found).cloned() else { return };
-        let end = self.ws.node(above.node).children.len();
-        if self.ws.move_to(row.key, above.node, end) {
-            self.open.insert(above.uid);
-            self.done(None);
-            self.edit_new(self.uid(above.uid, row.key), caret);
-        }
-    }
-
-    fn outdent(&mut self) {
-        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
-        let (row, caret) = (e.row.clone(), e.line.caret);
-        let Some(up) = self.row(row.up).filter(|r| !r.found) else { return };
-        let Some((parent, at)) = self.ws.place(up.key) else { return };
-        if self.ws.move_to(row.key, parent, at + 1) {
-            self.done(None);
-            self.edit_new(self.uid(up.up, row.key), caret);
-        }
-    }
-
-    fn shift(&mut self, down: bool) {
-        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
-        let (row, caret) = (e.row.clone(), e.line.caret);
-        let Some((parent, _)) = self.ws.place(row.key) else { return };
-        let shown: Vec<Key> = self.ws.rows(parent).collect();
-        let Some(i) = shown.iter().position(|k| *k == row.key) else { return };
-        let Some(other) = i.checked_add_signed(if down { 1 } else { -1 }).and_then(|j| shown.get(j)) else { return };
-        let Some((_, at)) = self.ws.place(*other) else { return };
-        if self.ws.move_to(row.key, parent, if down { at + 1 } else { at }) {
-            self.done(None);
-            self.edit_new(row.uid, caret);
-        }
-    }
-
-    pub fn delete_row(&mut self) {
-        let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
-        let row = e.row.clone();
-        let next = self.beside(row.uid, -1).map(|r| r.uid);
-        self.ws.end_typing();
-        self.ws.remove(row.key);
-        self.done(None);
-        self.edit = None;
-        self.rows = self.rows_of_page();
-        if let Some(r) = next.and_then(|u| self.row(u)) {
-            self.edit_row(&r, Part::Text, usize::MAX);
-        }
-    }
-
     /// Backspace at a row's start, or Delete at its end: the two rows made one.
     fn join(&mut self, forward: bool) {
         let Some(e) = self.edit.as_ref().filter(|e| e.part == Part::Text && !e.row.found) else { return };
@@ -639,8 +730,36 @@ impl Aleph {
             Some(Task::Done) => Some(Task::Todo),
         };
         self.ws.end_typing();
-        self.ws.set_task(node, task);
+        self.ws.set_box(node, task);
         self.done(None);
+    }
+
+    /// Copies files into the workspace's `assets` and names each in a row.
+    pub fn attach(&mut self, at: Option<&Row>, paths: &[PathBuf]) {
+        let dir = self.ws.dir.join("assets");
+        let mut links = vec![];
+        for from in paths {
+            let Some(name) = from.file_name().map(|n| n.to_string_lossy().replace(['[', ']'], "_")) else { continue };
+            let (stem, ext) = name.rsplit_once('.').map_or((name.clone(), String::new()), |(a, b)| (a.to_string(), format!(".{b}")));
+            // A file already there keeps its name; this one gets a number.
+            let free = (1..).map(|n| if n == 1 { name.clone() } else { format!("{stem}-{n}{ext}") }).find(|n| !dir.join(n).exists()).unwrap_or_default();
+            match std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(from, dir.join(&free))) {
+                Ok(_) => links.push(format!("[[file:assets/{free}][{name}]]")),
+                Err(e) => self.say(&format!("{name} couldn't be copied: {e}")),
+            }
+        }
+        let place = match at {
+            Some(r) if !r.found => self.ws.place(r.key).map(|(p, i)| (p, i + 1)),
+            Some(r) => Some((r.node, usize::MAX)),
+            None => self.page_node().map(|k| (k, usize::MAX)),
+        };
+        if let (Some((parent, i)), false) = (place, links.is_empty()) {
+            for (n, l) in links.iter().enumerate() {
+                self.ws.insert(parent, i.saturating_add(n), l);
+            }
+            self.done(None);
+            self.refresh();
+        }
     }
 
     /// Several lines pasted: a row each, nested by their indent, bullets taken off.
@@ -697,9 +816,8 @@ impl Aleph {
         self.changed_at = Some(self.now);
         self.edit = None;
         self.graph = None;
-        if matches!(self.page, Page::Node(k) if self.ws.get(k).is_none()) {
-            self.page = Page::Node(self.ws.home());
-        }
+        self.selected.clear();
+        self.leave_gone();
         self.rows = self.rows_of_page();
         let to = row.and_then(|k| self.rows.iter().find(|r| r.node == k || r.key == k).cloned());
         if let Some(r) = to {
@@ -712,50 +830,43 @@ impl Aleph {
     // --- keys ----------------------------------------------------------------------------
 
     pub fn keys(&mut self, ctx: &egui::Context) {
-        if self.palette.is_some() {
+        if self.asking.is_some() {
             return;
         }
         let events = ctx.input(|i| i.events.clone());
         for event in events {
-            if let Event::Key { key, physical_key, pressed: true, modifiers, .. } = &event
-                && self.shortcut(*key, *physical_key, *modifiers)
-            {
-                continue;
+            if let Event::Key { key, physical_key, pressed: true, modifiers, .. } = &event {
+                if self.shortcut(*key, *physical_key, *modifiers, ctx) {
+                    // What it opened takes the next key.
+                    if self.asking.is_some() {
+                        return;
+                    }
+                    continue;
+                }
+                if self.edit.is_none() && !self.selected.is_empty() {
+                    self.select_key(*key, *modifiers);
+                    continue;
+                }
             }
             if self.edit.is_some() {
                 self.edit_event(&event, ctx);
+            } else if !self.selected.is_empty() {
+                let keys: Vec<Key> = self.targets().iter().map(|r| r.key).collect();
+                match event {
+                    Event::Copy => ctx.copy_text(self.ws.as_list(&keys)),
+                    Event::Cut => {
+                        ctx.copy_text(self.ws.as_list(&keys));
+                        self.delete_rows(false);
+                    }
+                    _ => {}
+                }
             }
         }
-    }
-
-    fn shortcut(&mut self, key: K, physical: Option<K>, m: Modifiers) -> bool {
-        if m.alt && !m.command && key == K::ArrowLeft && self.edit.is_none() {
-            self.step(false);
-            return true;
+        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        if !dropped.is_empty() {
+            let row = self.edit.as_ref().map(|e| e.row.clone());
+            self.attach(row.as_ref(), &dropped);
         }
-        if !m.command {
-            return false;
-        }
-        // A digit with Shift comes as its symbol, another on each keyboard.
-        let is = |k: K| key == k || physical == Some(k);
-        match () {
-            _ if key == K::Z => self.undo(m.shift),
-            _ if key == K::Y => self.undo(true),
-            _ if key == K::K || key == K::F => {
-                self.palette = Some((String::new(), 0));
-            }
-            _ if key == K::S => self.save(),
-            _ if is(K::OpenBracket) => self.step(false),
-            _ if is(K::CloseBracket) => self.step(true),
-            _ if is(K::Num1) && m.shift => self.go(Page::Day(dates::today())),
-            _ if is(K::Num1) => self.go(Page::Calendar),
-            _ if is(K::Num2) => self.go(Page::Node(self.ws.home())),
-            _ if is(K::Num3) => self.go(Page::Graph),
-            _ if is(K::Num5) => self.go(Page::Library),
-            _ if is(K::Num6) => self.go(Page::Tags),
-            _ => return false,
-        }
-        true
     }
 
     fn edit_event(&mut self, event: &Event, ctx: &egui::Context) {
@@ -808,13 +919,13 @@ impl Aleph {
                         _ => {}
                     }
                 }
-                self.edit_key(*key, *m, lines);
+                self.edit_key(*key, *m, lines, ctx);
             }
             _ => {}
         }
     }
 
-    fn edit_key(&mut self, key: K, m: Modifiers, lines: bool) {
+    fn edit_key(&mut self, key: K, m: Modifiers, lines: bool, ctx: &egui::Context) {
         let Some(e) = &mut self.edit else { return };
         // A word at a time is Alt on a Mac and Ctrl elsewhere.
         let word = if cfg!(target_os = "macos") { m.alt } else { m.ctrl };
@@ -839,7 +950,6 @@ impl Aleph {
                 let at = e.laid.as_ref().filter(|_| !m.command).map_or(if end { e.line.len() } else { 0 }, |l| l.row_edge(e.line.caret, end));
                 e.line.place(at, m.shift);
             }
-            K::ArrowUp | K::ArrowDown if m.command && m.shift => self.shift(key == K::ArrowDown),
             K::ArrowUp | K::ArrowDown => {
                 let down = key == K::ArrowDown;
                 let x = e.goal.unwrap_or_else(|| e.laid.as_ref().map_or(0.0, |l| l.caret(e.line.caret).left()));
@@ -847,29 +957,28 @@ impl Aleph {
                 e.scroll = true;
                 match e.laid.as_ref().and_then(|l| l.vertical(e.line.caret, down, x)) {
                     Some(at) => e.line.place(at, m.shift),
+                    // Past the text's edge the rows themselves are chosen.
+                    None if m.shift && e.part == Part::Text => {
+                        let uid = e.row.uid;
+                        self.end_edit();
+                        self.select(uid, false);
+                    }
                     None if m.shift => e.line.place(if down { usize::MAX } else { 0 }, true),
                     None => drop(self.step_row(if down { 1 } else { -1 }, Some(x))),
                 }
             }
-            K::Backspace if m.command && m.shift => self.delete_row(),
+            // An empty task loses its box first, then the row goes.
+            K::Backspace if e.line.is_empty() && e.part == Part::Text && self.ws.block(e.row.node).task.is_some() => {
+                let node = e.row.node;
+                self.ws.set_box(node, None);
+                self.done(None);
+            }
             K::Backspace | K::Delete => {
                 let forward = key == K::Delete;
                 if e.line.delete(forward, word) {
                     self.typed();
                 } else if !lines {
                     self.join(forward);
-                }
-            }
-            K::Enter if m.command => {
-                let node = e.row.node;
-                self.tick_task(node, true);
-            }
-            K::Enter if m.alt => {
-                let (row, part) = (e.row.clone(), e.part);
-                match part {
-                    Part::Text => self.edit_row(&row, Part::Note, usize::MAX),
-                    Part::Note => self.edit_row(&row, Part::Text, usize::MAX),
-                    Part::Title => {}
                 }
             }
             K::Enter if lines => {
@@ -881,14 +990,22 @@ impl Aleph {
                 e.line.insert("    ");
                 self.typed();
             }
-            K::Tab if m.shift => self.outdent(),
-            K::Tab => self.indent(),
+            K::Tab => self.run("row.indent", ctx),
             K::Escape if e.part == Part::Note => {
                 let row = e.row.clone();
                 self.edit_row(&row, Part::Text, usize::MAX);
             }
-            K::Escape => self.end_edit(),
-            K::A if m.command => e.line.select_all(),
+            K::Escape => {
+                let (uid, title) = (e.row.uid, e.part == Part::Title);
+                self.end_edit();
+                if !title {
+                    self.select(uid, false);
+                }
+            }
+            K::A if m.command => {
+                // Once for the text, again for the rows.
+                if e.line.selection().len() == e.line.len() { self.select_all() } else { e.line.select_all() }
+            }
             K::B if m.command => {
                 e.line.toggle_mark("*");
                 self.typed();
@@ -901,13 +1018,17 @@ impl Aleph {
                 e.line.toggle_mark("~");
                 self.typed();
             }
-            K::Period if m.command => {
-                let node = e.row.node;
-                self.go_node(node);
+            K::U if m.command => {
+                e.line.toggle_mark("_");
+                self.typed();
             }
-            K::Space if m.command => {
-                let uid = e.row.uid;
-                self.toggle(uid);
+            K::X if m.command && m.shift => {
+                e.line.toggle_mark("+");
+                self.typed();
+            }
+            K::H if m.command && m.shift => {
+                e.line.toggle_mark("==");
+                self.typed();
             }
             _ => {}
         }
@@ -922,10 +1043,12 @@ impl Aleph {
     /// Puts the dragged row before, after or inside another.
     pub fn drop_row(&mut self, on: &Row, place: crate::outline::Drop) {
         let Some(row) = self.drag.take() else { return };
-        if row.uid == on.uid || row.found {
+        // One of several chosen brings the others.
+        let rows = if self.selected.contains(&row.uid) { self.targets() } else { vec![row] };
+        if rows.iter().any(|r| r.uid == on.uid || r.found) {
             return;
         }
-        let (parent, at) = match place {
+        let (parent, mut at) = match place {
             crate::outline::Drop::Inside => (on.node, 0),
             _ => match self.ws.place(on.key) {
                 Some((p, i)) => (p, if place == crate::outline::Drop::After { i + 1 } else { i }),
@@ -933,11 +1056,19 @@ impl Aleph {
             },
         };
         self.end_edit();
-        if self.ws.move_to(row.key, parent, at) {
+        let mut any = false;
+        for r in &rows {
+            if self.ws.move_to(r.key, parent, at) {
+                any = true;
+                at = self.ws.place(r.key).map_or(at, |p| p.1 + 1);
+            }
+        }
+        if any {
             if place == crate::outline::Drop::Inside {
                 self.open.insert(on.uid);
             }
             self.done(None);
+            self.selected.clear();
         } else {
             self.say("A node can't go inside itself.");
         }

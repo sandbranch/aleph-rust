@@ -2,12 +2,16 @@
 //! are laid out; the others stand by the height they had, or a guess.
 
 use crate::app::{Aleph, Offer, Page, Part, Row, Side};
+use crate::ask::{Act, Ask, kind_name, rules, say_rule};
 use crate::text::{self, Look};
 use crate::theme::{self, SMALL};
 use aleph_core::inline::Target;
 use aleph_core::org::Task;
-use aleph_core::{Key, Workspace, dates};
+use aleph_core::fields::{Field, ValuesMode};
+use aleph_core::view::{Layout, View};
+use aleph_core::{Key, Workspace, dates, inline};
 use chrono::{Datelike, NaiveDate};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use eframe::egui::{self, Align2, CornerRadius, CursorIcon, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 
 const INDENT: f32 = 24.0;
@@ -15,14 +19,22 @@ const COLUMN: f32 = 660.0;
 
 pub enum Item {
     Title,
-    Fields(Key, usize, u64),
+    Field(Key, usize, u64, Field),
     Row(Row),
     /// Where a new last row starts.
-    Add(Option<Key>, u64),
+    Add(Option<Key>, u64, usize),
     DayHead(NaiveDate, Key),
     Heading(String),
+    /// The rows after it have this value of the field the list is grouped by.
+    Group(String, usize),
     Say(String, usize),
     TagLine(String, usize),
+    FieldLine(Key, String, &'static str),
+    /// Small buttons: what a page or a list is set to.
+    Chips(Vec<(String, Act)>),
+    Tabs(u64, usize, Vec<(u64, String)>, u64),
+    Cards(usize, Vec<Row>),
+    Trashed(Key),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -32,108 +44,275 @@ pub enum Drop {
     Inside,
 }
 
-/// A node's own fields: its drawer's, and those its Properties outline holds.
-pub fn fields(ws: &Workspace, node: Key) -> Vec<(String, String)> {
-    let named = |key: &str| {
-        let id = key.strip_prefix("prop@");
-        id.and_then(|id| ws.find(id)).map_or_else(|| id.map_or(key, |_| "property").to_string(), |k| ws.title(k))
-    };
-    let mut out: Vec<(String, String)> = ws.block(node).properties.iter().map(|(k, v)| (named(k), v.clone())).collect();
-    for outline in ws.node(node).children.iter().filter(|k| ws.block(**k).kind.as_deref() == Some("properties")) {
-        for field in &ws.node(*outline).children {
-            for value in &ws.node(*field).children {
-                out.push((ws.title(*field), ws.block(*value).content.clone()));
+/// Writes a page's items: its rows as each list's own view has them.
+struct Build<'a> {
+    app: &'a Aleph,
+    ws: &'a Workspace,
+    out: Vec<Item>,
+}
+
+impl Build<'_> {
+    fn fields(&mut self, node: Key, depth: usize, uid: u64) {
+        if self.app.has_fields(node) {
+            self.out.extend(self.ws.fields(node).into_iter().map(|f| Item::Field(node, depth, uid, f)));
+        }
+    }
+
+    /// A node's own rows.
+    fn list(&mut self, parent: Key, up: u64, depth: usize, above: &mut Vec<Key>) {
+        let view = self.ws.view(parent);
+        self.viewed(parent, self.ws.rows(parent).collect(), &view, up, depth, false, above);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn viewed(&mut self, list: Key, rows: Vec<Key>, view: &View, up: u64, depth: usize, found: bool, above: &mut Vec<Key>) {
+        let groups = match self.ws.in_view(list, rows.clone(), view) {
+            Ok(g) => g,
+            Err(what) => {
+                self.out.push(Item::Say(unbuilt(&what), depth));
+                vec![(None, rows)]
+            }
+        };
+        match view.layout {
+            Layout::Tabs => {
+                let all: Vec<(u64, Key)> = groups.into_iter().flat_map(|g| g.1).map(|k| (self.app.uid(up, k), k)).collect();
+                let Some(first) = all.first() else { return };
+                let (uid, key) = *all.iter().find(|t| self.app.chosen.get(&up) == Some(&t.0)).unwrap_or(first);
+                self.out.push(Item::Tabs(up, depth, all.iter().map(|(u, k)| (*u, self.ws.title(*k))).collect(), uid));
+                let node = self.ws.shown(key);
+                if !above.contains(&node) {
+                    above.push(node);
+                    self.fields(node, depth, uid);
+                    self.list(node, uid, depth, above);
+                    self.out.push(Item::Add(Some(node), uid, depth));
+                    above.pop();
+                }
+            }
+            Layout::Cards => {
+                for (label, rows) in groups {
+                    self.out.extend(label.map(|l| Item::Group(l, depth)));
+                    let cards = rows.into_iter().map(|k| self.line(k, up, depth, found, view)).collect();
+                    self.out.push(Item::Cards(depth, cards));
+                }
+            }
+            Layout::Outline | Layout::Document => {
+                let mut seen = vec![];
+                for (label, rows) in groups {
+                    self.out.extend(label.map(|l| Item::Group(l, depth)));
+                    for k in rows {
+                        let mut row = self.line(k, up, depth, found, view);
+                        // A node named twice in one list is two rows.
+                        while seen.contains(&row.uid) {
+                            row.uid = row.uid.wrapping_add(1);
+                        }
+                        seen.push(row.uid);
+                        self.row(row, above);
+                    }
+                }
             }
         }
     }
-    out
+
+    fn line(&self, key: Key, up: u64, depth: usize, found: bool, view: &View) -> Row {
+        let ws = self.ws;
+        let node = ws.shown(key);
+        let mut beside = String::new();
+        let shown = view.shown_fields();
+        if !shown.is_empty() {
+            let held = ws.own_fields(node);
+            for id in &shown {
+                for v in held.iter().filter(|f| f.def.as_ref() == Some(id)).flat_map(|f| &f.values) {
+                    beside += &format!("{}{}", if beside.is_empty() { "" } else { "  ·  " }, ws.value_label(v));
+                }
+            }
+        }
+        if view.show_path {
+            let path: Vec<String> = ws.path_to(key).into_iter().map(|k| self.app.crumb(k)).collect();
+            beside += &format!("{}{}", if beside.is_empty() { "" } else { "  ·  " }, path.join(" / "));
+        }
+        Row { uid: self.app.uid(up, key), key, node, depth, up, found, doc: view.layout == Layout::Document, beside }
+    }
+
+    fn row(&mut self, row: Row, above: &mut Vec<Key>) {
+        let (node, uid, depth) = (row.node, row.uid, row.depth + 1);
+        // A document reads whole: its rows are open but for the ones closed by hand.
+        let open = self.app.open.contains(&uid) != row.doc;
+        self.out.push(Item::Row(row));
+        // A node placed inside itself opens once.
+        if !open || above.contains(&node) || above.len() > 60 {
+            return;
+        }
+        above.push(node);
+        self.fields(node, depth, uid);
+        if self.ws.block(node).is_search() {
+            self.search(node, uid, depth, above);
+        }
+        self.list(node, uid, depth, above);
+        above.pop();
+    }
+
+    /// What a search node finds, as its view has it.
+    fn search(&mut self, node: Key, uid: u64, depth: usize, above: &mut Vec<Key>) {
+        match self.app.results(node) {
+            Ok(hits) => {
+                let view = self.ws.view(node);
+                self.viewed(node, hits, &view, uid ^ 1, depth, true, above);
+            }
+            Err(what) => self.out.push(Item::Say(unbuilt(&what), depth)),
+        }
+    }
+
+    fn found(&mut self, name: &str, keys: Vec<Key>) {
+        if !keys.is_empty() {
+            self.out.push(Item::Heading(name.to_string()));
+            self.flat(keys, 3);
+        }
+    }
+
+    fn flat(&mut self, keys: Vec<Key>, up: u64) {
+        for k in keys {
+            let row = self.line(k, up, 0, true, &View::default());
+            self.row(row, &mut vec![]);
+        }
+    }
+
+    /// What the list of `key` is set to, when it is set to anything.
+    fn view_chips(&mut self, key: Key) {
+        let v = self.ws.view(key);
+        let mut chips = vec![];
+        let is_search = self.ws.block(key).is_search();
+        let (any, list) = rules(self.app.filter(key).as_ref());
+        let with = |rest: Vec<serde_json::Value>, any: bool| Act::Filter(key, crate::ask::filter_with(any, rest));
+        for (i, r) in list.iter().enumerate() {
+            let mut rest = list.clone();
+            rest.remove(i);
+            chips.push((format!("{}  ×", say_rule(self.ws, r)), with(rest, any)));
+        }
+        if list.len() > 1 {
+            chips.push((if any { "Any of these" } else { "All of these" }.into(), with(list.clone(), !any)));
+        }
+        if is_search || !list.is_empty() {
+            chips.push(("+ Rule".into(), Act::Ask(Ask::Rule(key))));
+        }
+        if let Some((by, desc)) = &v.sort {
+            chips.push((format!("By {}", self.app.sort_name(by, *desc)), Act::Ask(Ask::Sort(key))));
+        }
+        if let Some(d) = v.group.as_ref().and_then(|g| self.ws.definition(g)) {
+            chips.push((format!("Grouped by {}", d.name), Act::Ask(Ask::Group(key))));
+        }
+        if v.hide_done {
+            chips.push(("Done is hidden  ×".into(), Act::View(key, View { hide_done: false, ..v.clone() })));
+        }
+        if v != View::default() || is_search {
+            chips.push(("View…".into(), Act::Ask(Ask::View(key))));
+        }
+        if !chips.is_empty() {
+            self.out.push(Item::Chips(chips));
+        }
+    }
+
+    fn tag_page(&mut self, tag: &str) {
+        let ws = self.ws;
+        let key = ws.tag_node(tag);
+        if let Some(k) = key {
+            let tasks = ws.setting(k, "TASK").as_deref() == Some("on");
+            let extends = ws.setting(k, "EXTENDS").map_or("Extends nothing".into(), |e| format!("Extends #{e}"));
+            self.out.push(Item::Chips(vec![
+                (format!("Color: {}", ws.tag_color(tag).unwrap_or_else(|| "by its name".into())), Act::Ask(Ask::TagColor(tag.into()))),
+                (extends, Act::Ask(Ask::TagExtends(tag.into()))),
+                (if tasks { "Makes tasks" } else { "Makes no tasks" }.into(), Act::TagTask(tag.into())),
+                ("Template".into(), Act::Template(tag.into())),
+                ("Rename…".into(), Act::Ask(Ask::TagName(tag.into()))),
+                ("View…".into(), Act::Ask(Ask::View(k))),
+            ]));
+            let own = ws.own_tag_fields(tag);
+            let mut chips: Vec<(String, Act)> = ws.tag_fields(tag).into_iter().filter_map(|id| Some((id.clone(), ws.definition(&id)?))).map(|(id, d)| (if own.contains(&id) { d.name } else { format!("{} (from what it extends)", d.name) }, Act::Node(d.key))).collect();
+            chips.push(("+ Field".into(), Act::Ask(Ask::TagField(tag.into()))));
+            self.out.push(Item::Chips(chips));
+        }
+        let mut all: Vec<Key> = ws.extended_by(tag).iter().flat_map(|t| ws.tagged(t)).collect();
+        all.sort();
+        all.dedup();
+        match key {
+            Some(k) => self.viewed(k, all, &ws.view(k), 2, 0, true, &mut vec![]),
+            None => self.flat(all, 2),
+        }
+    }
+
+    fn node_page(&mut self, key: Key) {
+        let ws = self.ws;
+        let up = self.app.uid(0, key);
+        if let Some(d) = ws.id(key).and_then(|id| ws.definition(id)) {
+            let multi = if d.multi { "nil" } else { "true" };
+            self.out.push(Item::Chips(vec![
+                (format!("Holds: {}", if kind_name(&d.kind, d.values).is_empty() { "anything" } else { kind_name(&d.kind, d.values) }), Act::Ask(Ask::Kind(key))),
+                (if d.multi { "Several values" } else { "One value" }.into(), Act::Setting(key, "MULTI", Some(multi.replace("nil", "false")))),
+                (if d.part_of { "What holds it is part of its value" } else { "Not a part-of field" }.into(), Act::Setting(key, "PART_OF", (!d.part_of).then(|| "t".into()))),
+            ]));
+            if let Some(list) = ws.node(key).children.iter().copied().find(|k| ws.block(*k).kind.as_deref() == Some("options")) {
+                self.out.push(Item::Heading("Options".into()));
+                self.list(list, self.app.uid(up, list), 0, &mut vec![key]);
+                self.out.push(Item::Add(Some(list), self.app.uid(up, list), 0));
+            }
+            let holders = ws.keys().filter(|k| ws.own_fields(*k).iter().any(|f| f.def.as_ref() == Some(&d.id))).take(200).collect();
+            return self.found("Set on", holders);
+        }
+        self.fields(key, 0, up);
+        self.view_chips(key);
+        if ws.block(key).is_search() {
+            self.search(key, up, 0, &mut vec![key]);
+        }
+        self.list(key, up, 0, &mut vec![key]);
+        if ws.view(key).layout != Layout::Tabs || ws.rows(key).next().is_none() {
+            self.out.push(Item::Add(Some(key), up, 0));
+        }
+        self.found("Mentions", ws.mentions(key));
+    }
 }
 
 pub fn items(app: &Aleph) -> Vec<Item> {
     let ws = &app.ws;
-    let mut out = vec![Item::Title];
-    let rows = |out: &mut Vec<Item>, key: Key, up: u64| {
-        let mut list = vec![];
-        app.push_rows(&mut list, key, up, 0, &mut vec![key]);
-        with_fields(app, out, list);
-    };
+    let mut b = Build { app, ws, out: vec![Item::Title] };
     match &app.page {
-        Page::Node(key) => {
-            let up = app.uid(0, *key);
-            if !fields(ws, *key).is_empty() {
-                out.push(Item::Fields(*key, 0, up));
-            }
-            rows(&mut out, *key, up);
-            out.push(Item::Add(Some(*key), up));
-            if ws.block(*key).is_search() {
-                match app.results(*key) {
-                    Ok(hits) => found(app, &mut out, &format!("{} found", hits.len()), hits),
-                    Err(what) => out.push(Item::Say(unbuilt(&what), 0)),
-                }
-            }
-            found(app, &mut out, "Mentions", ws.mentions(*key));
-        }
+        Page::Node(key) => b.node_page(*key),
         Page::Day(date) => {
             let day = ws.day(*date);
             let up = day.map_or(0, |k| app.uid(0, k));
             if let Some(k) = day {
-                rows(&mut out, k, up);
+                b.view_chips(k);
+                b.list(k, up, 0, &mut vec![k]);
             }
-            out.push(Item::Add(day, up));
+            b.out.push(Item::Add(day, up, 0));
             if let Some(k) = day {
-                found(app, &mut out, "Mentions", ws.mentions(k));
+                b.found("Mentions", ws.mentions(k));
             }
         }
         Page::Calendar => {
             for (date, key) in ws.days() {
-                out.push(Item::DayHead(date, key));
-                rows(&mut out, key, app.uid(0, key));
+                b.out.push(Item::DayHead(date, key));
+                b.list(key, app.uid(0, key), 0, &mut vec![key]);
             }
         }
-        Page::Library => {
-            let pages = ws.library();
-            let mut list = vec![];
-            pages.into_iter().for_each(|k| app.push_row(&mut list, k, 1, 0, true, &mut vec![]));
-            with_fields(app, &mut out, list);
-        }
-        Page::Tags => out.extend(ws.tags().map(|(t, n)| Item::TagLine(t.to_string(), n))),
-        Page::Tag(tag) => {
-            let mut list = vec![];
-            ws.tagged(tag).into_iter().for_each(|k| app.push_row(&mut list, k, 2, 0, true, &mut vec![]));
-            with_fields(app, &mut out, list);
+        Page::Library => b.flat(ws.library(), 1),
+        Page::Tags => b.out.extend(app.all_tags().into_iter().map(|t| Item::TagLine(t.clone(), ws.tagged(&t).len()))),
+        Page::Tag(tag) => b.tag_page(tag),
+        Page::Fields => b.out.extend(ws.definitions().into_iter().map(|d| Item::FieldLine(d.key, d.name, kind_name(&d.kind, d.values)))),
+        Page::Trash => {
+            let all = ws.trash();
+            if all.is_empty() {
+                b.out.push(Item::Say("Nothing is in the Trash.".into(), 0));
+            } else {
+                b.out.push(Item::Chips(vec![("Empty the Trash".into(), Act::EmptyTrash)]));
+                b.out.extend(all.into_iter().map(Item::Trashed));
+            }
         }
         Page::Graph => {}
     }
-    out
+    b.out
 }
 
 fn unbuilt(what: &str) -> String {
-    format!("This search uses {what}, which this demo doesn't run, so nothing is shown.")
-}
-
-fn with_fields(app: &Aleph, out: &mut Vec<Item>, list: Vec<Row>) {
-    for row in list {
-        let open = app.open.contains(&row.uid).then(|| (row.node, row.depth + 1, row.uid));
-        out.push(Item::Row(row));
-        if let Some((node, depth, uid)) = open {
-            if !fields(&app.ws, node).is_empty() {
-                out.push(Item::Fields(node, depth, uid));
-            }
-            if app.ws.block(node).is_search() && let Err(what) = app.results(node) {
-                out.push(Item::Say(unbuilt(&what), depth));
-            }
-        }
-    }
-}
-
-fn found(app: &Aleph, out: &mut Vec<Item>, name: &str, keys: Vec<Key>) {
-    if keys.is_empty() {
-        return;
-    }
-    out.push(Item::Heading(name.to_string()));
-    let mut list = vec![];
-    keys.into_iter().for_each(|k| app.push_row(&mut list, k, 3, 0, true, &mut vec![]));
-    with_fields(app, out, list);
+    format!("This uses {what}, which isn't built here yet, so nothing is shown for it.")
 }
 
 /// Where the pointer let go or pressed, kept until the list is drawn whole.
@@ -146,7 +325,11 @@ struct Acts {
     edit: Option<(Row, Part, usize)>,
     tick: Option<Key>,
     drop: Option<(Row, Drop)>,
-    add: Option<(Option<Key>, u64)>,
+    add: Option<(Option<Key>, u64, usize)>,
+    act: Option<(Act, Pos2)>,
+    menu: Option<(Row, Pos2)>,
+    choose: Option<(u64, bool)>,
+    tab: Option<(u64, u64)>,
     in_editor: bool,
 }
 
@@ -160,6 +343,7 @@ impl Aleph {
         if std::mem::take(&mut self.scroll_top) {
             area = area.vertical_scroll_offset(0.0);
         }
+        let to = self.scroll_to.take();
         area.show_viewport(ui, |ui, view| {
             let full = ui.max_rect();
             let width = COLUMN.min(full.width() - 64.0).max(160.0);
@@ -171,10 +355,14 @@ impl Aleph {
                 let guess = match item {
                     Item::Title => 60.0,
                     Item::DayHead(..) | Item::Heading(_) => 50.0,
+                    Item::Cards(..) => 260.0,
                     _ => 27.5,
                 };
                 let known = self.heights.get(&id).copied();
                 let h = known.unwrap_or(guess);
+                if to.is_some() && matches!(item, Item::Row(r) if Some(r.uid) == to) {
+                    ui.scroll_to_rect(Rect::from_min_size(pos2(left, top + y), vec2(width, h)), None);
+                }
                 let editing = matches!((item, &self.edit), (Item::Row(r), Some(e)) if e.row.uid == r.uid && e.scroll);
                 if editing || (y + h >= view.top() - 100.0 && y <= view.bottom() + 100.0) {
                     let real = self.item(ui, item, pos2(left, top + y), width, &mut acts);
@@ -196,8 +384,37 @@ impl Aleph {
     fn act(&mut self, ui: &Ui, acts: Acts, pressed: bool) {
         if let Some((row, part, caret)) = acts.edit {
             self.edit_row(&row, part, caret);
-        } else if pressed && !acts.in_editor && self.offers().is_none() {
+        } else if pressed && !acts.in_editor && self.offers().is_none() && self.asking.is_none() {
             self.end_edit();
+            if acts.choose.is_none() && self.drag.is_none() {
+                self.selected.clear();
+            }
+        }
+        if let Some((uid, extend)) = acts.choose {
+            self.end_edit();
+            if extend {
+                self.select(uid, true);
+            } else if let Some(i) = self.selected.iter().position(|u| *u == uid) {
+                self.selected.remove(i);
+            } else {
+                self.selected.push(uid);
+                (self.anchor, self.head) = (Some(uid), Some(uid));
+            }
+        }
+        if let Some((list, uid)) = acts.tab {
+            self.chosen.insert(list, uid);
+        }
+        if let Some((row, at)) = acts.menu {
+            // The menu of one of several chosen is all of theirs.
+            self.menu = (!self.selected.contains(&row.uid)).then_some(row);
+            self.asking_at = Some(at);
+            self.asked_now = true;
+            self.ask(Ask::Menu);
+        }
+        if let Some((act, at)) = acts.act {
+            self.asking_at = Some(at);
+            self.asked_now = matches!(act, Act::Ask(_));
+            self.act_on(act, ui.ctx());
         }
         if let Some(uid) = acts.toggle {
             self.toggle(uid);
@@ -205,7 +422,7 @@ impl Aleph {
         if let Some(node) = acts.tick {
             self.tick_task(node, false);
         }
-        if let Some((parent, up)) = acts.add {
+        if let Some((parent, up, depth)) = acts.add {
             let parent = match (parent, &self.page) {
                 (Some(k), _) => k,
                 (None, Page::Day(d)) => {
@@ -218,7 +435,7 @@ impl Aleph {
             self.done(None);
             let up = if up == 0 { self.uid(0, parent) } else { up };
             let uid = self.uid(up, new);
-            self.edit_row(&Row { uid, key: new, node: new, depth: 0, up, found: false }, Part::Text, 0);
+            self.edit_row(&Row { uid, key: new, node: new, depth, up, found: false, doc: false, beside: String::new() }, Part::Text, 0);
         }
         if let Some((row, place)) = acts.drop {
             self.drop_row(&row, place);
@@ -242,23 +459,10 @@ impl Aleph {
         match item {
             Item::Title => self.title(ui, at, width, acts),
             Item::Row(row) => self.draw_row(ui, row, at, width, acts),
-            Item::Fields(node, depth, _) => {
-                let x = at.x + *depth as f32 * INDENT + if *depth > 0 { 0.0 } else { 2.0 };
-                let mut y = at.y + 2.0;
-                for (name, value) in fields(&self.ws, *node) {
-                    ui.painter().text(pos2(x, y + 2.0), Align2::LEFT_TOP, &name, FontId::proportional(13.0), t.faint);
-                    let look = Look { color: t.ink, ..Look::small(&t) };
-                    let read = text::read(ui, &t, &value, look, (at.x + width - x - 130.0).max(80.0), &|id| self.ws.find(id).map(|k| self.ws.title(k)));
-                    let origin = pos2(x + 130.0, y);
-                    let r = ui.interact(Rect::from_min_size(origin, read.galley.size()), Id::new(("field", item_id(item, 0), y as i32)), Sense::click());
-                    link_click(ui, &read, &r, origin, acts);
-                    y += read.galley.size().y.max(19.0) + 3.0;
-                    ui.painter().galley(origin, read.galley, t.ink);
-                }
-                y - at.y + 6.0
-            }
-            Item::Add(parent, up) => {
-                let rect = Rect::from_min_size(at, vec2(width, 27.5));
+            Item::Field(node, depth, uid, field) => self.field(ui, *node, *uid, field, at + vec2(*depth as f32 * INDENT + if *depth > 0 { 0.0 } else { 2.0 }, 1.0), at.x + width, acts),
+            Item::Add(parent, up, depth) => {
+                let at = at + vec2(*depth as f32 * INDENT, 0.0);
+                let rect = Rect::from_min_size(at, vec2(width - *depth as f32 * INDENT, 27.5));
                 let r = ui.interact(rect, Id::new(("add", up)), Sense::click()).on_hover_cursor(CursorIcon::Text);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "New node"));
                 let c = at + vec2(10.0, 13.75);
@@ -266,9 +470,64 @@ impl Aleph {
                 ui.painter().line_segment([c - vec2(4.0, 0.0), c + vec2(4.0, 0.0)], s);
                 ui.painter().line_segment([c - vec2(0.0, 4.0), c + vec2(0.0, 4.0)], s);
                 if r.clicked() {
-                    acts.add = Some((*parent, *up));
+                    acts.add = Some((*parent, *up, *depth));
                 }
                 27.5
+            }
+            Item::Group(name, depth) => {
+                ui.painter().text(at + vec2(*depth as f32 * INDENT + 6.0, 12.0), Align2::LEFT_TOP, name, theme::semibold(13.0), t.muted);
+                34.0
+            }
+            Item::Chips(chips) => self.chips(ui, chips, at + vec2(0.0, 2.0), width, acts) + 10.0,
+            Item::FieldLine(key, name, kind) => {
+                let rect = Rect::from_min_size(at, vec2(width, 30.0));
+                let r = ui.interact(rect, Id::new(("field line", key)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, name));
+                if r.hovered() {
+                    ui.painter().rect_filled(rect.expand2(vec2(8.0, 0.0)), 5.0, t.hover);
+                }
+                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, name, FontId::proportional(theme::BODY), t.ink);
+                ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, *kind, FontId::proportional(SMALL), t.faint);
+                if r.clicked() {
+                    acts.open = Some(*key);
+                }
+                30.0
+            }
+            Item::Tabs(list, depth, tabs, on) => {
+                let (left, mut x, mut y) = (at.x + *depth as f32 * INDENT, at.x + *depth as f32 * INDENT, at.y + 2.0);
+                for (uid, name) in tabs {
+                    let short: String = if name.chars().count() > 30 { name.chars().take(29).chain(['…']).collect() } else { name.clone() };
+                    let on = uid == on;
+                    let g = ui.painter().layout_no_wrap(short, if on { theme::semibold(14.0) } else { FontId::proportional(14.0) }, if on { t.ink } else { t.muted });
+                    if x + g.size().x + 20.0 > at.x + width && x > left {
+                        (x, y) = (left, y + 32.0);
+                    }
+                    let rect = Rect::from_min_size(pos2(x, y), vec2(g.size().x + 20.0, 30.0));
+                    let r = ui.interact(rect, Id::new(("tab", list, uid)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, name));
+                    let line = if on { t.accent } else if r.hovered() { t.ghost } else { t.rule };
+                    ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(if on { 2.0 } else { 1.0 }, line));
+                    ui.painter().galley(rect.min + vec2(10.0, 6.0), g, t.ink);
+                    if r.clicked() {
+                        acts.tab = Some((*list, *uid));
+                    }
+                    x = rect.right();
+                }
+                y - at.y + 40.0
+            }
+            Item::Cards(depth, rows) => self.cards(ui, rows, at + vec2(*depth as f32 * INDENT, 4.0), width - *depth as f32 * INDENT, acts) + 8.0,
+            Item::Trashed(key) => {
+                let name = Some(self.ws.title(*key)).filter(|n| !n.is_empty()).unwrap_or_else(|| "A node with no text".into());
+                let g = ui.painter().layout(name, FontId::proportional(theme::BODY), t.ink, width - 210.0);
+                let h = g.size().y;
+                ui.painter().galley(at + vec2(0.0, 4.0), g, t.ink);
+                let from: Vec<String> = self.ws.repeated(*key, "TRASHED_FROM").iter().map(|l| inline::plain(l)).collect();
+                let when = self.ws.setting(*key, "TRASHED").and_then(|w| dates::read_moment(&dates::created_order(Some(&w), None))).map_or(String::new(), |w| dates::day_label(w.date()));
+                let g = ui.painter().layout(format!("From {}  ·  {when}", from.join(", ")), FontId::proportional(SMALL), t.faint, width - 210.0);
+                let h = h + g.size().y;
+                ui.painter().galley(at + vec2(0.0, h - g.size().y + 6.0), g, t.faint);
+                self.chips(ui, &[("Put back".into(), Act::Restore(*key)), ("Delete for good".into(), Act::Gone(*key))], at + vec2(width - 200.0, 4.0), 210.0, acts);
+                h + 16.0
             }
             Item::DayHead(date, key) => {
                 let r = ui.painter().text(at + vec2(0.0, 20.0), Align2::LEFT_TOP, dates::day_label(*date), theme::title(21.0), t.ink);
@@ -324,13 +583,15 @@ impl Aleph {
                 y += self.crumbs(ui, pos2(at.x, y), width, vec![("Tags".into(), Page::Tags)], acts);
                 tag
             }
+            Page::Fields => "Properties".into(),
+            Page::Trash => "Trash".into(),
             Page::Graph => "Graph".into(),
         };
         let mut h = 42.0;
         match own.filter(|k| !self.ws.is_file(*k) && !self.ws.block(*k).is_code()) {
             Some(k) => {
                 let uid = self.uid(0, k);
-                let row = Row { uid, key: k, node: k, depth: 0, up: 0, found: true };
+                let row = Row { uid, key: k, node: k, depth: 0, up: 0, found: true, doc: false, beside: String::new() };
                 let b = self.ws.block(k).clone();
                 h = self.words(ui, &row, Part::Title, &b.content, Look { size: 29.0, leading: 40.0, serif: true, ..Look::body(&t) }, pos2(at.x, y), width, acts).y;
                 let (mut x, mut line) = (at.x, 0.0);
@@ -397,7 +658,8 @@ impl Aleph {
             "Library" if self.ws.is_file(key) => Page::Library,
             "Calendar" if self.ws.is_file(key) => Page::Calendar,
             "Tags" if self.ws.is_file(key) => Page::Tags,
-            _ => Page::Node(key),
+            "Properties" if self.ws.is_file(key) => Page::Fields,
+            _ => self.page_of(key),
         }
     }
 
@@ -450,6 +712,12 @@ impl Aleph {
         rect
     }
 
+    /// The word a code block's header names its language by.
+    fn language(&self, node: Key) -> Option<String> {
+        let b = self.ws.block(node);
+        b.is_code().then(|| b.code_header.as_deref().and_then(|h| h.split_whitespace().next()).unwrap_or("").to_string())
+    }
+
     fn is_editing(&self, uid: u64, part: Part) -> bool {
         self.edit.as_ref().is_some_and(|e| e.row.uid == uid && e.part == part)
     }
@@ -458,9 +726,13 @@ impl Aleph {
         let t = self.theme.clone();
         let b = self.ws.block(row.node).clone();
         let x = at.x + row.depth as f32 * INDENT;
-        let mut text_x = x + INDENT;
-        let line = at.y + 2.5;
-        let middle = line + theme::LEADING / 2.0;
+        // A document's row with rows under it is a heading, by how deep it is.
+        let heading = row.doc && !b.is_code() && b.task.is_none() && self.ws.rows(row.node).next().is_some();
+        let (size, leading) = if heading { [(23.0, 32.0), (19.0, 28.0), (16.5, 25.0)][row.depth.min(2)] } else { (theme::BODY, theme::LEADING) };
+        let x = if row.doc { at.x } else { x };
+        let mut text_x = if row.doc { x } else { x + INDENT };
+        let line = at.y + if heading { 14.0 } else { 2.5 };
+        let middle = line + leading / 2.0;
         let done = b.task == Some(Task::Done);
         if b.task.is_some() {
             let r = Rect::from_center_size(pos2(text_x + 9.0, middle), Vec2::splat(14.0));
@@ -480,7 +752,7 @@ impl Aleph {
             text_x += 22.0;
         }
         let room = at.x + width - text_x - 34.0;
-        let mut look = Look::body(&t);
+        let mut look = Look { size, leading, serif: heading, ..Look::body(&t) };
         if done {
             look.color = t.muted;
             look.strike = true;
@@ -496,6 +768,7 @@ impl Aleph {
             origin.x += 10.0;
             wide -= 10.0;
         }
+        let chosen = ui.painter().add(egui::Shape::Noop);
         let under = ui.painter().add(egui::Shape::Noop);
         let size = self.words(ui, row, Part::Text, &b.content, look, origin, wide, acts);
         let mut y = line + size.y;
@@ -521,15 +794,32 @@ impl Aleph {
         if !b.note.is_empty() || self.is_editing(row.uid, Part::Note) {
             y += self.words(ui, row, Part::Note, &b.note, Look::small(&t), pos2(text_x, y), room, acts).y + 2.0;
         }
+        if !row.beside.is_empty() {
+            let g = ui.painter().layout(row.beside.clone(), FontId::proportional(13.0), t.muted, room);
+            let h = g.size().y;
+            ui.painter().galley(pos2(text_x, y), g, t.muted);
+            y += h + 2.0;
+        }
+        if let Some(tex) = self.picture_in(ui.ctx(), &b.content) {
+            let size = tex.size_vec2();
+            let size = size * (room / size.x).min(420.0 / size.y).min(1.0);
+            let rect = Rect::from_min_size(pos2(text_x, y + 4.0), size);
+            egui::Image::new(&tex).corner_radius(5.0).paint_at(ui, rect);
+            y = rect.bottom() + 6.0;
+        }
         let count = self.ws.mentions(row.node).len();
-        if count > 0 {
+        if count > 0 && !row.doc {
             let r = ui.painter().text(pos2(at.x + width, middle), Align2::RIGHT_CENTER, count.to_string(), FontId::proportional(SMALL), t.faint);
             if ui.interact(r.expand(4.0), Id::new(("count", row.uid)), Sense::click()).on_hover_text("Mentions").clicked() {
                 acts.open = Some(row.node);
             }
         }
         let height = y + 2.5 - at.y;
-        self.bullet(ui, row, pos2(x + 10.0, middle), acts);
+        let whole = Rect::from_min_size(pos2(x, at.y), vec2(at.x + width - x, height));
+        if self.selected.contains(&row.uid) {
+            ui.painter().set(chosen, egui::Shape::rect_filled(whole.expand2(vec2(4.0, 0.0)), 4.0, t.selection));
+        }
+        self.bullet(ui, row, if row.doc { pos2(at.x - 14.0, middle) } else { pos2(x + 10.0, middle) }, acts);
         self.dropping(ui, row, Rect::from_min_size(pos2(x, at.y), vec2(at.x + width - x, height)), acts);
         height
     }
@@ -543,13 +833,15 @@ impl Aleph {
         let tint = b.tags.first().map(|tag| t.tag(tag, self.ws.tag_color(tag).as_deref()));
         let dot = tint.map_or(t.faint, |c| c.gamma_multiply(0.75));
         let has = self.has_rows(row.node);
-        let open = self.open.contains(&row.uid);
+        let open = self.open.contains(&row.uid) != row.doc;
+        let quiet = row.doc && !r.hovered();
         if has && !open {
             ui.painter().circle_filled(c, 8.0, tint.map_or(t.rule, |c| c.gamma_multiply(0.18)));
         } else if r.hovered() {
             ui.painter().circle_filled(c, 8.0, t.hover);
         }
-        if b.is_search() {
+        if quiet {
+        } else if b.is_search() {
             let s = Stroke::new(1.3, t.muted);
             ui.painter().circle_stroke(c - Vec2::splat(0.8), 3.2, s);
             ui.painter().line_segment([c + Vec2::splat(1.6), c + Vec2::splat(4.0)], s);
@@ -559,7 +851,12 @@ impl Aleph {
         } else {
             ui.painter().circle_filled(c, 3.0, dot);
         }
-        if r.double_clicked() || (r.clicked() && !has) {
+        let m = ui.input(|i| i.modifiers);
+        if r.secondary_clicked() {
+            acts.menu = Some((row.clone(), c + vec2(0.0, 10.0)));
+        } else if r.clicked() && (m.command || m.shift) {
+            acts.choose = Some((row.uid, m.shift));
+        } else if r.double_clicked() || (r.clicked() && !has) {
             acts.open = Some(row.node);
         } else if r.clicked() {
             acts.toggle = Some(row.uid);
@@ -599,12 +896,19 @@ impl Aleph {
         if self.is_editing(row.uid, part) {
             return self.editor(ui, look, at, width, acts);
         }
-        let read = text::read(ui, &t, raw, look, width, &|id| self.ws.find(id).map(|k| self.ws.title(k)));
+        let language = self.language(row.node).filter(|_| look.mono);
+        let read = match &language {
+            Some(l) => text::read_code(ui, &t, raw, look, width, l),
+            None => text::read(ui, &t, raw, look, width, &|id| self.ws.find(id).map(|k| self.ws.title(k))),
+        };
         let size = read.galley.size();
         let id = Id::new(("words", row.uid, part as u8));
         let rect = Rect::from_min_size(at, vec2(width, size.y));
         let r = ui.interact(rect, id, Sense::click());
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, read.galley.text()));
+        if r.secondary_clicked() && part == Part::Text {
+            acts.menu = r.interact_pointer_pos().map(|p| (row.clone(), p));
+        }
         // A link's own text opens it; the words around it take the caret.
         let on_link = r.hover_pos().and_then(|p| read.link_at(p - at)).is_some();
         if on_link {
@@ -619,7 +923,7 @@ impl Aleph {
                 acts.follow = Some(target.clone());
             } else {
                 let line = aleph_core::line::Line::new(raw);
-                let laid = text::write(ui, &t, &line, "", look, width, look.mono || part == Part::Note);
+                let laid = text::write(ui, &t, &line, "", look, width, look.mono || part == Part::Note, None);
                 acts.edit = Some((row.clone(), part, laid.atom_at(p - at)));
             }
         }
@@ -630,9 +934,13 @@ impl Aleph {
     fn editor(&mut self, ui: &mut Ui, look: Look, at: Pos2, width: f32, acts: &mut Acts) -> Vec2 {
         let t = self.theme.clone();
         let id = Id::new("editor");
+        let language = self.edit.as_ref().and_then(|e| self.language(e.row.node)).filter(|_| look.mono);
         let Some(e) = &mut self.edit else { return Vec2::ZERO };
         let plain = look.mono || e.part == Part::Note;
-        let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, plain);
+        let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, plain, language.as_deref());
+        if r_secondary(ui, Rect::from_min_size(at, vec2(width, laid.galley.size().y))) && e.part == Part::Text {
+            acts.menu = ui.input(|i| i.pointer.interact_pos()).map(|p| (e.row.clone(), p));
+        }
         if let Some(side) = e.enter.take() {
             let y = if side == Side::Top { 2.0 } else { laid.galley.size().y - 2.0 };
             e.line.place(laid.atom_at(vec2(e.goal.unwrap_or(0.0), y)), false);
@@ -669,7 +977,7 @@ impl Aleph {
             ui.painter().rect_filled(Rect::from_center_size(c, vec2(1.6, tall)), CornerRadius::same(1), t.accent);
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(0.53 - time % 0.53 + 0.01));
-        if self.palette.is_none() {
+        if self.asking.is_none() {
             ui.memory_mut(|m| {
                 if !m.has_focus(id) {
                     m.request_focus(id);
@@ -718,19 +1026,175 @@ impl Aleph {
     }
 }
 
-fn link_click(ui: &Ui, read: &text::Read, r: &egui::Response, at: Pos2, acts: &mut Acts) {
-    if let Some(target) = r.hover_pos().and_then(|p| read.link_at(p - at)) {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        if r.clicked() {
-            acts.follow = Some(target.clone());
+fn r_secondary(ui: &Ui, rect: Rect) -> bool {
+    ui.input(|i| i.pointer.secondary_pressed() && i.pointer.interact_pos().is_some_and(|p| rect.contains(p)))
+}
+
+impl Aleph {
+    /// Small buttons, as many lines as they take. Returns their height.
+    fn chips(&self, ui: &Ui, chips: &[(String, Act)], at: Pos2, width: f32, acts: &mut Acts) -> f32 {
+        let t = &self.theme;
+        let (mut x, mut y) = (at.x, at.y);
+        for (i, (name, act)) in chips.iter().enumerate() {
+            let g = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(12.5), t.muted);
+            if x + g.size().x + 18.0 > at.x + width && x > at.x {
+                (x, y) = (at.x, y + 28.0);
+            }
+            let rect = Rect::from_min_size(pos2(x, y), vec2(g.size().x + 18.0, 23.0));
+            let r = ui.interact(rect, Id::new(("chip", at.y as i32, i, name)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
+            ui.painter().rect(rect, 11.5, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+            ui.painter().galley(rect.min + vec2(9.0, 11.5 - g.size().y / 2.0), g, t.muted);
+            if r.clicked() {
+                acts.act = Some((act.clone(), rect.left_bottom()));
+            }
+            x = rect.right() + 6.0;
         }
+        y - at.y + 23.0
+    }
+
+    /// One field of a node: its name, and its values to follow or to change.
+    #[allow(clippy::too_many_arguments)]
+    fn field(&self, ui: &Ui, node: Key, uid: u64, field: &Field, at: Pos2, right: f32, acts: &mut Acts) -> f32 {
+        let t = &self.theme;
+        let id = field.def.clone().unwrap_or_else(|| field.name.clone());
+        let mut job = egui::text::LayoutJob::simple_singleline(field.name.clone(), FontId::proportional(13.0), t.faint);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(122.0);
+        let name = ui.painter().layout_job(job);
+        let head = ui.interact(Rect::from_min_size(at, vec2(124.0, 22.0)), Id::new(("field name", uid, &id)), Sense::click());
+        ui.painter().galley(at + vec2(0.0, 2.0), name, t.faint);
+        if head.clicked() {
+            acts.open = field.def.as_ref().and_then(|d| self.ws.find(d));
+        }
+        let x = at.x + 130.0;
+        let area = ui.interact(Rect::from_min_max(pos2(x, at.y), pos2(right, at.y + 22.0)), Id::new(("field", uid, &id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        area.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Value of {}", field.name)));
+        if area.hovered() {
+            ui.painter().rect_filled(area.rect.expand2(vec2(5.0, 0.0)), 4.0, t.hover);
+        }
+        let options = field.def.as_ref().and_then(|d| self.ws.definition(d)).is_some_and(|d| d.values == ValuesMode::Fixed);
+        let mut y = at.y;
+        let look = Look { color: t.ink, ..Look::small(t) };
+        for v in field.values.iter().filter(|v| !v.is_empty()) {
+            // A date reads as a day, a link as the name its node has now.
+            let label = self.ws.value_label(v);
+            let link = inline::node_ids(v).next().filter(|_| !options);
+            let read = match &link {
+                Some(id) => text::read(ui, t, &inline::node_link(id, &label), look, right - x, &|_| None),
+                None if dates::read_org_date(v).is_some() || options => text::read(ui, t, &label.replace("[[", "[ ["), look, right - x, &|_| None),
+                None => text::read(ui, t, v, look, right - x, &|_| None),
+            };
+            let origin = pos2(x, y + 2.0);
+            let r = ui.interact(Rect::from_min_size(origin, read.galley.size()), Id::new(("value", uid, &id, v)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            if r.clicked() {
+                match r.interact_pointer_pos().and_then(|p| read.link_at(p - origin)) {
+                    Some(target) => acts.follow = Some(target.clone()),
+                    None => acts.act = Some((Act::Ask(Ask::Value(node, id.clone())), origin + vec2(0.0, 20.0))),
+                }
+            }
+            y += read.galley.size().y.max(19.0) + 3.0;
+            ui.painter().galley(origin, read.galley, t.ink);
+        }
+        if y == at.y {
+            ui.painter().text(pos2(x, y + 2.0), Align2::LEFT_TOP, "Empty", FontId::proportional(13.0), t.ghost);
+            y += 22.0;
+        }
+        if area.clicked() {
+            acts.act = Some((Act::Ask(Ask::Value(node, id)), pos2(x, y)));
+        }
+        y - at.y + 2.0
+    }
+
+    /// Rows as cards: what each says, its picture, and the first of what is under it.
+    fn cards(&mut self, ui: &Ui, rows: &[Row], at: Pos2, width: f32, acts: &mut Acts) -> f32 {
+        let t = self.theme.clone();
+        let gap = 12.0;
+        let across = ((width + gap) / (200.0 + gap)).floor().max(1.0) as usize;
+        let wide = (width + gap) / across as f32 - gap;
+        let mut y = at.y;
+        for line in rows.chunks(across) {
+            let pictures: Vec<_> = line.iter().map(|r| self.card_picture(ui.ctx(), r.node)).collect();
+            let top = if pictures.iter().any(Option::is_some) { 110.0 } else { 0.0 };
+            let tall = top + 112.0;
+            for (i, (row, tex)) in line.iter().zip(pictures).enumerate() {
+                let rect = Rect::from_min_size(pos2(at.x + i as f32 * (wide + gap), y), vec2(wide, tall));
+                let r = ui.interact(rect, Id::new(("card", row.uid)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                let name = self.ws.title(row.node);
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, format!("Card {name}")));
+                ui.painter().rect(rect, 8.0, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+                if self.selected.contains(&row.uid) {
+                    ui.painter().rect_filled(rect, 8.0, t.selection);
+                }
+                if let Some(tex) = tex {
+                    // The picture fills its band, cut evenly on its longer side.
+                    let band = Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(wide - 2.0, top - 1.0));
+                    let (s, b) = (tex.size_vec2(), band.size());
+                    let k = (b.x / s.x).max(b.y / s.y);
+                    let uv = Rect::from_center_size(pos2(0.5, 0.5), b / (s * k));
+                    egui::Image::new(&tex).uv(uv).corner_radius(CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 }).paint_at(ui, band);
+                }
+                let inner = rect.shrink(12.0);
+                let clip = ui.painter().with_clip_rect(rect.shrink(4.0));
+                let g = clip.layout(name, theme::semibold(14.0), t.ink, inner.width());
+                let mut ty = rect.top() + top + 10.0;
+                let h = g.size().y.min(38.0);
+                clip.with_clip_rect(Rect::from_min_size(pos2(inner.left(), ty), vec2(inner.width(), h))).galley(pos2(inner.left(), ty), g, t.ink);
+                ty += h + 4.0;
+                let under = std::iter::once(row.beside.clone()).filter(|b| !b.is_empty()).chain(self.ws.rows(row.node).map(|k| self.ws.title(k)));
+                for text in under.take_while(|_| true).take(3) {
+                    if ty > rect.bottom() - 20.0 {
+                        break;
+                    }
+                    let mut job = egui::text::LayoutJob::simple_singleline(text, FontId::proportional(12.5), t.muted);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(inner.width());
+                    clip.galley(pos2(inner.left(), ty), clip.layout_job(job), t.muted);
+                    ty += 18.0;
+                }
+                if r.secondary_clicked() {
+                    acts.menu = r.interact_pointer_pos().map(|p| (row.clone(), p));
+                } else if r.clicked() {
+                    acts.open = Some(row.node);
+                }
+            }
+            y += tall + gap;
+        }
+        y - at.y
+    }
+
+    fn card_picture(&mut self, ctx: &egui::Context, node: Key) -> Option<egui::TextureHandle> {
+        let texts: Vec<String> = std::iter::once(node).chain(self.ws.rows(node).map(|k| self.ws.shown(k))).map(|k| self.ws.block(k).content.clone()).collect();
+        texts.iter().find_map(|c| self.picture_in(ctx, c))
+    }
+
+    /// The picture a text links to in the workspace, read once and kept small enough to draw.
+    fn picture_in(&mut self, ctx: &egui::Context, text: &str) -> Option<egui::TextureHandle> {
+        let path = text.split("[[file:").nth(1)?.split([']', '[']).next()?;
+        let ext = path.rsplit('.').next()?.to_lowercase();
+        if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp") {
+            return None;
+        }
+        let at = self.ws.dir.join(path);
+        if let Some(known) = self.images.get(&at) {
+            return known.clone();
+        }
+        let read = image::ImageReader::open(&at).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.decode().ok()).map(|i| {
+            let i = if i.width().max(i.height()) > 1600 { i.thumbnail(1600, 1600) } else { i }.to_rgba8();
+            let size = [i.width() as usize, i.height() as usize];
+            ctx.load_texture(path, egui::ColorImage::from_rgba_unmultiplied(size, &i), egui::TextureOptions::LINEAR)
+        });
+        self.images.insert(at, read.clone());
+        read
     }
 }
 
 fn item_id(item: &Item, n: usize) -> u64 {
     match item {
         Item::Row(r) => r.uid,
-        Item::Fields(_, _, uid) => uid ^ 0x5bd1_e995,
+        Item::Field(_, _, uid, f) => {
+            let mut h = DefaultHasher::new();
+            (uid, &f.name, f.values.len()).hash(&mut h);
+            h.finish()
+        }
         _ => n as u64,
     }
 }

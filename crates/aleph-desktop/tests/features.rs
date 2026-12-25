@@ -1,0 +1,241 @@
+//! What Aleph does beyond typing, driven through the whole app: tags and the
+//! Library, fields, views, searches, choosing rows, the Trash, tabs.
+
+use aleph_core::Workspace;
+use aleph_desktop::app::{Aleph, Page, Part};
+use eframe::egui::{self, Event, Key as K, Modifiers};
+use egui_kittest::{Harness, kittest::Queryable};
+
+const HOME: &str = "#+title: Home\n* Pears\n:PROPERTIES:\n:ID: p\n:END:\n** Conference\n:PROPERTIES:\n:ID: c\n:END:\n* Apples\n:PROPERTIES:\n:ID: a\n:END:\n* Figs\n:PROPERTIES:\n:ID: f\n:END:\n* Quinces\n:PROPERTIES:\n:ID: q\n:END:\n";
+const TAGS: &str = ":PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:END:\n#+title: Tags\n* fruit\n:PROPERTIES:\n:ID: tf\n:END:\n** Fields\n:PROPERTIES:\n:ID: tff\n:KIND: fields\n:END:\n*** [[ref:state][state]]\n";
+const FIELDS: &str = ":PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:END:\n#+title: Properties\n* state\n:PROPERTIES:\n:ID: state\n:TYPE: free\n:MULTI: false\n:VALUES: fixed\n:END:\n** Options\n:PROPERTIES:\n:ID: so\n:KIND: options\n:END:\n*** Ripe\n:PROPERTIES:\n:ID: ripe\n:END:\n*** Green\n:PROPERTIES:\n:ID: green\n:END:\n* weight\n:PROPERTIES:\n:ID: weight\n:TYPE: number\n:MULTI: false\n:END:\n";
+
+const CTRL: Modifiers = Modifiers { alt: false, ctrl: true, shift: false, mac_cmd: false, command: true };
+const CTRL_SHIFT: Modifiers = Modifiers { shift: true, ..CTRL };
+
+struct App {
+    h: Harness<'static, Aleph>,
+    dir: tempfile::TempDir,
+}
+
+impl App {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, text) in [("home.org", HOME), ("tags.org", TAGS), ("properties.org", FIELDS)] {
+            std::fs::write(dir.path().join(path), text).unwrap();
+        }
+        let ws = Workspace::open(dir.path()).unwrap();
+        let mut h = Harness::builder().with_size([1100.0, 800.0]).with_os(egui::os::OperatingSystem::Nix).build_eframe(|cc| Aleph::new(&cc.egui_ctx, ws, false));
+        h.run_steps(3);
+        Self { h, dir }
+    }
+
+    fn at(&mut self, text: &str) -> &mut Self {
+        let app = self.h.state_mut();
+        let row = app.rows.iter().find(|r| app.ws.title(r.key) == text).unwrap_or_else(|| panic!("no row {text}")).clone();
+        app.edit_row(&row, Part::Text, usize::MAX);
+        self.h.run_steps(2);
+        self
+    }
+
+    fn key(&mut self, m: Modifiers, k: K) -> &mut Self {
+        self.h.key_press_modifiers(m, k);
+        self.h.run_steps(3);
+        self
+    }
+
+    fn press(&mut self, k: K) -> &mut Self {
+        self.key(Modifiers::NONE, k)
+    }
+
+    fn text(&mut self, t: &str) -> &mut Self {
+        self.h.event(Event::Text(t.into()));
+        self.h.run_steps(2);
+        self
+    }
+
+    fn click(&mut self, label: &str) -> &mut Self {
+        self.h.get_by_label(label).click();
+        self.h.run_steps(4);
+        self
+    }
+
+    /// An action by its name, from the palette.
+    fn run(&mut self, name: &str) -> &mut Self {
+        self.key(CTRL, K::K).text(name).press(K::Enter)
+    }
+
+    fn rows(&self) -> Vec<String> {
+        let app = self.h.state();
+        app.rows.iter().map(|r| format!("{}{}", "\t".repeat(r.depth), app.ws.title(r.key))).collect()
+    }
+
+    fn file(&mut self, path: &str) -> String {
+        self.h.state_mut().save();
+        std::fs::read_to_string(self.dir.path().join(path)).unwrap_or_default()
+    }
+
+    fn page(&self) -> &Page {
+        &self.h.state().page
+    }
+}
+
+#[test]
+fn a_tag_files_the_row_and_the_caret_stays_in_it() {
+    let mut a = App::new();
+    a.at("Apples").text(" #fru").press(K::Enter);
+    let e = a.h.state().edit.as_ref().expect("still typing");
+    assert_eq!(e.line.raw(), "Apples ");
+    a.text("and more");
+    let home = a.file("home.org");
+    assert!(home.contains("* [[id:a][") && !home.contains(":fruit:"), "{home}");
+    let month = aleph_core::dates::today().format("library/%Y-%m.org").to_string();
+    assert!(a.file(&month).contains("* Apples and more  :fruit:\n"));
+    a.key(CTRL, K::Z).key(CTRL, K::Z).key(CTRL, K::Z);
+    assert_eq!(a.file("home.org"), HOME);
+}
+
+#[test]
+fn a_field_is_filled_from_its_options_and_changed() {
+    let mut a = App::new();
+    a.at("Apples").key(CTRL_SHIFT, K::F).text("sta").press(K::Enter).text("gre").press(K::Enter);
+    let node = a.h.state().ws.find("a").unwrap();
+    let value = |a: &App| a.h.state().ws.own_fields(node).into_iter().map(|f| (f.name, f.values)).collect::<Vec<_>>();
+    assert_eq!(value(&a), [("state".to_string(), vec!["[[id:green][Green]]".to_string()])]);
+    a.key(CTRL, K::Period);
+    assert_eq!(*a.page(), Page::Node(node));
+    a.click("Value of state").text("Bruised").press(K::Enter);
+    let v = &value(&a)[0].1[0];
+    assert!(v.ends_with("[Bruised]]"), "a new option takes the old one's place: {v}");
+    assert!(a.file("properties.org").contains("*** Bruised\n"));
+}
+
+#[test]
+fn a_list_is_sorted_grouped_and_filtered_and_the_file_keeps_its_order() {
+    let mut a = App::new();
+    a.run("View of this page").text("Sort").press(K::Enter).text("Text").press(K::Enter).press(K::Escape);
+    assert_eq!(a.rows(), ["Apples", "Figs", "Pears", "Quinces"]);
+    assert!(a.file("home.org").contains(":SORT: text asc"));
+    a.at("Figs").key(CTRL_SHIFT, K::ArrowDown);
+    assert_eq!(a.rows(), ["Apples", "Figs", "Pears", "Quinces"], "a sorted list isn't reordered by hand");
+    a.press(K::Escape).press(K::Escape).run("View of this page").text("Filter").press(K::Enter).text("figs").press(K::Enter).press(K::Escape);
+    assert_eq!(a.rows(), ["Figs"]);
+    a.click("says “figs”  ×");
+    assert_eq!(a.rows().len(), 4);
+    let home = a.file("home.org");
+    assert!(home.find("* Pears") < home.find("* Apples"), "{home}");
+}
+
+#[test]
+fn cards_tabs_and_a_document_show_the_same_rows() {
+    let mut a = App::new();
+    a.run("View of this page").text("Cards").press(K::Enter);
+    assert!(a.h.query_by_label("Card Pears").is_some());
+    a.click("Card Pears");
+    let pears = a.h.state().ws.find("p").unwrap();
+    assert_eq!(*a.page(), Page::Node(pears));
+    a.key(CTRL, K::OpenBracket).run("View of this page").text("Tabs").press(K::Enter);
+    assert_eq!(a.rows(), ["Conference"], "the first tab's own rows");
+    a.run("View of this page").text("Document").press(K::Enter);
+    assert_eq!(a.rows(), ["Pears", "\tConference", "Apples", "Figs", "Quinces"], "a document reads whole");
+}
+
+#[test]
+fn a_search_node_is_built_rule_by_rule() {
+    let mut a = App::new();
+    a.at("Figs").press(K::Enter).text("Everything ripe").run("Turn into search node");
+    let node = a.h.state().rows.iter().find(|r| a.h.state().ws.title(r.key) == "Everything ripe").unwrap().node;
+    a.h.state_mut().go_node(node);
+    a.h.run_steps(3);
+    a.click("says “Everything ripe”  ×").click("+ Rule").text("conf").press(K::Enter).press(K::Escape);
+    assert_eq!(a.rows(), ["Conference"]);
+    assert!(a.file("home.org").contains(":QUERY: {\"filter\":{"));
+}
+
+#[test]
+fn chosen_rows_move_indent_copy_and_go_to_the_trash_together() {
+    let mut a = App::new();
+    a.at("Apples").key(Modifiers::SHIFT, K::ArrowDown).key(Modifiers::SHIFT, K::ArrowDown);
+    assert_eq!(a.h.state().selected.len(), 2);
+    a.key(CTRL_SHIFT, K::ArrowUp);
+    assert_eq!(a.rows(), ["Apples", "Figs", "Pears", "Quinces"]);
+    a.key(CTRL_SHIFT, K::ArrowDown).key(CTRL_SHIFT, K::ArrowDown);
+    assert_eq!(a.rows(), ["Pears", "Quinces", "Apples", "Figs"]);
+    a.press(K::Tab);
+    assert_eq!(a.rows(), ["Pears", "Quinces", "\tApples", "\tFigs"]);
+    a.key(Modifiers::SHIFT, K::Tab);
+    assert_eq!(a.rows(), ["Pears", "Quinces", "Apples", "Figs"]);
+    a.press(K::Delete);
+    assert_eq!(a.rows(), ["Pears", "Quinces"]);
+    let trash = a.file(".aleph/trash.org");
+    assert!(trash.contains("* Apples\n") && trash.contains("* Figs\n"), "{trash}");
+    a.key(CTRL, K::Num8);
+    assert_eq!(*a.page(), Page::Trash);
+    a.h.get_all_by_label("Put back").next().unwrap().click();
+    a.h.run_steps(4);
+    a.key(CTRL, K::Num2);
+    assert_eq!(a.rows().len(), 3);
+}
+
+#[test]
+fn the_row_menu_moves_a_row_and_places_it_twice() {
+    let mut a = App::new();
+    a.h.get_by_label("Bullet of Figs").click_secondary();
+    a.h.run_steps(4);
+    a.text("Move to").press(K::Enter).text("Conference").press(K::Enter);
+    assert_eq!(a.rows(), ["Pears", "Apples", "Quinces"]);
+    let (figs, conference) = (a.h.state().ws.find("f").unwrap(), a.h.state().ws.find("c").unwrap());
+    assert_eq!(a.h.state().ws.node(figs).parent, Some(conference));
+    a.h.get_by_label("Bullet of Quinces").click_secondary();
+    a.h.run_steps(4);
+    a.text("Place also").press(K::Enter).text("Apples").press(K::Enter);
+    let quinces = a.h.state().ws.find("q").unwrap();
+    assert_eq!(a.h.state().ws.places(quinces).len(), 2);
+    assert!(a.h.state().ws.in_library(quinces));
+}
+
+#[test]
+fn pages_open_in_tabs_each_with_its_own_way_back() {
+    let mut a = App::new();
+    let (pears, home) = (a.h.state().ws.find("p").unwrap(), a.h.state().ws.home());
+    a.at("Pears").run("Open in new tab");
+    assert_eq!(*a.page(), Page::Node(pears));
+    assert!(!a.h.state().can_step(false));
+    a.key(CTRL, K::Num6).key(CTRL, K::Tab);
+    assert_eq!(*a.page(), Page::Node(home));
+    a.key(CTRL, K::Tab).key(CTRL, K::OpenBracket);
+    assert_eq!(*a.page(), Page::Node(pears));
+    a.key(CTRL, K::W);
+    assert_eq!((a.page().clone(), a.h.state().tabs.len()), (Page::Node(home), 1));
+    a.key(Modifiers { alt: true, ..CTRL }, K::T);
+    assert_eq!(*a.page(), Page::Node(pears));
+}
+
+#[test]
+fn a_tag_page_changes_what_the_tag_is() {
+    let mut a = App::new();
+    a.at("Figs").key(CTRL_SHIFT, K::T).text("fruit").press(K::Enter).press(K::Escape);
+    a.h.state_mut().go(Page::Tag("fruit".into()));
+    a.h.run_steps(3);
+    assert_eq!(a.rows(), ["Figs"]);
+    a.click("Color: by its name").text("teal").press(K::Enter);
+    a.click("+ Field").text("weight").press(K::Enter);
+    let tags = a.file("tags.org");
+    assert!(tags.contains(":COLOR: teal") && tags.contains("*** [[ref:weight][weight]]"), "{tags}");
+    a.h.key_press(K::Escape);
+    a.h.run_steps(3);
+    a.click("Rename…").text("orchard").press(K::Enter);
+    assert_eq!(*a.page(), Page::Tag("orchard".into()));
+    assert_eq!(a.rows(), ["Figs"]);
+}
+
+#[test]
+fn every_page_draws() {
+    let mut a = App::new();
+    let field = a.h.state().ws.find("state").unwrap();
+    for page in [Page::Calendar, Page::Day(aleph_core::dates::today()), Page::Library, Page::Tags, Page::Tag("fruit".into()), Page::Fields, Page::Node(field), Page::Trash, Page::Graph] {
+        a.h.state_mut().go(page.clone());
+        a.h.run_steps(3);
+        assert_eq!(*a.page(), page);
+    }
+}

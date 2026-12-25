@@ -129,10 +129,23 @@ fn a_task_a_tag_a_note_and_a_link_are_typed() {
     assert_eq!(a.line().0, "Call @An");
     a.press(K::Enter).text(" #urgent").press(K::Enter);
     a.key(Modifiers::ALT, K::Enter).text("before noon").press(K::Enter).text("or after").press(K::Escape);
-    a.key(CTRL, K::Enter);
-    let file = a.file("home.org");
+    a.press(K::Escape);
+    a.h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Call Ana").click();
+    a.h.run_steps(3);
+    // A tagged node lives in the Library, and a line names it where it was made.
+    let file = a.file(&dates::today().format("library/%Y-%m.org").to_string());
     assert!(file.contains("* DONE Call [[id:ana][Ana]]  :urgent:\n:PROPERTIES:\n:ID: "), "{file}");
-    assert!(file.contains(":END:\nbefore noon\nor after\n* Met"), "{file}");
+    assert!(file.ends_with(":END:\nbefore noon\nor after\n"), "{file}");
+    assert!(a.file("home.org").contains("][Call Ana]]\n* Met"));
+}
+
+#[test]
+fn backspace_takes_an_empty_tasks_box_and_then_the_row() {
+    let mut a = App::new(HOME);
+    a.at("One", 3).press(K::Enter).text("[] ").press(K::Backspace);
+    assert!(a.h.state().ws.block(a.h.state().edit.as_ref().unwrap().row.node).task.is_none());
+    a.press(K::Backspace);
+    assert_eq!(a.line(), ("One".into(), 3));
 }
 
 #[test]

@@ -1,7 +1,10 @@
 //! Aleph's outliner drawn with egui, on `aleph-core`.
 
+pub mod actions;
 pub mod app;
+pub mod ask;
 pub mod chrome;
+pub mod code;
 pub mod graph;
 pub mod outline;
 pub mod text;

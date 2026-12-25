@@ -411,6 +411,29 @@ pub fn with_code(body: &str, code: &str) -> String {
     out
 }
 
+/// A body with its code or quote block taken out.
+pub fn without_block(body: &str, kind: Option<&str>) -> String {
+    lines(body).zip(parts(body, kind)).filter(|(_, p)| *p != Part::Body).map(|(l, _)| l).collect()
+}
+
+/// A code block's language, the rest of its header kept.
+pub fn with_language(body: &str, language: &str) -> String {
+    let mut first = true;
+    lines(body)
+        .zip(parts(body, Some("code")))
+        .map(|(line, part)| {
+            if part != Part::Body || !std::mem::take(&mut first) {
+                return line.to_string();
+            }
+            let mut words = line.split_whitespace();
+            let begin = words.next().unwrap_or("#+begin_src");
+            let rest: Vec<&str> = words.skip_while(|w| !w.starts_with([':', '-', '+'])).collect();
+            let all: Vec<&str> = [begin, language].into_iter().filter(|w| !w.is_empty()).chain(rest).collect();
+            all.join(" ") + "\n"
+        })
+        .collect()
+}
+
 /// `body` with one drawer key set, the drawer made when there is none.
 pub fn with_key(body: &str, kind: Option<&str>, key: &str, value: &str) -> String {
     let parts = parts(body, kind);
