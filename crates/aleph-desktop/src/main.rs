@@ -81,7 +81,9 @@ fn main() -> eframe::Result {
         cc.egui_ctx.set_zoom_factor(zoom);
         let mut app = Aleph::new(&cc.egui_ctx, ws, dark);
         app.settings = Some(settings);
-        app.start_index(&own_folder("XDG_DATA_HOME", ".local/share"), &cc.egui_ctx);
+        let data = own_folder("XDG_DATA_HOME", ".local/share");
+        app.start_index(&data, &cc.egui_ctx);
+        app.start_history(&data);
         Ok(Box::new(app))
     }))
 }

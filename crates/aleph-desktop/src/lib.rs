@@ -8,5 +8,6 @@ pub mod code;
 pub mod graph;
 pub mod meaning;
 pub mod outline;
+pub mod past;
 pub mod text;
 pub mod theme;

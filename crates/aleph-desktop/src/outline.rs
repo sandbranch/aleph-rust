@@ -283,7 +283,8 @@ impl Build<'_> {
             self.out.push(Item::Add(Some(key), up, 0));
         }
         self.found("Mentions", ws.mentions(key));
-        if let Some(near) = ws.id(key).and_then(|id| self.app.near.get(id)) {
+        // What is near is known of the nodes as they are now.
+        if let Some(near) = ws.id(key).filter(|_| !self.app.looking).and_then(|id| self.app.near.get(id)) {
             self.found("Related", ws.related(key, near));
         }
     }
@@ -397,6 +398,23 @@ impl Aleph {
     }
 
     fn act(&mut self, ui: &Ui, acts: Acts, pressed: bool) {
+        if self.looking {
+            // A version is only looked at: its rows open and shut, and a link leads to the node as it is now.
+            if let Some((list, uid)) = acts.tab {
+                self.chosen.insert(list, uid);
+            }
+            if let Some(uid) = acts.toggle {
+                self.toggle(uid);
+            }
+            let to = match (acts.open, acts.follow) {
+                (Some(k), _) => self.ws.id(k).map(str::to_string),
+                (_, Some(Target::Node(id))) => Some(id),
+                (_, Some(other)) => return self.follow(&other, ui.ctx()),
+                _ => None,
+            };
+            self.went = to;
+            return;
+        }
         if let Some((row, part, caret)) = acts.edit {
             self.edit_row(&row, part, caret);
         } else if pressed && !acts.in_editor && self.offers().is_none() && self.asking.is_none() {

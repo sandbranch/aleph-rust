@@ -511,7 +511,7 @@ impl Workspace {
 
     // --- the Library ------------------------------------------------------------
 
-    fn library_month(&mut self, key: Key) -> Key {
+    pub(crate) fn library_month(&mut self, key: Key) -> Key {
         let b = self.block(key);
         let made = dates::created_order(b.created.as_deref(), b.id.as_deref());
         let month = made.get(..7).filter(|m| m.len() == 7).map_or_else(|| dates::today().format("%Y-%m").to_string(), str::to_string);

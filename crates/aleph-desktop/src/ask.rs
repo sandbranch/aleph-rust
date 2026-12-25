@@ -37,6 +37,8 @@ pub enum Ask {
     TagName(String),
     /// What a field's values are.
     Kind(Key),
+    /// The versions of the page that is shown as it was.
+    Versions,
 }
 
 pub struct Asking {
@@ -51,6 +53,7 @@ pub enum Act {
     Go(Page),
     Node(Key),
     Run(&'static str),
+    Version(usize),
     Ask(Ask),
     Put(Vec<Key>, Key, bool),
     Tag(Vec<Key>, String, bool),
@@ -300,6 +303,7 @@ impl Aleph {
                     out.push(choose(typed, "", Act::Language(*k, typed.into())));
                 }
             }
+            Ask::Versions => out = narrow(self.versions_to_pick().into_iter().map(|(name, hint, on, act)| Choice { name, hint, on, act }).collect()),
             Ask::Names(k) => {
                 out = narrow(ws.other_names(*k).into_iter().map(|n| marked(choose(&n, "", Act::Name(*k, n.clone(), false)), true)).collect());
                 if !typed.is_empty() && !out.iter().any(|c| fold(&c.name) == low) {
@@ -503,6 +507,7 @@ impl Aleph {
             Ask::Value(..) => ("Value", 320.0),
             Ask::Language(_) => ("Language", 240.0),
             Ask::Names(_) => ("Another name", 300.0),
+            Ask::Versions => ("Every version", 460.0),
             Ask::View(_) => ("View", 300.0),
             Ask::Sort(_) => ("Sort by", 280.0),
             Ask::Group(_) => ("Group by", 280.0),
@@ -575,6 +580,7 @@ impl Aleph {
             Act::Go(p) => return self.go(p),
             Act::Node(k) => return self.go_node(k),
             Act::Run(id) => return self.run(id, ctx),
+            Act::Version(i) => return self.to_version(i),
             Act::FetchModel => return self.fetch_model(),
             Act::Ask(a) => return self.ask(a),
             _ => {}

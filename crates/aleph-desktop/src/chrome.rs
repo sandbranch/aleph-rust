@@ -112,7 +112,14 @@ impl Aleph {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.surface)).show(ui, |ui| {
             self.tab_strip(ui);
             self.bar(ui);
-            if self.page == Page::Graph { self.graph_page(ui) } else { self.outline(ui) }
+            self.past_bar(ui);
+            if self.past.is_some() {
+                self.past_page(ui);
+            } else if self.page == Page::Graph {
+                self.graph_page(ui);
+            } else {
+                self.outline(ui);
+            }
         });
         self.offer_list(ui);
         self.ask_box(&ctx);

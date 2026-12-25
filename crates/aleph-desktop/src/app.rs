@@ -147,6 +147,15 @@ pub struct Aleph {
     seen: Vec<String>,
     near_asked: HashSet<String>,
     index_data: Option<PathBuf>,
+    pub history: Option<aleph_core::history::History>,
+    pub history_data: Option<PathBuf>,
+    /// When the first and the last save that no version holds yet were.
+    pub unkept: Option<(f64, f64)>,
+    pub past: Option<crate::past::Past>,
+    /// The page being drawn is a version's, to look at only.
+    pub looking: bool,
+    /// The node a click in a version led to, by its id.
+    pub went: Option<String>,
     pub graph: Option<Graph>,
     pub caret_at: Option<Pos2>,
     pub notice: Option<(String, f64)>,
@@ -211,6 +220,12 @@ impl Aleph {
             seen: vec![],
             near_asked: HashSet::new(),
             index_data: None,
+            history: None,
+            history_data: None,
+            unkept: None,
+            past: None,
+            looking: false,
+            went: None,
             graph: None,
             caret_at: None,
             notice: None,
@@ -238,6 +253,7 @@ impl Aleph {
 
     pub fn go(&mut self, page: Page) {
         self.end_edit();
+        self.past = None;
         if page == self.page {
             return;
         }
@@ -247,6 +263,7 @@ impl Aleph {
     }
 
     fn arrive(&mut self) {
+        self.past = None;
         self.graph = None;
         self.scroll_top = true;
         self.selected.clear();
@@ -389,6 +406,7 @@ impl Aleph {
         self.changed_at = None;
         match self.ws.save() {
             Ok(Saved { conflicts, .. }) => {
+                self.saved_at(self.now);
                 self.seen.clear();
                 self.sweep = self.index.is_some().then(|| self.ws.keys().collect());
                 if let Ok(mut w) = self.watch.lock() {
@@ -415,10 +433,12 @@ impl Aleph {
             _ => None,
         };
         let row = self.edit.as_ref().map(|e| (e.row.uid, e.part, e.line.clone()));
+        self.keep_version("aleph");
         match Workspace::open(&dir) {
             Ok(ws) => self.ws = ws,
             Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
         }
+        self.keep_version("outside");
         if let Page::Node(_) = self.page {
             self.page = Page::Node(id.and_then(|id| self.ws.find(&id)).unwrap_or(self.ws.home()));
         }
@@ -447,6 +467,7 @@ impl Aleph {
 
     pub fn open_folder(&mut self, dir: &Path, ctx: &egui::Context) {
         self.save();
+        self.keep_version("aleph");
         let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
         match if empty { Workspace::create(dir) } else { Workspace::open(dir) } {
             Ok(ws) => {
@@ -461,6 +482,9 @@ impl Aleph {
                 self.near_asked.clear();
                 if let Some(data) = self.index_data.clone() {
                     self.start_index(&data, ctx);
+                }
+                if let Some(data) = self.history_data.clone() {
+                    self.start_history(&data);
                 }
                 self.forget_tabs();
                 self.arrive();
@@ -563,6 +587,10 @@ impl Aleph {
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.now = ctx.input(|i| i.time);
         self.tick_index(ctx);
+        self.tick_history(self.now);
+        if self.unkept.is_some() {
+            ctx.request_repaint_after(Duration::from_secs(31));
+        }
         if self.outside.swap(false, Ordering::Relaxed) && self.ws.changed_outside() {
             if self.ws.is_dirty() {
                 self.save();
@@ -1260,5 +1288,6 @@ impl eframe::App for Aleph {
         if self.ws.is_dirty() {
             self.save();
         }
+        self.keep_version("aleph");
     }
 }

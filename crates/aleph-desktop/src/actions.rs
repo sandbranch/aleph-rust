@@ -42,6 +42,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.turn-into-formula", "Turn into formula", ""),
     row("row.turn-into-text", "Turn into text", ""),
     row("row.language", "Language…", ""),
+    row("row.history", "History", ""),
     row("row.show-in-graph", "Show in graph", ""),
     row("row.copy-link", "Copy link", ""),
     row("row.copy-markdown", "Copy as Markdown", ""),
@@ -61,6 +62,7 @@ pub const ACTIONS: &[Action] = &[
     any("outline.collapse-level", "Collapse a level", "Ctrl+Alt+ArrowLeft"),
     any("outline.collapse-all", "Collapse all", ""),
     any("page.view", "View of this page…", ""),
+    any("page.history", "History of this page", ""),
     any("page.markdown", "Copy the page as Markdown", ""),
     any("go.today", "Today", "Ctrl+Shift+1"),
     any("go.calendar", "Calendar", "Ctrl+1"),
@@ -404,6 +406,11 @@ impl Aleph {
                 self.refresh();
             }
             ("row.language", Some(r)) => self.ask(Ask::Language(r.node)),
+            ("row.history", Some(r)) => self.open_history(r.node),
+            ("page.history", _) => match self.page_node() {
+                Some(k) => self.open_history(k),
+                None => self.say("This page has no history of its own."),
+            },
             ("row.show-in-graph", Some(r)) => {
                 self.go(Page::Graph);
                 self.graph_on = Some(r.node);

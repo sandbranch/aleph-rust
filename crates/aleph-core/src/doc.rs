@@ -150,9 +150,9 @@ fn read_top(path: &str, top: &str) -> Block {
 }
 
 impl Workspace {
-    pub fn open(dir: &Path) -> io::Result<Self> {
-        let mut ws = Self {
-            dir: dir.canonicalize()?,
+    fn empty(dir: PathBuf) -> Self {
+        Self {
+            dir,
             nodes: vec![],
             files: vec![],
             by_id: HashMap::new(),
@@ -166,7 +166,21 @@ impl Workspace {
             left_out: vec![],
             answers: Default::default(),
             computed: Default::default(),
-        };
+        }
+    }
+
+    /// A workspace as a version held it, to look at: `dir` is where its images are.
+    pub fn of_texts(dir: &Path, texts: &BTreeMap<String, String>) -> Self {
+        let mut ws = Self::empty(dir.to_path_buf());
+        for (path, text) in texts.iter().filter(|(p, _)| named_by_layout(p)) {
+            ws.read_file(path.clone(), text, Some((fingerprint(text), None)));
+        }
+        ws.ensure_file("home.org", &format!(":PROPERTIES:\n:ID: {HOME_ID}\n:END:\n#+title: Home\n"));
+        ws
+    }
+
+    pub fn open(dir: &Path) -> io::Result<Self> {
+        let mut ws = Self::empty(dir.canonicalize()?);
         if !ws.dir.join("home.org").is_file() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
         }
@@ -801,6 +815,11 @@ impl Workspace {
             self.move_to(child, into, end.max(i));
         }
         self.remove(key);
+    }
+
+    /// A node's own lines: its heading after the stars, and what is under it.
+    pub(crate) fn lines(&self, key: Key) -> (&str, &str) {
+        (&self.node(key).head, &self.node(key).body)
     }
 
     /// A file's own node, by its path.

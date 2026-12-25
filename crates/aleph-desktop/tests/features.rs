@@ -258,3 +258,28 @@ fn a_formula_is_typed_and_worked_out_as_you_go() {
     a.at("10").key(CTRL, K::A).text("plain");
     assert!(!a.file("home.org").contains(":KIND: formula"));
 }
+
+#[test]
+fn a_page_is_looked_at_as_it_was_and_restored() {
+    let mut a = App::new();
+    let data = tempfile::tempdir().unwrap();
+    a.h.state_mut().start_history(data.path());
+    let pears = a.h.state().ws.find("p").unwrap();
+    a.h.state_mut().go_node(pears);
+    a.h.run_steps(2);
+    a.at("Conference").text(" pears");
+    a.h.state_mut().save();
+    a.h.state_mut().open_history(pears);
+    a.h.run_steps(3);
+    assert_eq!(a.h.state().past.as_ref().unwrap().versions.len(), 2);
+    a.click("Older");
+    // The version is on the screen, and typing does nothing to it.
+    assert!(a.h.query_by_label("Conference").is_some());
+    a.text("x").press(K::Backspace).press(K::Enter);
+    assert!(a.file("home.org").contains("** Conference pears\n"));
+    a.click("Restore");
+    assert!(a.h.state().past.is_none());
+    assert_eq!(a.file("home.org"), HOME);
+    a.key(CTRL, K::Z);
+    assert!(a.file("home.org").contains("** Conference pears\n"));
+}
