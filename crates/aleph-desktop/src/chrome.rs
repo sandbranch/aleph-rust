@@ -280,7 +280,7 @@ impl Aleph {
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Find"));
         ui.painter().rect_filled(hint, 6.0, if r.hovered() { t.hover } else { t.sunken });
         ui.painter().text(hint.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "Find", FontId::proportional(13.0), t.muted);
-        ui.painter().text(hint.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, "Ctrl+K", FontId::proportional(12.0), t.faint);
+        ui.painter().text(hint.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, crate::actions::keys_here("Ctrl+K"), FontId::proportional(12.0), t.faint);
         // The view of the page's own list, beside the search.
         if self.page_node().is_some() {
             let at = Rect::from_min_size(hint.left_top() - vec2(66.0, 0.0), vec2(58.0, 26.0));

@@ -4,7 +4,7 @@
 :role: Sailmaker
 :met: [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
 :END:
-** Knows every loft between here and Setúbal
+** Knows every loft between here and [[id:01a2c000-0000-7000-a000-000000000040][Setúbal]]
 :PROPERTIES:
 :ID: 01a1a681-63e0-7000-a000-000000000015
 :END:
@@ -16,6 +16,8 @@
 * The Harbour Table  :place:
 :PROPERTIES:
 :ID: 01a1d4d0-8dc0-7000-a000-00000000000a
+:GEO: 38.52100,-8.89900
+:RADIUS: 50
 :END:
 Closed on Mondays.
 * Tide tables

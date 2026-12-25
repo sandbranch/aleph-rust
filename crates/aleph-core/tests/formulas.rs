@@ -246,3 +246,25 @@ fn a_long_chain_of_formulas_is_worked_out() {
     let (ws, _dir) = open(&[("home.org", &home)]);
     assert_eq!(ws.value_of(ws.find("n4999").unwrap()).show(), "5\u{202F}000");
 }
+
+/// What the sample shows is worked out, and its view reads.
+#[test]
+fn the_sample_works_itself_out() {
+    let ws = Workspace::open(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sample")).unwrap();
+    let find = |t: &str| ws.keys().find(|k| ws.block(*k).content.starts_with(t) && ws.block(*k).placement.is_none()).unwrap();
+    let cost = ws.definitions().into_iter().find(|d| d.name == "cost").unwrap().id;
+    assert_eq!(ws.set_value(find("Copper nails"), &cost).unwrap().show(), "42");
+    assert_eq!(ws.shown_text(find("Sail area")), "Sail area in m² = 6.6");
+    assert!(ws.shown_text(find("Three coats")).contains("take 24 hours"));
+    // The formula under a property is worked out for each node that has it, and nowhere on its own.
+    let wrong = ws.keys().filter(|k| ws.formula_error(*k).is_some()).count();
+    assert_eq!(wrong, 1);
+    assert_eq!(ws.pins().len(), 4);
+    let view = ws.view(find("Fitting out"));
+    assert!(view.group.is_some() && view.show.as_ref().is_some_and(|s| s.len() == 3));
+    // A list is sorted by what a formula comes to, too.
+    let list = find("Fitting out");
+    let groups = ws.in_view(list, ws.rows(list).collect(), &view).unwrap();
+    let rows: Vec<Vec<String>> = groups.iter().map(|(_, l)| l.iter().map(|k| ws.title(*k)).collect()).collect();
+    assert_eq!(rows, [vec!["Rope, 10 mm", "Rudder fittings"], vec!["Varnish"], vec!["Larch planks", "Copper nails"]]);
+}

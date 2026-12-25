@@ -2,6 +2,8 @@
 //! the drawer of the node whose list it is, in Aleph's words
 //! (`packages/shared/src/types/view.ts`); the file keeps the rows' own order.
 
+use crate::formula::Value as Worked;
+use crate::formula::eval::Arg;
 use crate::doc::{Key, Workspace};
 use crate::fields::{FieldDef, slug};
 use crate::org::Task;
@@ -152,6 +154,13 @@ impl Workspace {
         }
         let defs = self.definitions();
         let first = |row: Key, id: &str| {
+            // What a formula sets is sorted by what it comes to.
+            match self.set_value(self.shown(row), id) {
+                Some(Arg::One { value: Worked::Empty, .. }) => return None,
+                Some(Arg::One { value: Worked::Number(n), .. }) => return Some(n.to_string()),
+                Some(v) => return Some(v.show()),
+                None => {}
+            }
             self.own_fields_in(self.shown(row), &defs).into_iter().find(|f| f.def.as_deref() == Some(id)).and_then(|f| f.values.into_iter().next())
         };
         if let Some((by, desc)) = &view.sort {

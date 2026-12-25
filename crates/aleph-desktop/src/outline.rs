@@ -120,9 +120,9 @@ impl Build<'_> {
         let mut beside = String::new();
         let shown = view.shown_fields();
         if !shown.is_empty() {
-            let held = ws.own_fields(node);
+            let held = ws.shown_fields(node);
             for id in &shown {
-                for v in held.iter().filter(|f| f.def.as_ref() == Some(id)).flat_map(|f| &f.values) {
+                for v in held.iter().filter(|(f, _)| f.def.as_ref() == Some(id)).flat_map(|(f, _)| &f.values) {
                     beside += &format!("{}{}", if beside.is_empty() { "" } else { "  ·  " }, ws.value_label(v));
                 }
             }

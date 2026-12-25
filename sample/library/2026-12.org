@@ -36,3 +36,69 @@ def grits(start=80, stop=240):
         yield start
         start = round(start * 1.5)
 #+end_src
+* Fitting out  :project:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000030
+:SORT: field cost desc
+:GROUP: field supply
+:SHOW: field price, field count, field cost
+:END:
+A list grouped by one property and sorted by another, which a formula works out for each part. The file keeps its own order.
+** Larch planks  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000031
+:price: 42.5
+:count: 2
+:supply: [[id:01a2c000-0000-7000-a000-000000000007][Aboard]]
+:END:
+** Copper nails  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000032
+:price: 0.35
+:count: 120
+:supply: [[id:01a2c000-0000-7000-a000-000000000007][Aboard]]
+:END:
+** Varnish  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000033
+:price: 28
+:count: 3
+:supply: [[id:01a2c000-0000-7000-a000-000000000006][Ordered]]
+:END:
+** Rope, 10 mm  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000034
+:price: 1.9
+:count: 40
+:supply: [[id:01a2c000-0000-7000-a000-000000000005][To buy]]
+:END:
+** Rudder fittings  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000035
+:price: 61
+:count: 1
+:supply: [[id:01a2c000-0000-7000-a000-000000000005][To buy]]
+:END:
+* Setúbal  :place:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000040
+:GEO: 38.52440,-8.88820
+:RADIUS: 10000
+:END:
+* Lisbon  :place:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000041
+:GEO: 38.72270,-9.14490
+:RADIUS: 10000
+:END:
+* Porto  :place:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000042
+:GEO: 41.15000,-8.61000
+:RADIUS: 10000
+:END:
+** The museum’s river boats are the same build as ours
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000043
+:MADE_AT: [[id:01a2c000-0000-7000-a000-000000000042][Porto]]
+:END:

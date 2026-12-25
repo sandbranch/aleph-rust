@@ -192,7 +192,7 @@ impl Aleph {
                 if let Some(d) = dates::read_typed(typed) {
                     out.push(choose(dates::day_label(d), "Day", Act::Go(Page::Day(d))));
                 }
-                out.extend(narrow(ACTIONS.iter().filter(|a| a.id != "app.palette" && (!a.row || (!typed.is_empty() && !self.targets().is_empty()))).map(|a| choose(a.name, a.keys, Act::Run(a.id))).collect()));
+                out.extend(narrow(ACTIONS.iter().filter(|a| a.id != "app.palette" && (!a.row || (!typed.is_empty() && !self.targets().is_empty()))).map(|a| choose(a.name, crate::actions::keys_here(a.keys), Act::Run(a.id))).collect()));
             }
             Ask::Menu => {
                 let Some(r) = self.targets().first().cloned() else { return out };
@@ -213,7 +213,7 @@ impl Aleph {
                     "row.unwrap" => !r.found && ws.rows(r.node).next().is_some(),
                     _ => true,
                 };
-                out = narrow(ACTIONS.iter().filter(|a| a.row && fits(a.id)).map(|a| choose(a.name, a.keys, Act::Run(a.id))).collect());
+                out = narrow(ACTIONS.iter().filter(|a| a.row && fits(a.id)).map(|a| choose(a.name, crate::actions::keys_here(a.keys), Act::Run(a.id))).collect());
             }
             Ask::Move(keys) | Ask::Place(keys) => {
                 let place = matches!(what, Ask::Place(_));

@@ -124,7 +124,7 @@ impl Aleph {
         let Some(p) = self.past.take() else { return };
         if self.ws.restore_version(&p.ws, &p.id) {
             self.done(None);
-            self.say("Restored. Ctrl+Z takes it back.");
+            self.say(&format!("Restored. {} takes it back.", crate::actions::keys_here("Ctrl+Z")));
         }
         self.scroll_top = true;
         self.refresh();

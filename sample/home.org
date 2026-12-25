@@ -58,6 +58,26 @@ Click into the row below and walk through it with the arrow keys. A link is one 
 #+begin_quote
 There is nothing, absolutely nothing, half so much worth doing as simply messing about in boats.
 #+end_quote
+* Formulas
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000050
+:END:
+A row that starts with ~=~ is worked out, and so is a name with ~=~ after it. Click one to change it.
+** Varnish when =IF(3*2*4>20;"take a weekend";"an evening will do")
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000051
+:KIND: formula
+:END:
+** Sail area in m² =ROUND(3.2*4.1/2;1)
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000052
+:KIND: formula
+:END:
+** Three coats on both sides take {=3*2*4} hours, sanding aside
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000053
+:END:
+* [[id:01a2c000-0000-7000-a000-000000000030][Fitting out]]
 * Every open task
 :PROPERTIES:
 :ID: 01a29db0-cf20-7000-a000-000000000013

@@ -15,6 +15,12 @@ pub struct Action {
     pub row: bool,
 }
 
+/// Keys as this computer's own keyboard names them.
+pub fn keys_here(keys: &str) -> String {
+    let keys = keys.replace("Arrow", "");
+    if cfg!(target_os = "macos") { keys.replace("Ctrl", "Cmd").replace("Alt", "Option") } else { keys }
+}
+
 const fn row(id: &'static str, name: &'static str, keys: &'static str) -> Action {
     Action { id, name, keys, row: true }
 }
