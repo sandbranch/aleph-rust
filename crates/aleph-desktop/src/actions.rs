@@ -44,6 +44,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.language", "Language…", ""),
     row("row.history", "History", ""),
     row("row.show-in-graph", "Show in graph", ""),
+    row("row.show-on-map", "Show on the Map", ""),
     row("row.copy-link", "Copy link", ""),
     row("row.copy-markdown", "Copy as Markdown", ""),
     row("row.wrap", "Put under a new row", ""),
@@ -68,6 +69,7 @@ pub const ACTIONS: &[Action] = &[
     any("go.calendar", "Calendar", "Ctrl+1"),
     any("go.home", "Notebook", "Ctrl+2"),
     any("go.graph", "Graph", "Ctrl+3"),
+    any("go.map", "Map", "Ctrl+4"),
     any("go.library", "Library", "Ctrl+5"),
     any("go.tags", "Tags", "Ctrl+6"),
     any("go.properties", "Properties", "Ctrl+7"),
@@ -411,10 +413,9 @@ impl Aleph {
                 Some(k) => self.open_history(k),
                 None => self.say("This page has no history of its own."),
             },
-            ("row.show-in-graph", Some(r)) => {
-                self.go(Page::Graph);
-                self.graph_on = Some(r.node);
-            }
+            ("row.show-in-graph", Some(r)) => self.show_in_graph(r.node),
+            ("row.show-on-map", Some(r)) => self.show_on_map(r.node),
+            ("go.map", _) => self.go(Page::Map),
             ("row.copy-link", Some(r)) => {
                 let link = self.ws.link_to(r.node);
                 self.done(None);

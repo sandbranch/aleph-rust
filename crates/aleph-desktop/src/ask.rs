@@ -206,6 +206,7 @@ impl Aleph {
                     "row.turn-into-formula" => b.kind.as_deref() != Some("formula"),
                     "row.turn-into-text" => b.kind.is_some(),
                     "row.language" => b.is_code(),
+                    "row.show-on-map" => ws.setting(r.node, "GEO").is_some(),
                     "row.toggle" | "row.expand" | "row.collapse" => false,
                     "row.move-to" | "row.duplicate" | "row.wrap" | "row.indent" | "row.outdent" | "row.move-up" | "row.move-down" => !r.found,
                     "row.delete-instance" => !r.found && r.key != r.node,

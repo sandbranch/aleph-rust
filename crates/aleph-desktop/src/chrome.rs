@@ -12,6 +12,7 @@ enum Icon {
     Calendar,
     Notebook,
     Graph,
+    Map,
     Library,
     Tags,
     Fields,
@@ -43,6 +44,11 @@ fn icon(ui: &Ui, i: Icon, c: Pos2, color: Color32) {
             for v in [vec2(-4.5, 1.5), vec2(4.0, -4.0), vec2(4.0, 4.5)] {
                 p.circle(c + v, 2.3, ui.visuals().panel_fill, s);
             }
+        }
+        Icon::Map => {
+            p.circle_stroke(c, 6.8, s);
+            line((-6.8, 0.0), (6.8, 0.0));
+            p.add(Shape::ellipse_stroke(c, vec2(3.0, 6.8), s));
         }
         Icon::Library => {
             for x in [-5.0, -1.0, 3.0] {
@@ -117,6 +123,8 @@ impl Aleph {
                 self.past_page(ui);
             } else if self.page == Page::Graph {
                 self.graph_page(ui);
+            } else if self.page == Page::Map {
+                self.map_page(ui);
             } else {
                 self.outline(ui);
             }
@@ -147,6 +155,7 @@ impl Aleph {
             (Icon::Calendar, "Calendar", Page::Calendar),
             (Icon::Notebook, "Notebook", home),
             (Icon::Graph, "Graph", Page::Graph),
+            (Icon::Map, "Map", Page::Map),
             (Icon::Library, "Library", Page::Library),
             (Icon::Tags, "Tags", Page::Tags),
             (Icon::Fields, "Properties", Page::Fields),
@@ -235,6 +244,7 @@ impl Aleph {
             Page::Fields => "Properties".into(),
             Page::Trash => "Trash".into(),
             Page::Graph => "Graph".into(),
+            Page::Map => "Map".into(),
         }
     }
 

@@ -283,3 +283,31 @@ fn a_page_is_looked_at_as_it_was_and_restored() {
     a.key(CTRL, K::Z);
     assert!(a.file("home.org").contains("** Conference pears\n"));
 }
+
+#[test]
+fn a_city_found_on_the_map_becomes_a_place_and_undo_takes_it_back() {
+    let mut a = App::new();
+    a.key(CTRL, K::Num4);
+    assert_eq!(*a.page(), Page::Map);
+    a.h.get_by_role(egui::accesskit::Role::TextInput).focus();
+    a.h.run_steps(2);
+    a.text("lisbo").press(K::Enter);
+    a.click("Add to your places");
+    let month = aleph_core::dates::today().format("library/%Y-%m.org").to_string();
+    assert!(a.file(&month).contains("* Lisbon  :place:\n"));
+    a.h.state_mut().undo(false);
+    a.h.run_steps(3);
+    assert_eq!(a.h.state().ws.pins(), []);
+}
+
+#[test]
+fn the_graph_shows_what_its_switches_say() {
+    let mut a = App::new();
+    a.at("Apples").text(" #fru").press(K::Enter).text("@Pea").press(K::Enter);
+    a.key(CTRL, K::Num3);
+    a.click("Show tags");
+    assert!(!a.h.state().graph_shows.tags);
+    a.click("Local graph");
+    a.click("3");
+    assert_eq!(a.h.state().graph_shows.local, Some(3));
+}

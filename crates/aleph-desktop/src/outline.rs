@@ -326,7 +326,7 @@ pub fn items(app: &Aleph) -> Vec<Item> {
                 b.out.extend(all.into_iter().map(Item::Trashed));
             }
         }
-        Page::Graph => {}
+        Page::Graph | Page::Map => {}
     }
     b.out
 }
@@ -619,6 +619,7 @@ impl Aleph {
             Page::Fields => "Properties".into(),
             Page::Trash => "Trash".into(),
             Page::Graph => "Graph".into(),
+            Page::Map => "Map".into(),
         };
         let mut h = 42.0;
         match own.filter(|k| !self.ws.is_file(*k) && !self.ws.block(*k).is_code()) {

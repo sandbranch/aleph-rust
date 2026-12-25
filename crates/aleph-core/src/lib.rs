@@ -10,6 +10,7 @@ pub mod inline;
 pub mod line;
 pub mod meaning;
 pub mod org;
+pub mod places;
 pub mod search;
 pub mod shape;
 pub mod view;

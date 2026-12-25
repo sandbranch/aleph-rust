@@ -32,6 +32,7 @@ pub enum Page {
     Fields,
     Trash,
     Graph,
+    Map,
 }
 
 /// A row on screen. A node may stand in several places, so a row is known by
@@ -137,6 +138,9 @@ pub struct Aleph {
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
     pub graph_on: Option<Key>,
+    pub graph_shows: crate::graph::Shows,
+    pub graph_find: String,
+    pub map: crate::map::Map,
     /// The index by meaning, when the program has a place to keep one.
     pub index: Option<Index>,
     /// The nodes nearest a page, by its id; empty while it is asked.
@@ -213,6 +217,9 @@ impl Aleph {
             images: HashMap::new(),
             settings: None,
             graph_on: None,
+            graph_shows: Default::default(),
+            graph_find: String::new(),
+            map: Default::default(),
             index: None,
             near: HashMap::new(),
             sweep: None,
@@ -263,6 +270,7 @@ impl Aleph {
     }
 
     fn arrive(&mut self) {
+        self.map_stale();
         self.past = None;
         self.graph = None;
         self.scroll_top = true;
@@ -447,6 +455,7 @@ impl Aleph {
         self.forward.retain(|p| !matches!(p, Page::Node(_)));
         self.edit = None;
         self.graph = None;
+        self.map = Default::default();
         self.drag = None;
         self.forget_tabs();
         self.near.clear();
@@ -472,6 +481,7 @@ impl Aleph {
         match if empty { Workspace::create(dir) } else { Workspace::open(dir) } {
             Ok(ws) => {
                 self.ws = ws;
+                self.map = Default::default();
                 self.page = Page::Node(self.ws.home());
                 self.back.clear();
                 self.forward.clear();
@@ -613,6 +623,7 @@ impl Aleph {
 
     /// Ends a step of undo and sets the save going.
     pub fn done(&mut self, typing: Option<Key>) {
+        self.map_stale();
         self.ws.commit(typing);
         self.changed_at = Some(self.now);
     }
@@ -635,6 +646,8 @@ impl Aleph {
 
     /// Reads the rows again after a change that isn't typing, the caret kept.
     pub fn refresh(&mut self) {
+        self.map_stale();
+        self.graph = None;
         self.rows = self.rows_of_page();
         if let Some(e) = self.edit.take()
             && let Some(row) = self.row(e.row.uid)
@@ -1020,6 +1033,7 @@ impl Aleph {
         self.changed_at = Some(self.now);
         self.edit = None;
         self.graph = None;
+        self.map_stale();
         self.selected.clear();
         self.leave_gone();
         self.rows = self.rows_of_page();
