@@ -1,0 +1,13 @@
+The Rust libraries this program is made with, by license.
+
+{{#each licenses}}
+================================================================================
+{{name}}
+
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

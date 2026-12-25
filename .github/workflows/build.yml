@@ -1,0 +1,95 @@
+# Builds and tests on Linux, macOS and Windows, and packs a download for each.
+# Every run keeps its downloads for two weeks. A tag vX.Y.Z, the same version
+# as Cargo.toml's, publishes them as a release:
+#
+#   git tag v0.3.0 && git push origin v0.3.0
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  # A newer push to main replaces the run before it; a release always finishes.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04 }
+          # Apple silicon: the model's runtime comes ready-made for that alone.
+          - { name: macOS, os: macos-15 }
+          - { name: Windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The version is the tag's
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v="v$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+          if [ "$v" != "$GITHUB_REF_NAME" ]; then echo "Cargo.toml is $v, the tag is $GITHUB_REF_NAME"; exit 1; fi
+      - name: Rust, the oldest that Cargo.toml allows
+        run: rustup toolchain install 1.93 --profile minimal && rustup default 1.93
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --locked --workspace --no-fail-fast
+      - name: The model, for the tests that need it
+        run: gh release download model-1 -R sandbranch/aleph-rust -p granite-97m-w8e4.emb -D "$RUNNER_TEMP"
+      - name: Test the model
+        run: |
+          export ALEPH_MODEL="$RUNNER_TEMP/granite-97m-w8e4.emb"
+          cargo test --locked -p aleph-meaning -p aleph-desktop --test meanings --test meaning
+      - name: Build
+        run: cargo build --locked --release
+      - name: It starts
+        run: target/release/aleph-rust --help
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Pack
+        run: packaging/pack.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "aleph-rust ${GITHUB_REF_NAME#v}" --generate-notes

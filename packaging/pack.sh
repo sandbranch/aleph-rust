@@ -1,0 +1,42 @@
+#!/bin/bash
+# pack.sh OUT: packs target/release/aleph-rust for the system it runs on, with its licenses, into the folder OUT.
+# Needs cargo-about. CI runs it (.github/workflows/build.yml).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+# The version of ONNX Runtime that the ort crate links in.
+onnx=v1.31.0
+mkdir -p "$1"; out=$(cd "$1" && pwd)
+
+licenses() {
+  mkdir -p "$1/fonts"
+  cp LICENSE README.md "$1"
+  cp crates/aleph-desktop/assets/fonts/*-OFL.txt crates/aleph-desktop/assets/fonts/*-LICENSE.md "$1/fonts"
+  cargo about generate -c packaging/about.toml packaging/about.hbs -m crates/aleph-desktop/Cargo.toml > "$1/THIRD-PARTY-RUST.txt"
+  for f in LICENSE ThirdPartyNotices.txt; do
+    curl -fsSL --retry 3 "https://raw.githubusercontent.com/microsoft/onnxruntime/$onnx/$f"; echo
+  done > "$1/THIRD-PARTY-ONNXRUNTIME.txt"
+}
+
+case "$(uname -s)" in
+  Linux)
+    name=aleph-rust-$version-linux-$(uname -m); mkdir -p "$out/$name"
+    cp target/release/aleph-rust "$out/$name"; licenses "$out/$name/licenses"
+    tar -C "$out" -czf "$out/$name.tar.gz" "$name" ;;
+  Darwin)
+    name=aleph-rust-$version-macos-$(uname -m); app="$out/$name/Aleph (Rust demo).app/Contents"
+    mkdir -p "$app/MacOS"
+    cp target/release/aleph-rust "$app/MacOS"
+    sed "s/VERSION/$version/" packaging/Info.plist > "$app/Info.plist"
+    licenses "$app/Resources/licenses"
+    # Signed by nobody, which Apple silicon still asks for; Gatekeeper will ask about it.
+    codesign --force --sign - "$out/$name/Aleph (Rust demo).app"
+    codesign --verify --strict "$out/$name/Aleph (Rust demo).app"
+    (cd "$out" && ditto -c -k --keepParent "$name" "$name.zip") ;;
+  *)
+    name=aleph-rust-$version-windows-x86_64; mkdir -p "$out/$name"
+    cp target/release/aleph-rust.exe "$out/$name"; licenses "$out/$name/licenses"
+    (cd "$out" && 7z a -bso0 "$name.zip" "$name") ;;
+esac
+rm -r "${out:?}/$name"
+ls -l "$out"
