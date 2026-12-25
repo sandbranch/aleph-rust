@@ -90,3 +90,9 @@ A row that starts with ~=~ is worked out, and so is a name with ~=~ after it. Cl
 :KIND: search
 :QUERY: {"filter":{"kind":"tag","op":"has-any","tags":["person"]}}
 :END:
+* Buying things for the boat, found by meaning
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000060
+:KIND: search
+:QUERY: {"filter":{"kind":"meaning","text":"getting supplies from a shop","count":5}}
+:END:

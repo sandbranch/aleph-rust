@@ -33,6 +33,11 @@ fn main() {
     h.state_mut().go(Page::Calendar);
     h.run_steps(5);
     time("a frame, the whole Calendar as one list", 50, || h.step());
+    for (name, page) in [("the Graph, opened", Page::Graph), ("the Map, opened", Page::Map)] {
+        h.state_mut().go(page);
+        time(name, 1, || h.step());
+        time("  a frame of it", 30, || h.step());
+    }
     let home = h.state().ws.home();
     h.state_mut().go(Page::Node(home));
     h.run_steps(5);

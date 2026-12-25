@@ -100,8 +100,25 @@ pub fn find(ws: &Workspace, text: &str, limit: usize) -> Vec<Key> {
         return vec![];
     }
     let mut hits: Vec<(u8, usize, Key)> = vec![];
-    for key in ws.keys().filter(|k| is_listed(ws, *k)) {
+    // Most nodes hold none of the words in any form, which their lines as they are written tell at once.
+    let forms: Vec<Vec<String>> = asked.iter().map(|w| variants(w).into_iter().chain([w.clone()]).collect()).collect();
+    let mut raw = String::new();
+    for key in ws.keys() {
         let b = ws.block(key);
+        if b.kind.as_deref() != Some("formula") && !b.content.contains("{=") {
+            let body = &ws.node(key).body;
+            raw.clear();
+            for part in [&b.content, &b.note].into_iter().chain(body.contains(":ALIASES:").then_some(body)) {
+                if part.is_ascii() { raw.extend(part.chars().map(|c| c.to_ascii_lowercase())) } else { raw += &fold(part) }
+                raw.push('\n');
+            }
+            if !forms.iter().all(|f| f.iter().any(|w| raw.contains(w.as_str()))) {
+                continue;
+            }
+        }
+        if !is_listed(ws, key) {
+            continue;
+        }
         let title = fold(&ws.title(key));
         let rank = if title == query {
             0
