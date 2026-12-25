@@ -8,5 +8,6 @@ pub mod inline;
 pub mod line;
 pub mod org;
 pub mod search;
+pub mod view;
 
 pub use doc::{Key, Workspace};

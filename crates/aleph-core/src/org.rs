@@ -57,6 +57,15 @@ const RESERVED: &[&str] = &[
     "TRASHED_FROM", "TRASHED_MENTION", "TRASHED_VALUE", "TRASHED_FIELD", "VALUE_LABEL",
 ];
 
+pub fn is_reserved(key: &str) -> bool {
+    const ORG: [&str; 28] = [
+        "ALLTAGS", "BLOCKED", "CLOCKSUM", "CLOCKSUM_T", "CLOSED", "DEADLINE", "FILE", "ITEM", "PRIORITY", "SCHEDULED", "TAGS",
+        "TIMESTAMP", "TIMESTAMP_IA", "TODO", "ARCHIVE", "CATEGORY", "SUMMARY", "DESCRIPTION", "CUSTOM_ID", "LOCATION",
+        "LOGGING", "COLUMNS", "VISIBILITY", "UNNUMBERED", "ORDERED", "NOBLOCKING", "STYLE", "EFFORT",
+    ];
+    RESERVED.contains(&key) || ORG.contains(&key)
+}
+
 /// How many stars open `line`; 0 for a line that is no heading.
 pub fn heading_level(line: &str) -> usize {
     let t = line.trim_end();

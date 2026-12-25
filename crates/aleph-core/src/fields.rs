@@ -7,6 +7,7 @@
 //! outline when that field is edited here.
 
 use crate::doc::{Key, Workspace};
+use crate::org::Task;
 use crate::{dates, inline, org};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,6 +32,17 @@ pub struct FieldDef {
     pub set_by: Option<String>,
     pub inverse: Option<String>,
     pub part_of: bool,
+    /// The tags that say themselves whether it is a part-of field.
+    pub part_of_for: Vec<(String, bool)>,
+}
+
+/// What a tag says of the tasks it makes.
+#[derive(Clone, Debug, PartialEq)]
+struct TagTask {
+    /// The field that follows the box, with the options for ticked and not.
+    field: Option<String>,
+    done: Option<String>,
+    todo: Option<String>,
 }
 
 /// One field of a node as its page shows it.
@@ -100,6 +112,11 @@ impl Workspace {
                     set_by: set("SET_BY"),
                     inverse: set("INVERSE"),
                     part_of: set("PART_OF").as_deref() == Some("t"),
+                    part_of_for: {
+                        let all = set("PART_OF_FOR").unwrap_or_default();
+                        let words: Vec<&str> = all.split_whitespace().collect();
+                        words.chunks_exact(2).filter_map(|w| Some((w[0].strip_prefix('#')?.to_string(), w[1] == "t"))).collect()
+                    },
                 })
             })
             .collect()
@@ -160,7 +177,11 @@ impl Workspace {
 
     /// The values a node holds, in the order its file has them.
     pub fn own_fields(&self, key: Key) -> Vec<Field> {
-        let defs = self.definitions();
+        self.own_fields_in(key, &self.definitions())
+    }
+
+    /// The same, for a caller that asks it of many nodes and read the definitions once.
+    pub fn own_fields_in(&self, key: Key, defs: &[FieldDef]) -> Vec<Field> {
         let mut out: Vec<Field> = vec![];
         let mut add = |def: Option<String>, name: String, values: Vec<String>| {
             match out.iter_mut().find(|f| if def.is_some() { f.def == def } else { f.def.is_none() && f.name == name }) {
@@ -169,16 +190,55 @@ impl Workspace {
             }
         };
         for (k, v) in &self.block(key).properties {
-            let def = self.resolve_key(k, &defs);
+            let def = self.resolve_key(k, defs);
             add(def.map(|d| d.id.clone()), def.map_or_else(|| k.clone(), |d| d.name.clone()), split_values(v));
         }
         if let Some(outline) = self.held(key, "properties") {
             for p in &self.node(outline).children {
-                let (def, name) = self.heading_field(*p, &defs);
+                let (def, name) = self.heading_field(*p, defs);
                 add(def, name, self.node(*p).children.iter().map(|v| self.value_text(*v)).collect());
             }
         }
+        // A task's keyword is the truth, and the field its tag maps to it follows.
+        if let Some((field, value)) = self.box_value(key)
+            && !out.iter().any(|f| f.def.as_ref() == Some(&field) && f.values.contains(&value))
+        {
+            out.retain(|f| f.def.as_ref() != Some(&field));
+            let name = defs.iter().find(|d| d.id == field).map_or_else(String::new, |d| d.name.clone());
+            out.push(Field { def: Some(field), name, values: vec![value] });
+        }
         out
+    }
+
+    fn tag_task(&self, tags: &[String]) -> Option<TagTask> {
+        if tags.is_empty() {
+            return None;
+        }
+        tags.iter().find_map(|t| {
+            self.lineage(t).iter().find_map(|t| {
+                let k = self.tag_node(t)?;
+                (self.setting(k, "TASK")? == "on").then(|| {
+                    let id = |name: &str| self.setting(k, name).filter(|v| v.starts_with("[[id:"));
+                    TagTask { field: id("TASK_FIELD").and_then(|v| inline::node_ids(&v).next()), done: id("TASK_DONE"), todo: id("TASK_TODO") }
+                })
+            })
+        })
+    }
+
+    /// The field that follows a task's box, and the value the box gives it.
+    fn box_value(&self, key: Key) -> Option<(String, String)> {
+        let b = self.block(key);
+        let state = b.task?;
+        let t = self.tag_task(&b.tags)?;
+        Some((t.field?, if state == Task::Done { t.done? } else { t.todo? }))
+    }
+
+    /// Ticks a task or unticks it, and its tag's field with it.
+    pub fn set_box(&mut self, key: Key, task: Option<Task>) {
+        self.set_task(key, task);
+        if let Some((field, value)) = self.box_value(key) {
+            self.write_field(key, &field, &[value]);
+        }
     }
 
     /// A node's fields as its page lists them: its tags' first, filled or
@@ -213,7 +273,18 @@ impl Workspace {
     pub fn held_as_value(&self, key: Key) -> Vec<(Key, String)> {
         let Some(id) = self.id(key).map(str::to_string) else { return vec![] };
         let mut out = vec![];
-        for holder in self.mentions(key) {
+        let mut holders = self.mentions(key);
+        // An option a tag maps to its box is held by the tasks whose box says so.
+        if let Some(root) = self.root("tags.org") {
+            for t in &self.node(root).children {
+                if ["TASK_DONE", "TASK_TODO"].iter().filter_map(|k| self.setting(*t, k)).any(|v| inline::node_ids(&v).any(|i| i == id)) {
+                    holders.extend(self.extended_by(&self.block(*t).content).iter().flat_map(|t| self.tagged(t)));
+                }
+            }
+        }
+        holders.sort();
+        holders.dedup();
+        for holder in holders {
             for f in self.own_fields(holder) {
                 if f.values.iter().any(|v| inline::node_ids(v).any(|i| i == id)) {
                     out.push((holder, f.def.unwrap_or(f.name)));
@@ -226,6 +297,19 @@ impl Workspace {
     /// Gives a node a field's values, whole; none takes the field away.
     /// `field` is a definition's id, or the key itself when none names it.
     pub fn set_field(&mut self, key: Key, field: &str, values: &[String]) {
+        self.write_field(key, field, values);
+        // The option a tag maps to the box ticks it.
+        let Some(t) = self.tag_task(&self.block(key).tags).filter(|t| t.field.as_deref() == Some(field)) else { return };
+        let names = |option: &Option<String>| {
+            let id = option.as_ref().and_then(|o| inline::node_ids(o).next());
+            id.is_some() && values.iter().any(|v| inline::node_ids(v).next() == id)
+        };
+        if self.block(key).task.is_some() {
+            self.set_task(key, Some(if names(&t.done) { Task::Done } else { Task::Todo }));
+        }
+    }
+
+    fn write_field(&mut self, key: Key, field: &str, values: &[String]) {
         let defs = self.definitions();
         let def = defs.iter().find(|d| d.id == field).cloned();
         let is_it = |id: &Option<String>, name: &str| if def.is_some() { id.as_deref() == Some(field) } else { id.is_none() && name == field };
@@ -370,6 +454,7 @@ impl Workspace {
             return;
         }
         self.ensure_tag(&tag);
+        let boxed = self.tag_task(&tags).is_some();
         let had: Vec<String> = tags.iter().flat_map(|t| self.lineage(t)).collect();
         tags.push(tag.clone());
         self.set_tags(key, &tags);
@@ -384,13 +469,21 @@ impl Workspace {
                 self.set_field(key, &id, &split_values(&default));
             }
         }
+        if !boxed && self.tag_task(&tags).is_some() {
+            let state = self.block(key).task.unwrap_or(Task::Todo);
+            self.set_box(key, Some(state));
+        }
         self.settle_filing(key);
     }
 
     pub fn remove_tag(&mut self, key: Key, tag: &str) {
         let tags: Vec<String> = self.block(key).tags.iter().filter(|t| *t != tag).cloned().collect();
         if tags.len() != self.block(key).tags.len() {
+            let boxed = self.tag_task(&self.block(key).tags).is_some();
             self.set_tags(key, &tags);
+            if boxed && self.tag_task(&tags).is_none() {
+                self.set_task(key, None);
+            }
             self.settle_filing(key);
         }
     }

@@ -1,7 +1,7 @@
 //! Ids and the Calendar's names, after `packages/shared/src/block-id.ts` and
 //! `calendar-names.ts`.
 
-use chrono::{DateTime, Datelike, Local, NaiveDate};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime};
 
 const MONTHS: [&str; 12] = [
     "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
@@ -46,6 +46,58 @@ pub fn created_order(created: Option<&str>, id: Option<&str>) -> String {
         .and_then(DateTime::from_timestamp_millis)
         .map(|t| t.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string())
         .unwrap_or_default()
+}
+
+/// `2026-10-02 14:00`, or a day alone for its first moment.
+pub fn read_moment(text: &str) -> Option<NaiveDateTime> {
+    let t = text.trim();
+    NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M").ok().or_else(|| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok()?.and_hms_opt(0, 0, 0))
+}
+
+/// One `<2026-10-02 Fri 14:00-15:30>`: its first and last points, `2026-10-02T14:00`,
+/// and what follows it.
+fn read_stamp(text: &str) -> Option<(String, String, &str)> {
+    let (inner, rest) = text.strip_prefix('<')?.split_once('>')?;
+    let mut words = inner.split_whitespace();
+    let day = words.next()?;
+    NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
+    let time = words.find(|w| w.len() >= 4 && w.as_bytes()[0].is_ascii_digit() && w.contains(':'));
+    let point = |t: Option<&str>| t.map_or_else(|| day.to_string(), |t| format!("{day}T{t:0>5}"));
+    let (from, to) = time.map_or((None, None), |t| t.split_once('-').map_or((Some(t), Some(t)), |(a, b)| (Some(a), Some(b))));
+    Some((point(from), point(to), rest))
+}
+
+/// A date value whole, in Org's own writing: its first and last points.
+pub fn read_org_date(text: &str) -> Option<(String, String)> {
+    let (from, to, rest) = read_stamp(text.trim())?;
+    match rest {
+        "" => Some((from, to)),
+        _ => {
+            let (_, end, rest) = read_stamp(rest.strip_prefix("--")?)?;
+            rest.is_empty().then_some((from, end))
+        }
+    }
+}
+
+/// A date as a field holds it.
+pub fn org_date(d: NaiveDate) -> String {
+    d.format("<%Y-%m-%d %a>").to_string()
+}
+
+pub fn org_date_label(text: &str) -> Option<String> {
+    let (from, to) = read_org_date(text)?;
+    let say = |p: &str| {
+        let d = NaiveDate::parse_from_str(p.get(..10)?, "%Y-%m-%d").ok()?;
+        Some(p.get(11..).map_or_else(|| day_label(d), |t| format!("{}, {t}", day_label(d))))
+    };
+    let first = say(&from)?;
+    Some(if from == to {
+        first
+    } else if from.get(..10) == to.get(..10) {
+        format!("{first} to {}", to.get(11..)?)
+    } else {
+        format!("{first} to {}", say(&to)?)
+    })
 }
 
 pub fn month_id(d: NaiveDate) -> String {
