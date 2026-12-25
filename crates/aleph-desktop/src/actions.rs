@@ -8,6 +8,15 @@ use aleph_core::dates;
 use aleph_core::org::Task;
 use eframe::egui::{self, Key as K, Modifiers};
 
+/// What [`Aleph::run`]'s `row.repeat` does again.
+#[derive(Clone, Debug)]
+pub enum Last {
+    Tag(String, bool),
+    Move(String),
+    Day(chrono::NaiveDate),
+    Field(String, Vec<String>),
+}
+
 pub struct Action {
     pub id: &'static str,
     pub name: &'static str,
@@ -39,6 +48,8 @@ pub const ACTIONS: &[Action] = &[
     row("row.view", "View…", ""),
     row("row.move-to", "Move to…", "Ctrl+Shift+M"),
     row("row.place-in", "Place also in…", ""),
+    row("row.bring-back", "Bring back on…", ""),
+    row("row.repeat", "Repeat the last action", "Ctrl+Shift+Y"),
     row("row.duplicate", "Duplicate", "Ctrl+D"),
     row("row.other-names", "Other names…", ""),
     row("row.attach-file", "Attach file…", ""),
@@ -47,7 +58,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.turn-into-code", "Turn into code block", ""),
     row("row.turn-into-search", "Turn into search node", ""),
     row("row.turn-into-formula", "Turn into formula", ""),
-    row("row.turn-into-text", "Turn into text", ""),
+    row("row.turn-into-text", "Turn into plain block", ""),
     row("row.language", "Language…", ""),
     row("row.history", "History", ""),
     row("row.show-in-graph", "Show in graph", ""),
@@ -69,6 +80,7 @@ pub const ACTIONS: &[Action] = &[
     any("outline.expand-level", "Expand a level", "Ctrl+Alt+ArrowRight"),
     any("outline.collapse-level", "Collapse a level", "Ctrl+Alt+ArrowLeft"),
     any("outline.collapse-all", "Collapse all", ""),
+    any("outline.collapse-others", "Collapse all but this branch", ""),
     any("text.bold", "Bold", "Ctrl+B"),
     any("text.italic", "Italic", "Ctrl+I"),
     any("text.underline", "Underline", "Ctrl+U"),
@@ -76,6 +88,8 @@ pub const ACTIONS: &[Action] = &[
     any("text.code", "Code", "Ctrl+E"),
     any("text.highlight", "Highlight", "Ctrl+Shift+H"),
     any("text.clear", "Clear formatting", ""),
+    any("text.link", "Link to a node…", ""),
+    any("text.search", "Search for the selection", ""),
     any("page.view", "View of this page…", ""),
     any("page.history", "History of this page", ""),
     any("page.markdown", "Copy the page as Markdown", ""),
@@ -101,6 +115,11 @@ pub const ACTIONS: &[Action] = &[
     any("app.reopen-tab", "Reopen closed tab", "Ctrl+Alt+T"),
     any("app.next-tab", "Next tab", "Ctrl+Tab"),
     any("app.previous-tab", "Previous tab", "Ctrl+Shift+Tab"),
+    any("app.new-window", "New window", "Ctrl+Shift+N"),
+    any("app.select-all", "Select all", "Ctrl+A"),
+    // The keys themselves come as a paste.
+    any("app.paste-as-clones", "Paste as clones", "Ctrl+Shift+V"),
+    any("app.writing-mode", "Writing mode", ""),
     any("app.sidebar", "Show or hide the sidebar", "Ctrl+\\"),
     any("app.theme", "Light or dark", ""),
     any("app.larger", "Larger", "Ctrl+="),
@@ -128,7 +147,7 @@ impl Aleph {
             self.step(key == K::ArrowRight);
             return true;
         }
-        if m.command && key == K::Y {
+        if m.command && !m.shift && key == K::Y {
             self.undo(true);
             return true;
         }
@@ -327,7 +346,6 @@ impl Aleph {
             }
             K::Backspace | K::Delete => self.delete_rows(false),
             K::Escape => self.selected.clear(),
-            K::A if m.command => self.widen(),
             _ => {}
         }
     }
@@ -338,7 +356,11 @@ impl Aleph {
         let from = self.targets();
         self.edit = None;
         self.rows = self.rows_of_page();
-        let Some(first) = from.iter().min_by_key(|r| r.depth) else { return };
+        let Some(first) = from.iter().min_by_key(|r| r.depth) else {
+            self.selected = self.rows.iter().map(|r| r.uid).collect();
+            (self.anchor, self.head) = (self.selected.first().copied(), self.selected.last().copied());
+            return;
+        };
         let beside: Vec<u64> = match self.row(first.uid) {
             Some(_) => self.rows.iter().filter(|r| r.up == first.up).map(|r| r.uid).collect(),
             // From the title: every row of the page.
@@ -357,6 +379,72 @@ impl Aleph {
         let ends: Vec<u64> = self.rows.iter().filter(|r| chosen.contains(&r.uid)).map(|r| r.uid).collect();
         (self.anchor, self.head) = (ends.first().copied(), ends.last().copied());
         self.selected = ends;
+    }
+
+    /// What a row can do, for its menu and for `/`.
+    pub fn row_actions(&self, r: &Row) -> Vec<&'static Action> {
+        let ws = &self.ws;
+        let b = ws.block(r.node);
+        let pinned = ws.is_pinned(r.node);
+        let fits = |id: &str| match id {
+            "row.pin" => !pinned,
+            "row.unpin" => pinned,
+            "row.turn-into-code" => !b.is_code(),
+            "row.turn-into-search" => !b.is_search(),
+            "row.turn-into-formula" => b.kind.as_deref() != Some("formula"),
+            "row.turn-into-text" => b.kind.is_some(),
+            "row.language" => b.is_code(),
+            "row.show-on-map" => ws.setting(r.node, "GEO").is_some(),
+            "row.toggle" | "row.expand" | "row.collapse" => false,
+            "row.repeat" => self.last.is_some(),
+            "row.move-to" | "row.duplicate" | "row.wrap" | "row.indent" | "row.outdent" | "row.move-up" | "row.move-down" => !r.found,
+            "row.delete-instance" => !r.found && r.key != r.node,
+            "row.unwrap" => !r.found && ws.rows(r.node).next().is_some(),
+            _ => true,
+        };
+        ACTIONS.iter().filter(|a| a.row && fits(a.id)).collect()
+    }
+
+    /// Puts nodes last on a day, those that aren't there yet; how many.
+    pub fn bring_back(&mut self, nodes: &[Key], day: chrono::NaiveDate) -> usize {
+        let to = self.ws.ensure_day(day);
+        let there = |ws: &aleph_core::Workspace, k: Key| ws.node(to).children.iter().any(|c| ws.shown(*c) == k);
+        nodes.iter().filter(|k| !there(&self.ws, **k) && self.ws.place_also(**k, to, usize::MAX).is_some()).count()
+    }
+
+    /// Does again to these rows what was done last: a tag, a move, a day or a value.
+    fn repeat(&mut self, rows: &[Row]) {
+        let Some(last) = self.last.clone() else { return self.ring(rows[0].uid) };
+        let nodes: Vec<Key> = rows.iter().map(|r| r.node).collect();
+        let changed = match &last {
+            Last::Tag(tag, on) => {
+                let to: Vec<Key> = nodes.into_iter().filter(|k| self.ws.block(*k).tags.contains(tag) != *on).collect();
+                for k in &to {
+                    if *on { self.ws.add_tag(*k, tag) } else { self.ws.remove_tag(*k, tag) }
+                }
+                to.len()
+            }
+            Last::Move(id) => match self.ws.find(id).filter(|k| !self.ws.is_trashed(*k)) {
+                Some(to) => {
+                    let from: Vec<Key> = rows.iter().filter(|r| !r.found && self.ws.node(r.key).parent != Some(to)).map(|r| r.key).collect();
+                    from.into_iter().filter(|k| self.ws.move_to(*k, to, usize::MAX)).count()
+                }
+                None => 0,
+            },
+            Last::Day(day) => self.bring_back(&nodes, *day),
+            Last::Field(field, held) => {
+                let name = self.ws.definition(field).map(|d| d.name).unwrap_or_default();
+                let is = |ws: &aleph_core::Workspace, k: Key| ws.own_fields(k).into_iter().any(|f| (f.def.as_ref() == Some(field) || f.name == name) && f.values == *held);
+                let to: Vec<Key> = nodes.into_iter().filter(|k| !is(&self.ws, *k)).collect();
+                to.iter().for_each(|k| self.ws.set_field(*k, field, held));
+                to.len()
+            }
+        };
+        if changed == 0 {
+            return self.ring(rows[0].uid);
+        }
+        self.done(None);
+        self.refresh();
     }
 
     fn wrap(&mut self, rows: &[Row]) {
@@ -520,7 +608,50 @@ impl Aleph {
             ("outline.expand-level", _) => self.level(true),
             ("outline.collapse-level", _) => self.level(false),
             ("outline.collapse-all", _) => self.open.clear(),
+            ("text.link", _) => {
+                let bare = self.edit.as_ref().is_none_or(|e| e.line.selection().is_empty());
+                if bare { self.say("Choose the words to link first.") } else { self.ask(Ask::Link) }
+            }
+            ("text.search", _) => {
+                let words = self.edit.as_ref().map(|e| e.line.selected_text()).unwrap_or_default();
+                self.ask(Ask::Find);
+                if let Some(a) = &mut self.asking {
+                    a.query = words.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
+            }
             (_, _) if id.starts_with("text.") => self.style(id),
+            ("row.bring-back", Some(_)) => self.ask(Ask::Day(rows.iter().map(|r| r.node).collect())),
+            ("row.repeat", Some(_)) => self.repeat(&rows),
+            ("outline.collapse-others", one) => {
+                // The caret's row, those over it and those under it stay as they are.
+                let mut keep: Vec<u64> = vec![];
+                let mut at = one.map(|r| r.uid);
+                while let Some(u) = at {
+                    keep.push(u);
+                    at = self.row(u).map(|r| r.up).filter(|u| !keep.contains(u));
+                }
+                let own = keep.first().copied();
+                let mut under: Vec<u64> = own.into_iter().collect();
+                for r in &self.rows {
+                    if under.contains(&r.up) {
+                        under.push(r.uid);
+                    }
+                }
+                self.open.retain(|u| keep.contains(u) || under.contains(u));
+            }
+            ("app.new-window", _) => {
+                self.save();
+                let dir = self.ws.dir.clone();
+                match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(dir).spawn()) {
+                    Ok(mut window) => drop(std::thread::spawn(move || window.wait())),
+                    Err(e) => self.say(&format!("A new window couldn’t be opened: {e}")),
+                }
+            }
+            ("app.select-all", _) => self.choose_more(),
+            ("app.paste-as-clones", _) => self.say(&format!("Copy rows, then press {} where they should also stand.", keys_here("Ctrl+Shift+V"))),
+            ("app.writing-mode", _) => {
+                self.writing = !self.writing && !matches!(self.page, Page::Graph | Page::Map);
+            }
             ("page.view", _) => match self.page_node() {
                 Some(k) => self.ask(Ask::View(k)),
                 None => self.say("This page has no view of its own."),

@@ -105,6 +105,8 @@ pub enum Offer {
     Day(NaiveDate),
     NewPage(String),
     Tag(String),
+    /// What `/` can do with the row.
+    Run(&'static str, &'static str, &'static str),
     /// A property, for a formula to read.
     Field(Key),
     /// A function's name and what it does.
@@ -138,6 +140,10 @@ pub struct Aleph {
     /// The row a refused gesture shakes, and the one an undo changed, with when.
     pub bell: Option<(u64, f64)>,
     pub changed: Option<(u64, f64)>,
+    /// What was done last to a row, to do again.
+    pub last: Option<crate::actions::Last>,
+    /// The page alone in the window, the caret's line held in its middle.
+    pub writing: bool,
     pub clip: Option<crate::keys::Clip>,
     pub clipboard: Option<arboard::Clipboard>,
     pub scroll_to: Option<u64>,
@@ -224,6 +230,8 @@ impl Aleph {
             origin: None,
             bell: None,
             changed: None,
+            last: None,
+            writing: false,
             clip: None,
             clipboard: None,
             scroll_to: None,
@@ -833,6 +841,16 @@ impl Aleph {
             }
             return Some((from, out));
         }
+        // The nearest of the two leads: `/add tag` has no `#`, and a tag no `/`.
+        if let Some((from, typed)) = e.line.trigger('/').filter(|(_, t)| !formula && !t.contains(['/', '#'])) {
+            let words = search::fold(&typed);
+            let fits = |name: &str| words.split_whitespace().all(|w| search::fold(name).contains(w));
+            let mut out: Vec<Offer> = self.row_actions(&e.row).into_iter().filter(|a| fits(a.name)).map(|a| Offer::Run(a.id, a.name, a.keys)).collect();
+            // Those that begin with what is typed come first.
+            out.sort_by_key(|o| !matches!(o, Offer::Run(_, n, _) if search::fold(n).starts_with(&words)));
+            out.truncate(9);
+            return (!out.is_empty()).then_some((from, out));
+        }
         let (from, typed, _) = e.line.hash().filter(|_| !formula)?;
         let low = typed.to_lowercase();
         let mut out: Vec<Offer> = self.all_tags().into_iter().filter(|t| t.to_lowercase().contains(&low)).take(7).map(Offer::Tag).collect();
@@ -881,7 +899,7 @@ impl Aleph {
         Some((from, out))
     }
 
-    pub fn take(&mut self, from: usize, offer: Offer) {
+    pub fn take(&mut self, from: usize, offer: Offer, ctx: &egui::Context) {
         let Some(node) = self.edit.as_ref().map(|e| e.row.node) else { return };
         self.ws.end_typing();
         let raw = match offer {
@@ -899,6 +917,14 @@ impl Aleph {
                 let word = matches!(name, "THIS" | "CHILDREN" | "ABOVE" | "PARENT" | "SIBLINGS" | "ANCESTORS");
                 if word { name.to_string() } else { format!("{name}(") }
             }
+            Offer::Run(id, ..) => {
+                if let Some(e) = &mut self.edit {
+                    e.line.replace_back_to(from, "");
+                    e.shut = true;
+                }
+                self.typed();
+                return self.run(id, ctx);
+            }
             Offer::Tag(tag) => {
                 // The text loses the name typed before the tag files the node.
                 if let Some(e) = &mut self.edit {
@@ -908,6 +934,7 @@ impl Aleph {
                     self.ws.set_text(node, &raw);
                 }
                 self.ws.add_tag(node, &tag);
+                self.last = Some(crate::actions::Last::Tag(tag, true));
                 self.done(None);
                 return self.refresh();
             }

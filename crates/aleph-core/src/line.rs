@@ -549,7 +549,7 @@ impl Line {
         if picked.is_empty() { self.typing() } else { self.atoms[picked].iter().fold(all, |s, a| s.and(a.style())) }
     }
 
-    /// Links the selected text to a web address; `false` when it holds a link
+    /// Links the selected text to an address, or to a node (`id:…`); `false` when it holds a link
     /// to something else, or code, or nothing but spaces.
     pub fn link_to(&mut self, address: &str) -> bool {
         let picked = self.picked();
@@ -562,7 +562,8 @@ impl Line {
         self.place(picked.start, false);
         self.place(picked.end, true);
         let raw = format!("[[{address}][{}]]", inline::escape_label(&label));
-        let pill = Atom::Pill { raw, label, target: Target::Web(address.to_string()), style };
+        let target = address.strip_prefix("id:").map_or_else(|| Target::Web(address.to_string()), |id| Target::Node(id.to_string()));
+        let pill = Atom::Pill { raw, label, target, style };
         self.atoms.splice(picked.clone(), [pill]);
         self.place(picked.start, false);
         self.place(picked.start + 1, true);

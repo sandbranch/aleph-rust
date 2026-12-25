@@ -22,7 +22,7 @@ cargo run --release -- ~/some/folder # a workspace of your own; try a copy first
 
 It has only been built and run on Linux so far. The parts it is made of support macOS and Windows, but that is not the same as having tried it. On a Mac it needs Apple silicon: the runtime for the model comes ready-made for that alone.
 
-`Ctrl+K` (`Cmd+K` on a Mac) finds nodes and every action. In a row: `Enter`, `Tab`, `Shift+Tab`, `Ctrl+Shift+Up/Down`, `Alt+Enter` for a note, `@` for a link or a day, `#` for a tag, `[] ` for a task, `=` for a formula, ` ``` ` for code, `*bold*` and `Ctrl+B` for bold, `Ctrl+Enter` to make a task and tick it, `Ctrl+Z` to undo. A click on a bullet folds it, a double click opens it, a right click lists what can be done, a drag moves it.
+`Ctrl+K` (`Cmd+K` on a Mac) finds nodes and every action. In a row: `Enter`, `Tab`, `Shift+Tab`, `Ctrl+Shift+Up/Down`, `Alt+Enter` for a note, `@` for a link or a day, `#` for a tag, `[] ` for a task, `=` for a formula, ` ``` ` for code, `*bold*` and `Ctrl+B` for bold, `Ctrl+Enter` to make a task and tick it, `Ctrl+Z` to undo. A click on a bullet folds it, a double click opens it, a right click lists what can be done, a drag moves it, and with `Alt` held puts it in one more place. `/` lists what a row can do too.
 
 ## The model, smaller
 
@@ -70,7 +70,7 @@ The frame times are egui's own work and leave out the GPU's.
 
 ## What is here, and what isn't
 
-Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, code with highlighting, quotes, images and attached files, nodes in several places, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, undo, autosave, reload when a file changes, light and dark.
+Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, code with highlighting, quotes, images and attached files, nodes in several places, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, light and dark.
 
 Not here: devices in step (and the phone), publishing, trails, the side pane, embeds and the PDF viewer, a settings page, repeating tasks, the MCP and the API.
 

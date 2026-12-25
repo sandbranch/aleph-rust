@@ -311,3 +311,81 @@ fn the_graph_shows_what_its_switches_say() {
     a.click("3");
     assert_eq!(a.h.state().graph_shows.local, Some(3));
 }
+
+#[test]
+fn a_slash_does_what_a_row_can_do() {
+    let mut a = App::new();
+    a.at("Figs").text(" /").text("add ta");
+    assert!(a.h.state().offers().is_some());
+    a.press(K::Enter).text("fru").press(K::Enter).press(K::Escape);
+    let figs = a.h.state().ws.find("f").unwrap();
+    assert_eq!(a.h.state().ws.block(figs).tags, ["fruit"]);
+    assert_eq!(a.h.state().ws.block(figs).content, "Figs", "what was typed for the menu goes");
+    a.at("Quinces").text(" /").text("turn code").press(K::Enter);
+    assert!(a.h.state().ws.block(a.h.state().ws.find("q").unwrap()).is_code());
+    a.at("Apples").text(" and/or");
+    assert!(a.h.state().offers().is_none(), "not inside a word");
+}
+
+#[test]
+fn the_last_action_is_done_again() {
+    let mut a = App::new();
+    a.at("Figs").key(CTRL_SHIFT, K::T).text("fruit").press(K::Enter).press(K::Escape);
+    a.at("Quinces").key(CTRL_SHIFT, K::Y);
+    let ws = &a.h.state().ws;
+    assert_eq!(ws.block(ws.find("q").unwrap()).tags, ["fruit"]);
+    assert!(a.h.state().bell.is_none());
+    a.key(CTRL_SHIFT, K::Y);
+    assert!(a.h.state().bell.is_some(), "nothing left to change");
+    a.at("Quinces").key(CTRL_SHIFT, K::M).text("pears").press(K::Enter);
+    a.at("Apples").key(CTRL_SHIFT, K::Y);
+    let ws = &a.h.state().ws;
+    let pears = ws.find("p").unwrap();
+    assert_eq!(ws.node(pears).children.iter().map(|k| ws.title(ws.shown(*k))).collect::<Vec<_>>(), ["Conference", "Quinces", "Apples"]);
+}
+
+#[test]
+fn a_node_comes_back_on_a_day_and_stands_where_it_is_cloned() {
+    let mut a = App::new();
+    a.at("Figs").run("Bring back on").text("tomorrow").press(K::Enter);
+    let day = aleph_core::dates::today() + chrono::Days::new(1);
+    let ws = &a.h.state().ws;
+    let figs = ws.find("f").unwrap();
+    assert_eq!(ws.node(ws.day(day).unwrap()).children.iter().map(|k| ws.shown(*k)).collect::<Vec<_>>(), [figs]);
+    assert_eq!(a.rows(), ["Pears", "Apples", "Figs", "Quinces"], "and stays where it was");
+    // Copied, and placed once more with Shift.
+    a.at("Quinces").key(Modifiers::SHIFT, K::ArrowDown);
+    a.h.event(Event::Copy);
+    a.h.run_steps(1);
+    let text = a.h.output().platform_output.commands.iter().find_map(|c| if let egui::OutputCommand::CopyText(t) = c { Some(t.clone()) } else { None }).unwrap();
+    a.at("Pears");
+    a.h.event_modifiers(Event::Paste(text), CTRL_SHIFT);
+    a.h.run_steps(3);
+    let ws = &a.h.state().ws;
+    assert_eq!(ws.places(ws.find("q").unwrap()).len(), 2);
+    assert_eq!(a.rows(), ["Pears", "Quinces", "Apples", "Figs", "Quinces"]);
+}
+
+#[test]
+fn chosen_words_link_to_a_node_or_are_searched_for() {
+    let mut a = App::new();
+    a.at("Figs").text(" from there").key(Modifiers { shift: true, ..CTRL }, K::ArrowLeft);
+    a.run("Link to a node").text("pears").press(K::Enter);
+    let figs = a.h.state().ws.find("f").unwrap();
+    assert_eq!(a.h.state().ws.block(figs).content, "Figs from [[id:p][there]]");
+    a.at("Apples").key(CTRL, K::A).run("Search for the selection");
+    assert_eq!(a.h.state().asking.as_ref().unwrap().query, "Apples");
+}
+
+#[test]
+fn writing_mode_leaves_the_page_alone_and_escape_ends_it() {
+    let mut a = App::new();
+    a.at("Figs").run("Writing mode");
+    assert!(a.h.query_by_label("Library").is_none(), "no sidebar");
+    a.text(" and dates").press(K::Escape);
+    assert!(a.h.state().writing);
+    a.press(K::Escape);
+    assert!(!a.h.state().writing);
+    a.click("Bullet of Pears").at("Apples").run("Collapse all but this branch");
+    assert_eq!(a.rows(), ["Pears", "Apples", "Figs and dates", "Quinces"]);
+}

@@ -22,7 +22,8 @@ pub struct Clip {
 
 enum Held {
     Words(String),
-    Rows { rows: Vec<Lifted>, cut: bool },
+    /// With the nodes the rows stand for, to place them once more.
+    Rows { rows: Vec<Lifted>, nodes: Vec<String>, cut: bool },
 }
 
 /// How a paste lands.
@@ -135,13 +136,17 @@ impl Aleph {
             return;
         }
         let (events, held) = ctx.input(|i| (i.events.clone(), i.modifiers));
-        for event in events {
+        for (n, event) in events.into_iter().enumerate() {
+            // What a key opened takes the keys after it, and not that key again.
+            if self.asking.is_some() {
+                return ctx.input_mut(|i| drop(i.events.drain(..n.min(i.events.len()))));
+            }
             if let Event::Key { key, physical_key, pressed: true, modifiers, .. } = &event {
                 if self.shortcut(*key, *physical_key, *modifiers, ctx) {
-                    // What it opened takes the next key.
-                    if self.asking.is_some() {
-                        return;
-                    }
+                    continue;
+                }
+                if *key == K::Escape && self.writing && self.edit.is_none() && self.selected.is_empty() {
+                    self.writing = false;
                     continue;
                 }
                 if self.edit.is_none() && !self.selected.is_empty() {
@@ -155,10 +160,14 @@ impl Aleph {
                 match event {
                     Event::Copy => self.copy_rows(false, ctx),
                     Event::Cut => self.copy_rows(true, ctx),
+                    Event::Paste(t) if held.shift && self.paste_clones(&t) => {}
                     Event::Paste(t) => self.paste_after_rows(&t),
                     _ => {}
                 }
             }
+        }
+        if self.asking.is_some() {
+            return ctx.input_mut(|i| i.events.clear());
         }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if !dropped.is_empty() {
@@ -172,7 +181,7 @@ impl Aleph {
         let Some(e) = &mut self.edit else { return };
         match event {
             Event::Text(t) if !t.chars().all(char::is_control) => {
-                e.shut &= !t.contains(['@', '#']) && e.line.kind() != Kind::Plain;
+                e.shut &= !t.contains(['@', '#', '/']) && e.line.kind() != Kind::Plain;
                 e.pick = None;
                 self.gesture(false);
                 if let Some(e) = &mut self.edit {
@@ -180,7 +189,11 @@ impl Aleph {
                 }
                 self.typed();
             }
-            Event::Paste(t) => self.paste(t),
+            Event::Paste(t) => {
+                if !held.shift || !self.paste_clones(t) {
+                    self.paste(t);
+                }
+            }
             Event::Copy => self.copy_words(ctx),
             // Ctrl+Shift+X comes as a cut, whatever else is held.
             Event::Cut if held.command && held.shift => self.run("text.strike", ctx),
@@ -210,7 +223,7 @@ impl Aleph {
                     match key {
                         K::ArrowDown => return e.pick = Some(at.map_or(0, |i| (i + 1) % n)),
                         K::ArrowUp => return e.pick = Some(at.map_or(n - 1, |i| (i + n - 1) % n)),
-                        K::Enter | K::Tab if !m.any() && at.is_some() => return self.take(*from, list[at.unwrap_or(0)].clone()),
+                        K::Enter | K::Tab if !m.any() && at.is_some() => return self.take(*from, list[at.unwrap_or(0)].clone(), ctx),
                         K::Escape => return e.shut = true,
                         _ => {}
                     }
@@ -238,7 +251,7 @@ impl Aleph {
         let Some(e) = &mut self.edit else { return };
         // A word at a time is Alt on a Mac and Ctrl elsewhere.
         let word = if MAC { m.alt } else { m.ctrl };
-        let (part, uid) = (e.part, e.row.uid);
+        let part = e.part;
         let is_code = e.line.kind() == Kind::Code && part != Part::Note;
         let upstream = e.is_upstream();
         e.since = self.now;
@@ -288,20 +301,20 @@ impl Aleph {
             K::Tab => self.run(if m.shift { "row.outdent" } else { "row.indent" }, ctx),
             K::Escape if part == Part::Note => self.leave_note(false),
             K::Escape => self.end_edit(),
-            K::A if m.command => {
-                // Once for the text, again for the rows.
-                if e.line.selection().len() < e.line.len() {
-                    return e.line.select_all();
-                }
-                self.ws.end_typing();
-                if part == Part::Text || part == Part::Title {
-                    let caret = e.line.caret;
-                    self.widen();
-                    self.origin = Some((uid, caret));
-                }
-            }
             _ => {}
         }
+    }
+
+    /// Once for the text, again for the rows around it.
+    pub fn choose_more(&mut self) {
+        let Some(e) = &mut self.edit else { return self.widen() };
+        if e.line.selection().len() < e.line.len() || e.part == Part::Note {
+            return e.line.select_all();
+        }
+        let (uid, caret) = (e.row.uid, e.line.caret);
+        self.ws.end_typing();
+        self.widen();
+        self.origin = Some((uid, caret));
     }
 
     fn up_or_down(&mut self, down: bool, m: Modifiers) {
@@ -623,8 +636,9 @@ impl Aleph {
     fn copy_rows(&mut self, cut: bool, ctx: &egui::Context) {
         let rows = self.targets();
         let keys: Vec<Key> = rows.iter().map(|r| r.key).collect();
+        let nodes = rows.iter().map(|r| self.ws.ensure_id(r.node)).collect();
         let lifted = keys.iter().map(|k| self.ws.lift(*k)).collect();
-        self.put_on_clipboard(self.ws.as_org(&keys), &self.ws.as_html(&keys), Held::Rows { rows: lifted, cut }, ctx);
+        self.put_on_clipboard(self.ws.as_org(&keys), &self.ws.as_html(&keys), Held::Rows { rows: lifted, nodes, cut }, ctx);
         if cut {
             self.delete_rows(false);
         }
@@ -654,7 +668,7 @@ impl Aleph {
                 let raw = raw.replace('\n', " ");
                 return self.put_words(&raw, true);
             }
-            Some(Held::Rows { rows, cut }) if !one_line => {
+            Some(Held::Rows { rows, cut, .. }) if !one_line => {
                 let (rows, cut) = (rows.clone(), *cut);
                 return self.put_rows(&row, &rows, cut);
             }
@@ -779,12 +793,43 @@ impl Aleph {
         under.into_iter().for_each(|k| self.open_all(k, uid));
     }
 
+    /// The nodes copied, or the one an address names, placed here once more.
+    /// `false` when the clipboard holds neither, so it is pasted as it is.
+    fn paste_clones(&mut self, text: &str) -> bool {
+        let text = text.replace("\r\n", "\n");
+        let ids = match (self.held(&text), clip::node_address(&text)) {
+            (Some(Held::Rows { nodes, .. }), _) => nodes.clone(),
+            (_, Some(id)) => vec![id.to_string()],
+            _ => return false,
+        };
+        let Some(row) = self.targets().into_iter().rfind(|r| !r.found) else { return false };
+        let nodes: Vec<Key> = ids.iter().filter_map(|i| self.ws.find(i)).collect();
+        let spent = self.is_spent(&row);
+        let Some((parent, at)) = self.ws.place(row.key) else { return false };
+        self.ws.end_typing();
+        let mut last = None;
+        for (i, k) in nodes.iter().enumerate() {
+            last = self.ws.place_also(*k, parent, at + 1 + i).or(last);
+        }
+        let Some(last) = last else {
+            self.ring(row.uid);
+            return true;
+        };
+        if spent {
+            self.ws.remove(row.key);
+        }
+        self.done(None);
+        self.selected.clear();
+        self.edit_new(self.uid(row.up, last), usize::MAX);
+        true
+    }
+
     /// Rows pasted while rows are chosen go after the last of them.
     fn paste_after_rows(&mut self, text: &str) {
         let text = text.replace("\r\n", "\n");
         let Some(row) = self.targets().into_iter().rfind(|r| !r.found) else { return };
         let (rows, cut) = match self.held(&text) {
-            Some(Held::Rows { rows, cut }) => (rows.clone(), *cut),
+            Some(Held::Rows { rows, cut, .. }) => (rows.clone(), *cut),
             Some(Held::Words(_)) | None => (clip::rows_of(&text), false),
         };
         if let Some((up, key)) = self.land(&row, &rows, Where::After, cut) {

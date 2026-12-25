@@ -112,12 +112,15 @@ impl Aleph {
         self.keys(&ctx);
         let t = self.theme.clone();
         let side = egui::Frame::new().fill(t.surface).inner_margin(egui::Margin::symmetric(8, 12));
-        if !self.sidebar_shut {
+        let writing = self.writing && !matches!(self.page, Page::Graph | Page::Map) && self.past.is_none();
+        if !self.sidebar_shut && !writing {
             egui::Panel::left("sidebar").exact_size(220.0).resizable(false).frame(side).show_separator_line(true).show(ui, |ui| self.sidebar(ui));
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.surface)).show(ui, |ui| {
-            self.tab_strip(ui);
-            self.bar(ui);
+            if !writing {
+                self.tab_strip(ui);
+                self.bar(ui);
+            }
             self.past_bar(ui);
             if self.past.is_some() {
                 self.past_page(ui);

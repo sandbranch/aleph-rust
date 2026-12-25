@@ -1,7 +1,7 @@
 //! One list to pick from, for everything there is to pick: a node, an action,
 //! a tag, a field's value, how a list is sorted and what it shows.
 
-use crate::actions::ACTIONS;
+use crate::actions::{ACTIONS, Last};
 use crate::app::{Aleph, Page};
 use crate::chrome::{card, choice};
 use aleph_core::fields::ValuesMode;
@@ -19,6 +19,10 @@ pub enum Ask {
     Menu,
     Move(Vec<Key>),
     Place(Vec<Key>),
+    /// A day to put nodes on as well.
+    Day(Vec<Key>),
+    /// The node the chosen words should link to.
+    Link,
     Tag(Vec<Key>),
     Field(Key),
     /// A field's value on a node, by the field's id.
@@ -57,6 +61,9 @@ pub enum Act {
     Ask(Ask),
     Put(Vec<Key>, Key, bool),
     Tag(Vec<Key>, String, bool),
+    Day(Vec<Key>, chrono::NaiveDate),
+    Link(Key),
+    LinkNew(String),
     /// A field to give a node; made when no definition has the name.
     Field(Key, String),
     Value { node: Key, field: String, value: Typed, on: bool },
@@ -196,24 +203,28 @@ impl Aleph {
             }
             Ask::Menu => {
                 let Some(r) = self.targets().first().cloned() else { return out };
-                let b = ws.block(r.node);
-                let pinned = ws.is_pinned(r.node);
-                let fits = |id: &str| match id {
-                    "row.pin" => !pinned,
-                    "row.unpin" => pinned,
-                    "row.turn-into-code" => !b.is_code(),
-                    "row.turn-into-search" => !b.is_search(),
-                    "row.turn-into-formula" => b.kind.as_deref() != Some("formula"),
-                    "row.turn-into-text" => b.kind.is_some(),
-                    "row.language" => b.is_code(),
-                    "row.show-on-map" => ws.setting(r.node, "GEO").is_some(),
-                    "row.toggle" | "row.expand" | "row.collapse" => false,
-                    "row.move-to" | "row.duplicate" | "row.wrap" | "row.indent" | "row.outdent" | "row.move-up" | "row.move-down" => !r.found,
-                    "row.delete-instance" => !r.found && r.key != r.node,
-                    "row.unwrap" => !r.found && ws.rows(r.node).next().is_some(),
-                    _ => true,
-                };
-                out = narrow(ACTIONS.iter().filter(|a| a.row && fits(a.id)).map(|a| choose(a.name, crate::actions::keys_here(a.keys), Act::Run(a.id))).collect());
+                out = narrow(self.row_actions(&r).into_iter().map(|a| choose(a.name, crate::actions::keys_here(a.keys), Act::Run(a.id))).collect());
+            }
+            Ask::Day(keys) => {
+                let day = |n: String, d: chrono::NaiveDate| choose(n, dates::day_label(d), Act::Day(keys.clone(), d));
+                let today = dates::today();
+                let next = |n: u64| today + chrono::Days::new(n);
+                match dates::read_typed(typed).filter(|d| *d >= today) {
+                    Some(d) => out.push(choose(dates::day_label(d), "", Act::Day(keys.clone(), d))),
+                    None => {
+                        out = [("Today", 0), ("Tomorrow", 1)].map(|(n, d)| day(n.into(), next(d))).into();
+                        out.extend((2..7).map(|n| day(next(n).format("%A").to_string(), next(n))));
+                        out.extend([("In a week", 7), ("In two weeks", 14), ("In a month", 30)].map(|(n, d)| day(n.into(), next(d))));
+                        out = narrow(out);
+                    }
+                }
+            }
+            Ask::Link => {
+                let near = if typed.is_empty() { ws.library().into_iter().take(8).collect() } else { search::find(ws, typed, 12) };
+                out.extend(near.into_iter().filter(|k| !ws.is_file(*k)).map(|k| choose(ws.title(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Link(k))));
+                if !typed.is_empty() {
+                    out.push(choose(format!("New node “{typed}”"), "", Act::LinkNew(typed.into())));
+                }
             }
             Ask::Move(keys) | Ask::Place(keys) => {
                 let place = matches!(what, Ask::Place(_));
@@ -503,6 +514,8 @@ impl Aleph {
             Ask::Menu => ("What to do", 280.0),
             Ask::Move(_) => ("Move to", 380.0),
             Ask::Place(_) => ("Place also in", 380.0),
+            Ask::Day(_) => ("Bring back on", 300.0),
+            Ask::Link => ("Link to", 380.0),
             Ask::Tag(_) => ("Tag", 280.0),
             Ask::Field(_) => ("Field", 300.0),
             Ask::Value(..) => ("Value", 320.0),
@@ -588,13 +601,40 @@ impl Aleph {
         }
         self.ws.end_typing();
         match act {
+            Act::Link(_) | Act::LinkNew(_) => {
+                let to = match act {
+                    Act::Link(k) => k,
+                    Act::LinkNew(name) => self.ws.new_page(&name),
+                    _ => return,
+                };
+                let id = self.ws.ensure_id(to);
+                let did = self.edit.as_mut().map(|e| (e.row.uid, e.line.link_to(&format!("id:{id}"))));
+                match did {
+                    Some((_, true)) => self.typed(),
+                    Some((uid, false)) => self.ring(uid),
+                    None => {}
+                }
+                return self.ws.end_typing();
+            }
+            Act::Day(keys, day) => {
+                self.last = Some(Last::Day(day));
+                if self.bring_back(&keys, day) > 0 {
+                    self.say(&format!("Placed on {}.", dates::day_label(day)));
+                } else if let Some(r) = self.targets().first() {
+                    self.ring(r.uid);
+                }
+            }
             Act::Put(keys, to, place) => {
+                if !place {
+                    self.last = Some(Last::Move(self.ws.ensure_id(to)));
+                }
                 for k in keys {
                     if place { self.ws.place_also(k, to, usize::MAX).is_some() } else { self.ws.move_to(k, to, usize::MAX) };
                 }
                 self.say(&format!("{} “{}”.", if place { "Placed in" } else { "Moved to" }, self.ws.title(to)));
             }
             Act::Tag(keys, tag, on) => {
+                self.last = Some(Last::Tag(tag.clone(), on));
                 for k in keys {
                     if on { self.ws.add_tag(k, &tag) } else { self.ws.remove_tag(k, &tag) }
                 }
@@ -685,6 +725,7 @@ impl Aleph {
             held.push(raw);
         }
         self.ws.set_field(node, field, &held);
+        self.last = (!held.is_empty()).then(|| Last::Field(field.to_string(), held));
     }
 }
 

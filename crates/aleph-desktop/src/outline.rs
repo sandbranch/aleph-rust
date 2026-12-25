@@ -365,7 +365,9 @@ impl Aleph {
             let width = COLUMN.min(full.width() - 64.0).max(160.0);
             let left = full.left() + ((full.width() - width) / 2.0).max(32.0);
             let top = full.top();
-            let mut y = 40.0;
+            // Room for the first line and the last to stand in the middle.
+            let room = if self.writing { view.height() * 0.45 } else { 40.0 };
+            let mut y = room;
             for (n, item) in items.iter().enumerate() {
                 let id = (item_id(item, n), width as u32);
                 let guess = match item {
@@ -381,7 +383,19 @@ impl Aleph {
                 }
                 let editing = matches!((item, &self.edit), (Item::Row(r), Some(e)) if e.row.uid == r.uid && e.scroll);
                 if editing || (y + h >= view.top() - 100.0 && y <= view.bottom() + 100.0) {
+                    let ink = ui.opacity();
+                    let lit = match (item, &self.edit) {
+                        (_, None) => true,
+                        (Item::Row(r), Some(e)) => e.row.uid == r.uid,
+                        (Item::Title, Some(e)) => self.title_key().is_some_and(|k| e.row.node == k),
+                        _ => false,
+                    };
+                    // Writing mode keeps the caret's row in full ink and the others back.
+                    if self.writing && !lit && self.drag.is_none() {
+                        ui.set_opacity(ink * 0.35);
+                    }
                     let real = self.item(ui, item, pos2(left, top + y), width, &mut acts);
+                    ui.set_opacity(ink);
                     if known != Some(real) {
                         self.heights.insert(id, real);
                         ui.ctx().request_repaint();
@@ -391,7 +405,7 @@ impl Aleph {
                     y += h;
                 }
             }
-            ui.allocate_rect(Rect::from_min_size(full.min, vec2(full.width(), y + 200.0)), Sense::hover());
+            ui.allocate_rect(Rect::from_min_size(full.min, vec2(full.width(), y + room.max(200.0))), Sense::hover());
         });
         let pressed = ui.input(|i| i.pointer.primary_pressed()) && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| ui.max_rect().contains(p));
         self.act(ui, acts, pressed);
@@ -1075,7 +1089,8 @@ impl Aleph {
             });
         }
         if std::mem::take(&mut e.scroll) {
-            ui.scroll_to_rect(caret.expand2(vec2(0.0, 40.0)), None);
+            let held = self.writing.then_some(egui::Align::Center);
+            ui.scroll_to_rect(caret.expand2(vec2(0.0, 40.0)), held);
         }
         e.laid = Some(laid);
         self.caret_at = Some(caret.left_bottom());
@@ -1105,6 +1120,7 @@ impl Aleph {
                         Offer::NewPage(name) => (format!("New node “{name}”"), String::new()),
                         Offer::Field(k) => (self.ws.title(*k), "Property".into()),
                         Offer::Call(name, words) => (name.to_string(), words.to_string()),
+                        Offer::Run(_, name, keys) => (name.to_string(), crate::actions::keys_here(keys)),
                         Offer::Tag(tag) => (format!("#{}", tag.replace('_', " ")), String::new()),
                     };
                     if crate::chrome::choice(ui, &t, &name, &hint, Some(i) == picked).clicked() {
@@ -1114,7 +1130,7 @@ impl Aleph {
             });
         });
         if let Some(offer) = take {
-            self.take(from, offer);
+            self.take(from, offer, ui.ctx());
         }
     }
 }
