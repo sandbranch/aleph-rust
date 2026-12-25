@@ -221,6 +221,8 @@ fn an_edit_made_in_another_program_shows_here() {
 
 const SHIFT: Modifiers = Modifiers::SHIFT;
 const CTRL_SHIFT: Modifiers = Modifiers { shift: true, ..CTRL };
+/// Chooses by words, which is Option on a Mac.
+const WORD_SHIFT: Modifiers = if cfg!(target_os = "macos") { Modifiers { shift: true, ..Modifiers::ALT } } else { CTRL_SHIFT };
 
 impl App {
     fn event(&mut self, e: Event) -> &mut Self {
@@ -268,12 +270,12 @@ fn styles_are_typed_and_toggled_without_markers_in_the_way() {
     let (raw, caret) = a.line();
     assert_eq!(raw, "One two *big* ~x~ ");
     assert_eq!(caret, 14, "no marker is a place for the caret");
-    a.press(K::Home).key(CTRL_SHIFT, K::ArrowRight).key(CTRL, K::I);
+    a.press(K::Home).key(WORD_SHIFT, K::ArrowRight).key(CTRL, K::I);
     assert!(a.line().0.starts_with("/One/ two"), "{}", a.line().0);
     a.key(CTRL, K::Z);
     assert!(a.line().0.starts_with("One two *big*"), "{}", a.line().0);
     // A real keyboard's Ctrl+Shift+X comes as a cut.
-    a.press(K::Home).key(CTRL_SHIFT, K::ArrowRight);
+    a.press(K::Home).key(WORD_SHIFT, K::ArrowRight);
     a.h.event_modifiers(Event::Cut, CTRL_SHIFT);
     a.h.run_steps(2);
     assert!(a.line().0.starts_with("+One+ two"), "{}", a.line().0);
@@ -387,7 +389,7 @@ fn pasted_text_lands_by_what_it_is() {
     assert_eq!(a.saved(), "Ona\nb\nce\nTwo\n", "a row a line, and what followed the caret ends the last");
     a.at("Two", 3).paste("example.org");
     assert_eq!(a.line().0, "Two[[https://example.org]]");
-    a.press(K::Home).key(CTRL_SHIFT, K::ArrowRight).paste("https://example.com/a");
+    a.press(K::Home).key(WORD_SHIFT, K::ArrowRight).paste("https://example.com/a");
     assert!(a.line().0.contains("[[https://example.com/a][Two]]"), "{}", a.line().0);
     a.at("b", 0).paste("x *y* z");
     assert_eq!(a.line().1, 7, "marks in pasted text stay text");

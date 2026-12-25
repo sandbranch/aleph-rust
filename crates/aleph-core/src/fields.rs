@@ -249,7 +249,7 @@ impl Workspace {
         let hidden = self.setting(key, "HIDDEN").unwrap_or_default();
         let hidden: Vec<&str> = hidden.split_whitespace().filter_map(|k| self.resolve_key(k, &defs)).map(|d| d.id.as_str()).collect();
         let mut out: Vec<Field> = vec![];
-        for tag in &self.block(key).tags {
+        for tag in self.carried(key) {
             for id in self.tag_fields(tag) {
                 if out.iter().any(|f| f.def.as_ref() == Some(&id)) {
                     continue;

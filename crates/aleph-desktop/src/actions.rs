@@ -124,6 +124,7 @@ pub const ACTIONS: &[Action] = &[
     any("app.writing-mode", "Writing mode", ""),
     any("app.close-side", "Close the side pane", ""),
     any("app.sidebar", "Show or hide the sidebar", "Ctrl+\\"),
+    any("app.settings", "Settings", "Ctrl+,"),
     any("app.theme", "Light or dark", ""),
     any("app.larger", "Larger", "Ctrl+="),
     any("app.smaller", "Smaller", "Ctrl+-"),
@@ -136,7 +137,10 @@ pub const ACTIONS: &[Action] = &[
 
 /// Whether a key pressed is the one an action names.
 fn is_pressed(keys: &str, key: K, physical: Option<K>, m: Modifiers) -> bool {
-    let (mods, name) = keys.rsplit_once('+').unwrap_or(("", keys));
+    if keys.is_empty() {
+        return false;
+    }
+    let (mods, name) = keys.strip_suffix("++").map(|m| (m, "+")).or(keys.rsplit_once('+')).unwrap_or(("", keys));
     let Some(want) = K::from_name(name) else { return false };
     let has = |s: &str| mods.split('+').any(|w| w == s);
     // A digit or a sign with Shift comes as its symbol, another on each keyboard.
@@ -144,6 +148,20 @@ fn is_pressed(keys: &str, key: K, physical: Option<K>, m: Modifiers) -> bool {
 }
 
 impl Aleph {
+    /// An action of a section turned off in Settings.
+    pub fn is_off(&self, id: &str) -> bool {
+        match id {
+            "go.graph" | "row.show-in-graph" => !self.shown.0,
+            "go.map" | "row.show-on-map" => !self.shown.1,
+            _ => false,
+        }
+    }
+
+    /// The keys of an action now, as this computer's keyboard names them.
+    pub fn keys_named(&self, id: &str) -> String {
+        ACTIONS.iter().find(|a| a.id == id).map_or(String::new(), |a| keys_here(&self.keys_of(a)))
+    }
+
     /// Runs what a key is for; `false` when it is for the text being typed.
     pub fn shortcut(&mut self, key: K, physical: Option<K>, m: Modifiers, ctx: &egui::Context) -> bool {
         if m.alt && !m.command && self.edit.is_none() && matches!(key, K::ArrowLeft | K::ArrowRight) {
@@ -166,7 +184,7 @@ impl Aleph {
         if lines && !m.command && matches!(key, K::Tab | K::Enter) && !m.alt {
             return false;
         }
-        let Some(a) = ACTIONS.iter().find(|a| is_pressed(a.keys, key, physical, m)) else { return false };
+        let Some(a) = ACTIONS.iter().find(|a| !self.is_off(a.id) && is_pressed(&self.keys_of(a), key, physical, m)) else { return false };
         if a.row && self.targets().is_empty() {
             return false;
         }
@@ -716,18 +734,20 @@ impl Aleph {
             ("app.next-tab", _) => self.to_tab((self.tab + 1) % self.tabs.len()),
             ("app.previous-tab", _) => self.to_tab((self.tab + self.tabs.len() - 1) % self.tabs.len()),
             ("app.sidebar", _) => self.sidebar_shut = !self.sidebar_shut,
+            ("app.settings", _) if self.pane.is_some() => self.pane = None,
+            ("app.settings", _) => self.open_settings(crate::settings::Section::Workspace),
             ("app.theme", _) => {
                 self.set_dark(!self.theme.dark, ctx);
-                self.keep_settings(ctx);
+                self.keep_settings();
             }
             ("app.larger" | "app.smaller" | "app.size", _) => {
-                let z = ctx.zoom_factor();
-                ctx.set_zoom_factor(match id {
-                    "app.larger" => (z + 0.1).min(3.0),
-                    "app.smaller" => (z - 0.1).max(0.5),
+                self.zoom = match id {
+                    "app.larger" => (self.zoom + 0.1).min(3.0),
+                    "app.smaller" => (self.zoom - 0.1).max(0.5),
                     _ => 1.0,
-                });
-                self.keep_settings(ctx);
+                };
+                self.apply_look(ctx);
+                self.keep_settings();
             }
             ("app.open", _) => self.choose_folder(ctx),
             ("app.save", _) => self.save(),

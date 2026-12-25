@@ -1,0 +1,790 @@
+//! Settings: a window over the page, which shows each choice as it is made.
+//! The workspace's choices are in its own folder, where Aleph reads them; the
+//! theme, the sections shown and the zoom are this computer's.
+
+use crate::actions::{ACTIONS, Action, keys_here};
+use crate::app::{Aleph, Page};
+use crate::ask::Ask;
+use crate::chrome::card;
+use crate::theme::{self, Theme, accent, chrome};
+use aleph_core::settings::Colors;
+use eframe::egui::{self, Align2, Color32, Event, FontId, Id, Key as K, Modifiers, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Section {
+    Workspace,
+    Appearance,
+    Calendar,
+    Sidebar,
+    Features,
+    Shortcuts,
+    Storage,
+    About,
+}
+
+const SECTIONS: [(Section, &str); 8] = [
+    (Section::Workspace, "Workspace"),
+    (Section::Appearance, "Appearance"),
+    (Section::Calendar, "Calendar"),
+    (Section::Sidebar, "Sidebar"),
+    (Section::Features, "Features"),
+    (Section::Shortcuts, "Shortcuts"),
+    (Section::Storage, "Storage"),
+    (Section::About, "About"),
+];
+
+/// Light, dark, or as the system is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Mode {
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+/// What `assets` holds, and which of it no file names.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stored {
+    pub files: usize,
+    pub bytes: u64,
+    pub unused: Vec<(String, u64)>,
+}
+
+pub struct Pane {
+    pub section: Section,
+    name: String,
+    /// The action whose new keys are waited for.
+    recording: Option<&'static str>,
+    said: Option<String>,
+    stored: Option<Stored>,
+    cleaning: bool,
+    colors: Colors,
+}
+
+/// The actions whose keys the window itself holds to.
+const FIXED: [&str; 6] = ["app.settings", "app.new-tab", "app.new-window", "app.select-all", "app.paste-as-clones", "app.close-tab"];
+
+/// A key by the name Aleph's file gives it.
+fn key_name(k: K) -> String {
+    match k {
+        K::ArrowUp | K::ArrowDown | K::ArrowLeft | K::ArrowRight => format!("{k:?}"),
+        K::Space => "Space".into(),
+        K::Tab | K::Enter | K::Backspace | K::Delete | K::Escape | K::Home | K::End | K::PageUp | K::PageDown => format!("{k:?}"),
+        _ => k.symbol_or_name().to_string(),
+    }
+}
+
+/// The keys a press makes, or none for a press that is only typing.
+fn chord(key: K, m: Modifiers) -> Option<String> {
+    let name = key_name(key);
+    let types = name.chars().count() == 1 || name == "Space";
+    if types && !m.command && !m.alt {
+        return None;
+    }
+    let mut out = String::new();
+    for (on, part) in [(m.alt, "Alt+"), (m.shift, "Shift+"), (m.command, "Mod+")] {
+        if on {
+            out.push_str(part);
+        }
+    }
+    Some(out + &name)
+}
+
+/// Two bindings that one press would make.
+fn same(a: &str, b: &str) -> bool {
+    let parts = |s: &str| {
+        let s = s.to_lowercase().replace("mod", "ctrl");
+        let (mods, key) = if let Some(m) = s.strip_suffix("++") { (m.to_string(), "+".to_string()) } else { s.rsplit_once('+').map_or((String::new(), s.clone()), |(m, k)| (m.into(), k.into())) };
+        let mut mods: Vec<String> = mods.split('+').filter(|m| !m.is_empty()).map(str::to_string).collect();
+        mods.sort();
+        mods.dedup();
+        (mods, key)
+    };
+    parts(a) == parts(b)
+}
+
+pub fn size_words(bytes: u64) -> String {
+    let (mut n, mut unit) = (bytes as f64, "bytes");
+    for u in ["KB", "MB", "GB"] {
+        if n < 1000.0 {
+            break;
+        }
+        (n, unit) = (n / 1000.0, u);
+    }
+    if unit == "bytes" || n >= 10.0 { format!("{n:.0} {unit}") } else { format!("{n:.1} {unit}") }
+}
+
+fn group(ui: &mut Ui, t: &Theme, name: &str) {
+    ui.add_space(14.0);
+    if !name.is_empty() {
+        ui.label(egui::RichText::new(name).font(theme::semibold(13.0)).color(t.muted));
+        ui.add_space(4.0);
+    }
+}
+
+/// A setting: its name and what it does at the left, its control at the right.
+fn row(ui: &mut Ui, t: &Theme, name: &str, what: &str, control: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let wide = ui.available_width();
+        ui.vertical(|ui| {
+            ui.set_width(wide * 0.52);
+            ui.add_space(5.0);
+            ui.label(egui::RichText::new(name).size(14.0));
+            if !what.is_empty() {
+                ui.label(egui::RichText::new(what).size(12.0).color(t.muted));
+            }
+            ui.add_space(5.0);
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
+    });
+    let r = ui.max_rect();
+    let y = ui.cursor().top() - 1.0;
+    ui.painter().hline(r.x_range(), y, Stroke::new(1.0, t.rule));
+}
+
+fn switch(ui: &mut Ui, t: &Theme, name: &str, on: bool) -> bool {
+    let (rect, r) = ui.allocate_exact_size(vec2(34.0, 20.0), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name));
+    ui.painter().rect_filled(rect, 10.0, if on { t.accent } else { t.ghost });
+    let x = if on { rect.right() - 10.0 } else { rect.left() + 10.0 };
+    ui.painter().circle_filled(pos2(x, rect.center().y), 7.5, if on { t.accent_on } else { t.surface });
+    r.clicked()
+}
+
+/// One of a few steps, side by side. Says which was pressed.
+fn steps(ui: &mut Ui, t: &Theme, of: &str, all: &[(&str, &str)], held: &str) -> Option<String> {
+    let mut out = None;
+    let words: Vec<_> = all.iter().map(|(_, name)| ui.painter().layout_no_wrap((*name).into(), FontId::proportional(13.0), t.ink)).collect();
+    let wide: f32 = words.iter().map(|g| g.size().x + 24.0).sum();
+    let (rect, _) = ui.allocate_exact_size(vec2(wide + 4.0, 28.0), Sense::hover());
+    ui.painter().rect_filled(rect, 7.0, t.sunken);
+    let mut x = rect.left() + 2.0;
+    for ((id, name), g) in all.iter().zip(words) {
+        let at = Rect::from_min_size(pos2(x, rect.top() + 2.0), vec2(g.size().x + 24.0, 24.0));
+        let r = ui.interact(at, Id::new(("setting", of, id)), Sense::click());
+        r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, *id == held, format!("{of}: {name}")));
+        if *id == held {
+            ui.painter().rect(at, 5.0, t.surface, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+        } else if r.hovered() {
+            ui.painter().rect_filled(at, 5.0, t.hover);
+        }
+        ui.painter().galley(at.center() - g.size() / 2.0, g, t.ink);
+        if r.clicked() {
+            out = Some((*id).to_string());
+        }
+        x = at.right();
+    }
+    out
+}
+
+fn button(ui: &mut Ui, t: &Theme, name: &str) -> bool {
+    ui.add(egui::Button::new(egui::RichText::new(name).size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0)).clicked()
+}
+
+/// A color drawn along its range, with a knob to drag. Gives the new value, and whether it was let go.
+fn strip(ui: &mut Ui, t: &Theme, name: &str, value: f32, most: f32, color: impl Fn(f32) -> Color32) -> (Option<f32>, bool) {
+    let (rect, r) = ui.allocate_exact_size(vec2(230.0, 22.0), Sense::click_and_drag());
+    r.widget_info(|| WidgetInfo::slider(true, f64::from(value), name));
+    let bar = rect.shrink2(vec2(8.0, 5.0));
+    let mut mesh = egui::Mesh::default();
+    const N: u32 = 72;
+    for i in 0..=N {
+        let f = i as f32 / N as f32;
+        let (x, c) = (egui::lerp(bar.x_range(), f), color(f * most));
+        mesh.colored_vertex(pos2(x, bar.top()), c);
+        mesh.colored_vertex(pos2(x, bar.bottom()), c);
+        if i > 0 {
+            let a = 2 * i;
+            mesh.add_triangle(a - 2, a - 1, a);
+            mesh.add_triangle(a - 1, a, a + 1);
+        }
+    }
+    ui.painter().add(mesh);
+    ui.painter().rect_stroke(bar, 0.0, Stroke::new(1.0, t.rule), StrokeKind::Outside);
+    let c = pos2(egui::lerp(bar.x_range(), (value / most).clamp(0.0, 1.0)), bar.center().y);
+    ui.painter().circle(c, 8.0, color(value), Stroke::new(2.0, t.surface));
+    ui.painter().circle_stroke(c, 9.0, Stroke::new(1.0, t.muted));
+    let new = r.interact_pointer_pos().filter(|_| r.dragged() || r.clicked() || r.drag_started()).map(|p| (egui::remap_clamp(p.x, bar.x_range(), 0.0..=1.0) * most).min(most * 0.9999));
+    (new, r.drag_stopped() || r.clicked())
+}
+
+impl Aleph {
+    pub fn open_settings(&mut self, section: Section) {
+        self.end_edit();
+        self.menu = None;
+        let name = self.ws.settings.name().unwrap_or_default();
+        self.pane = Some(Pane { section, name, recording: None, said: None, stored: None, cleaning: false, colors: self.ws.settings.colors() });
+    }
+
+    /// Whether the keys go to Settings and not to the page.
+    pub fn settings_take(&mut self, ctx: &egui::Context) -> bool {
+        let Some(pane) = &self.pane else { return false };
+        if let Some(id) = pane.recording {
+            self.record(id, ctx);
+            return true;
+        }
+        if ctx.memory(|m| m.has_focus(Id::new("workspace name"))) {
+            return true;
+        }
+        if ctx.input(|i| i.key_pressed(K::Escape)) {
+            self.pane = None;
+            return true;
+        }
+        false
+    }
+
+    fn record(&mut self, id: &'static str, ctx: &egui::Context) {
+        let (events, held) = ctx.input_mut(|i| (std::mem::take(&mut i.events), i.modifiers));
+        for e in events {
+            let (key, m) = match e {
+                Event::Key { key, modifiers, pressed: true, .. } => (key, modifiers),
+                // The system's own chords come as what they are for.
+                Event::Copy => (K::C, held),
+                Event::Cut => (K::X, held),
+                Event::Paste(_) => (K::V, held),
+                _ => continue,
+            };
+            let keys = match key {
+                K::Escape if !m.any() => None,
+                K::Backspace | K::Delete if !m.any() => {
+                    self.bind(id, Some(None));
+                    None
+                }
+                _ => match chord(key, m) {
+                    Some(keys) => Some(keys),
+                    None => continue,
+                },
+            };
+            let said = keys.map(|k| self.bind(id, Some(Some(k))));
+            if let Some(p) = &mut self.pane {
+                p.recording = None;
+                p.said = said.flatten();
+            }
+            return;
+        }
+    }
+
+    /// The keys an action answers to now.
+    pub fn keys_of(&self, a: &Action) -> String {
+        match self.given.iter().find(|(id, _)| id == a.id) {
+            Some((_, k)) => k.as_deref().unwrap_or("").replace("Mod", "Ctrl"),
+            None => a.keys.into(),
+        }
+    }
+
+    /// Gives an action keys, none (`Some(None)`), or its own back (`None`). Keys
+    /// another action has leave it, and the line that says so comes back.
+    pub fn bind(&mut self, id: &str, keys: Option<Option<String>>) -> Option<String> {
+        let mut said = None;
+        let mut given = self.given.clone();
+        given.retain(|(i, _)| i != id);
+        if let Some(keys) = keys {
+            if let Some(k) = &keys {
+                for a in ACTIONS.iter().filter(|a| a.id != id && same(&self.keys_of(a), k)) {
+                    if FIXED.contains(&a.id) {
+                        return Some(format!("{} belongs to {}, which keeps it.", keys_here(&k.replace("Mod", "Ctrl")), a.name));
+                    }
+                    given.retain(|(i, _)| i != a.id);
+                    given.push((a.id.into(), None));
+                    said = Some(format!("{} belonged to {}, which has no keys now.", keys_here(&k.replace("Mod", "Ctrl")), a.name));
+                }
+            }
+            let own = ACTIONS.iter().find(|a| a.id == id).is_some_and(|a| keys.as_ref().is_some_and(|k| same(a.keys, k)));
+            if !own {
+                given.push((id.into(), keys));
+            }
+        }
+        let wrote = self.ws.settings.set_shortcuts(&given);
+        self.set_kept(wrote);
+        self.given = given;
+        said
+    }
+
+    /// Ends every change of the workspace's settings: what went wrong is said, and the watch knows the file.
+    pub fn set_kept(&mut self, wrote: Result<(), String>) {
+        if let Err(e) = wrote {
+            self.say(&e);
+        }
+        if let Ok(mut w) = self.watch.lock() {
+            *w = self.ws.watch();
+        }
+    }
+
+    /// Sets the colors, the sizes and the keys as the settings have them.
+    pub fn apply_look(&mut self, ctx: &egui::Context) {
+        let dark = match self.mode {
+            Mode::Auto => ctx.system_theme() == Some(egui::Theme::Dark),
+            m => m == Mode::Dark,
+        };
+        let colors = self.pane.as_ref().map_or_else(|| self.ws.settings.colors(), |p| p.colors);
+        self.theme = Theme::with(dark, colors);
+        self.theme.apply(ctx);
+        let (size, width) = self.ws.settings.text_steps();
+        let scale = match size.as_str() {
+            "small" => 14.0 / 15.0,
+            "large" => 17.0 / 15.0,
+            _ => 1.0,
+        };
+        ctx.set_zoom_factor((self.zoom * scale).clamp(0.4, 4.0));
+        self.column = match width.as_str() {
+            "wide" => 900.0,
+            "full" => f32::INFINITY,
+            _ => 660.0,
+        };
+        self.continuous = self.ws.settings.continuous();
+        self.given = self.ws.settings.shortcuts();
+    }
+
+    /// What `assets` holds. A file whose name stands anywhere in the workspace's files, the Trash's too, is used.
+    pub fn stored(&self) -> Stored {
+        let mut out = Stored::default();
+        let Ok(dir) = std::fs::read_dir(self.ws.dir.join("assets")) else { return out };
+        let texts = self.ws.texts().into_values().collect::<Vec<_>>().join("\n").to_lowercase();
+        for e in dir.flatten() {
+            let Ok(meta) = e.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            out.files += 1;
+            out.bytes += meta.len();
+            if !name.starts_with('.') && !texts.contains(&name.to_lowercase()) {
+                out.unused.push((name, meta.len()));
+            }
+        }
+        out.unused.sort();
+        out
+    }
+
+    /// Moves what is still unused to the system's trash.
+    fn clean_up(&mut self) {
+        let unused = self.stored().unused;
+        let (mut moved, mut failed) = (0, None);
+        for (name, _) in &unused {
+            match trash::delete(self.ws.dir.join("assets").join(name)) {
+                Ok(()) => moved += 1,
+                Err(e) => failed = Some(format!("{name} couldn't be moved: {e}")),
+            }
+        }
+        self.say(&failed.unwrap_or_else(|| format!("{moved} file{} moved to the trash.", if moved == 1 { "" } else { "s" })));
+    }
+
+    pub fn settings_pane(&mut self, ctx: &egui::Context) {
+        let Some(section) = self.pane.as_ref().map(|p| p.section) else { return };
+        let t = self.theme.clone();
+        let screen = ctx.content_rect();
+        let size = vec2(760.0, 540.0).min(screen.size() - vec2(40.0, 40.0));
+        let mut shut = false;
+        egui::Window::new("Settings")
+            .title_bar(false)
+            .resizable(false)
+            .default_pos(screen.center() - size / 2.0)
+            .fixed_size(size)
+            .constrain(true)
+            .frame(card(&t).inner_margin(0.0))
+            .show(ctx, |ui| {
+                let (all, _) = ui.allocate_exact_size(size, Sense::hover());
+                let (rail, page) = all.split_left_right_at_x(all.left() + 170.0);
+                ui.painter().rect_filled(rail, egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, t.sunken);
+                for (i, (s, name)) in SECTIONS.iter().enumerate() {
+                    let at = Rect::from_min_size(rail.min + vec2(8.0, 14.0 + i as f32 * 33.0), vec2(154.0, 31.0));
+                    let r = ui.interact(at, Id::new(("settings section", i)), Sense::click());
+                    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, *s == section, format!("Settings: {name}")));
+                    if *s == section || r.hovered() {
+                        ui.painter().rect_filled(at, 6.0, t.ink.gamma_multiply(if *s == section { 0.10 } else { 0.05 }));
+                    }
+                    let font = if *s == section { theme::semibold(14.0) } else { FontId::proportional(14.0) };
+                    ui.painter().text(at.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, *name, font, t.ink);
+                    if r.clicked() && let Some(p) = &mut self.pane {
+                        (p.section, p.recording, p.said, p.stored, p.cleaning) = (*s, None, None, None, false);
+                    }
+                }
+                let title = SECTIONS.iter().find(|s| s.0 == section).map_or("", |s| s.1);
+                ui.painter().text(page.min + vec2(24.0, 30.0), Align2::LEFT_CENTER, title, theme::title(20.0), t.ink);
+                let c: Pos2 = page.right_top() + vec2(-26.0, 28.0);
+                let r = ui.interact(Rect::from_center_size(c, Vec2::splat(26.0)), Id::new("close settings"), Sense::click());
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close Settings"));
+                if r.hovered() {
+                    ui.painter().rect_filled(r.rect, 6.0, t.hover);
+                }
+                let s = Stroke::new(1.4, t.muted);
+                ui.painter().line_segment([c - Vec2::splat(4.0), c + Vec2::splat(4.0)], s);
+                ui.painter().line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], s);
+                shut = r.clicked();
+                let body = Rect::from_min_max(page.min + vec2(24.0, 50.0), page.max - vec2(8.0, 8.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+                    egui::ScrollArea::vertical().id_salt(("settings", title)).auto_shrink(false).show(ui, |ui| {
+                        ui.set_width(body.width() - 20.0);
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        match section {
+                            Section::Workspace => self.workspace_settings(ui),
+                            Section::Appearance => self.appearance(ui),
+                            Section::Calendar => self.calendar_settings(ui),
+                            Section::Sidebar => self.sidebar_settings(ui),
+                            Section::Features => self.features_settings(ui),
+                            Section::Shortcuts => self.shortcuts_settings(ui),
+                            Section::Storage => self.storage_settings(ui),
+                            Section::About => about(ui, &t),
+                        }
+                    });
+                });
+            });
+        if shut {
+            self.pane = None;
+        }
+    }
+
+    fn workspace_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        let folder = self.ws.dir.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let mut name = self.pane.as_ref().map_or(String::new(), |p| p.name.clone());
+        group(ui, &t, "");
+        row(ui, &t, "Name", "Shown over the sidebar. The folder keeps its own name.", |ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut name).id(Id::new("workspace name")).hint_text(&folder).desired_width(200.0));
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, "Workspace name"));
+            if r.lost_focus() {
+                let v = name.trim();
+                let wrote = self.ws.settings.set("name", if v.is_empty() { serde_json::Value::Null } else { v.into() });
+                self.set_kept(wrote);
+            }
+        });
+        if let Some(p) = &mut self.pane {
+            p.name = name;
+        }
+        row(ui, &t, "Folder", &self.ws.dir.display().to_string(), |ui| {
+            if button(ui, &t, "Open another…") {
+                self.choose_folder(ui.ctx());
+            }
+        });
+        if let Some(zone) = self.ws.settings.time_zone() {
+            row(ui, &t, "Zone of the files", "Every time in this workspace's files is written in this zone.", |ui| {
+                ui.label(egui::RichText::new(zone).size(13.0).color(t.muted));
+            });
+        }
+    }
+
+    fn appearance(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        let mode = match self.mode {
+            Mode::Auto => "system",
+            Mode::Light => "light",
+            Mode::Dark => "dark",
+        };
+        group(ui, &t, "");
+        row(ui, &t, "Theme", "Auto follows the system's.", |ui| {
+            if let Some(m) = steps(ui, &t, "Theme", &[("system", "Auto"), ("light", "Light"), ("dark", "Dark")], mode) {
+                self.mode = Mode::named(&m);
+                self.apply_look(ui.ctx());
+                self.keep_settings();
+            }
+        });
+        group(ui, &t, "Text");
+        let (size, width) = self.ws.settings.text_steps();
+        row(ui, &t, "Text size", "", |ui| {
+            if let Some(s) = steps(ui, &t, "Text size", &[("small", "Small"), ("default", "Default"), ("large", "Large")], &size) {
+                let wrote = self.ws.settings.set_text_steps(&s, &width);
+                self.set_kept(wrote);
+                self.apply_look(ui.ctx());
+            }
+        });
+        row(ui, &t, "Page width", "", |ui| {
+            if let Some(w) = steps(ui, &t, "Page width", &[("standard", "Standard"), ("wide", "Wide"), ("full", "Full")], &width) {
+                let wrote = self.ws.settings.set_text_steps(&size, &w);
+                self.set_kept(wrote);
+                self.apply_look(ui.ctx());
+            }
+        });
+        group(ui, &t, "Colors");
+        let Some(mut c) = self.pane.as_ref().map(|p| p.colors) else { return };
+        let was = c;
+        let mut let_go = false;
+        let dark = t.dark;
+        let ground = move |c: Colors| chrome(dark, 0.9339, 0.0134, 0.2968, 0.0199, c);
+        let mut one = |ui: &mut Ui, name: &str, most: f32, at: fn(&mut Colors) -> &mut f32, paint: &dyn Fn(Colors) -> Color32| {
+            row(ui, &t, name, "", |ui| {
+                let now = *at(&mut c);
+                let (new, done) = strip(ui, &t, name, now, most, |v| {
+                    let mut c = was;
+                    *at(&mut c) = v;
+                    paint(c)
+                });
+                if let Some(v) = new {
+                    *at(&mut c) = v;
+                }
+                let_go |= done;
+            });
+        };
+        // The chrome's own tint is too faint to tell hues apart by.
+        one(ui, "Chrome hue", 360.0, |c| &mut c.chrome_hue, &|c| chrome(dark, 0.85, 0.09, 0.45, 0.09, Colors { chrome_sat: 0.25, chrome_depth: 0.0, ..c }));
+        one(ui, "Chrome vividness", 1.0, |c| &mut c.chrome_sat, &ground);
+        one(ui, "Chrome depth", 1.0, |c| &mut c.chrome_depth, &ground);
+        one(ui, "Accent hue", 360.0, |c| &mut c.accent_hue, &|c| accent(dark, c));
+        one(ui, "Accent vividness", 1.0, |c| &mut c.accent_sat, &|c| accent(dark, c));
+        ui.add_space(8.0);
+        if c != Colors::default() && button(ui, &t, "Reset colors") {
+            c = Colors::default();
+            let_go = true;
+        }
+        if c != was {
+            if let Some(p) = &mut self.pane {
+                p.colors = c;
+            }
+            self.apply_look(ui.ctx());
+        }
+        if let_go {
+            let wrote = self.ws.settings.set_colors(c);
+            self.set_kept(wrote);
+        }
+    }
+
+    fn calendar_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        group(ui, &t, "");
+        row(ui, &t, "Continuous scrolling", "Shows the days on one page, opening on today, with a week ahead above it and the days before it below.", |ui| {
+            if switch(ui, &t, "Scroll continuously", self.continuous) {
+                let on = !self.continuous;
+                let wrote = self.ws.settings.set("calendar", serde_json::json!({ "continuous": on }));
+                self.set_kept(wrote);
+                self.apply_look(ui.ctx());
+                if let Page::Day(d) = self.page {
+                    self.go(Page::Day(d));
+                }
+            }
+        });
+        group(ui, &t, "Tags");
+        let name = self.ws.day_tag().unwrap_or("None").to_string();
+        row(ui, &t, "Tag for every day", "Every day carries this tag and shows its properties, past days included. The values you filled in stay when it goes.", |ui| {
+            let r = ui.add(egui::Button::new(egui::RichText::new(&name).size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0));
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Tag for every day: {name}")));
+            if r.clicked() {
+                self.asking_at = Some(r.rect.left_bottom());
+                self.ask(Ask::DayTag);
+                self.asked_now = true;
+            }
+        });
+    }
+
+    fn sidebar_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        let (count, mut lists) = self.ws.settings.sidebar();
+        let mut new = None;
+        group(ui, &t, "Lists");
+        for (id, shown) in &mut lists {
+            let on = *shown;
+            let (name, what) = if *id == "pinned" { ("Pinned", "The nodes you added to favorites.") } else { ("Recent", "The last nodes you opened on this computer.") };
+            row(ui, &t, name, what, |ui| {
+                if switch(ui, &t, &format!("Show {name}"), on) {
+                    *shown = !on;
+                    new = Some(count);
+                }
+            });
+            if *id == "recent" && on {
+                row(ui, &t, "Nodes", "How many Recent lists.", |ui| {
+                    if let Some(n) = steps(ui, &t, "Nodes", &[("3", "3"), ("5", "5"), ("10", "10"), ("15", "15")], &count.to_string()) {
+                        new = n.parse().ok();
+                    }
+                });
+            }
+        }
+        if let Some(n) = new {
+            let wrote = self.ws.settings.set_sidebar(n, &lists);
+            self.set_kept(wrote);
+        }
+    }
+
+    fn features_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        group(ui, &t, "Sections");
+        let (graph, map) = self.shown;
+        row(ui, &t, "Graph", "The nodes and the links between them.", |ui| {
+            if switch(ui, &t, "Turn the Graph on", graph) {
+                self.shown.0 = !graph;
+            }
+        });
+        row(ui, &t, "Map", "The nodes that have a place in the world.", |ui| {
+            if switch(ui, &t, "Turn the Map on", map) {
+                self.shown.1 = !map;
+            }
+        });
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("These are for this computer alone.").size(12.0).color(t.muted));
+        if self.shown != (graph, map) {
+            self.focus_pane(false);
+            if self.is_off(match self.page {
+                Page::Graph => "go.graph",
+                Page::Map => "go.map",
+                _ => "",
+            }) {
+                self.go(Page::Node(self.ws.home()));
+            }
+            self.keep_settings();
+        }
+    }
+
+    fn shortcuts_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        let (recording, said) = self.pane.as_ref().map_or((None, None), |p| (p.recording, p.said.clone()));
+        let lead = said.unwrap_or_else(|| "Click an action's keys, then type new ones. Backspace leaves it with none, and Escape keeps the ones it has.".into());
+        ui.add_space(8.0);
+        ui.label(egui::RichText::new(lead).size(12.0).color(t.muted));
+        let mut act: Option<(&'static str, bool)> = None;
+        for (name, starts) in [("Row", &["row.", "outline."][..]), ("Text", &["text."]), ("Page", &["page."]), ("Go to", &["go."]), ("App", &["app."])] {
+            group(ui, &t, name);
+            for a in ACTIONS.iter().filter(|a| starts.iter().any(|s| a.id.starts_with(s)) && !self.is_off(a.id)) {
+                let keys = keys_here(&self.keys_of(a));
+                let mine = self.given.iter().any(|(id, _)| id == a.id);
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+                if !ui.is_rect_visible(rect) {
+                    continue;
+                }
+                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, a.name, FontId::proportional(14.0), t.ink);
+                ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, t.rule));
+                let fixed = FIXED.contains(&a.id);
+                let words = if recording == Some(a.id) { "Type keys…" } else if keys.is_empty() { "None" } else { &keys };
+                let g = ui.painter().layout_no_wrap(words.into(), FontId::proportional(13.0), if fixed || keys.is_empty() { t.faint } else { t.ink });
+                let at = Rect::from_min_max(pos2(rect.right() - g.size().x - 20.0, rect.top() + 3.0), rect.max - vec2(0.0, 3.0));
+                let r = ui.interact(at, Id::new(("keys of", a.id)), if fixed { Sense::hover() } else { Sense::click() });
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, !fixed, format!("Keys of {}", a.name)));
+                if !fixed {
+                    ui.painter().rect(at, 5.0, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, if recording == Some(a.id) { t.accent } else { t.rule }), StrokeKind::Inside);
+                }
+                ui.painter().galley(at.center() - g.size() / 2.0, g, t.ink);
+                if r.clicked() {
+                    act = Some((a.id, false));
+                }
+                if mine {
+                    let back = Rect::from_min_size(pos2(at.left() - 58.0, at.top()), vec2(50.0, at.height()));
+                    let r = ui.interact(back, Id::new(("reset keys", a.id)), Sense::click());
+                    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Reset keys of {}", a.name)));
+                    ui.painter().text(back.center(), Align2::CENTER_CENTER, "Reset", FontId::proportional(12.0), if r.hovered() { t.ink } else { t.muted });
+                    if r.clicked() {
+                        act = Some((a.id, true));
+                    }
+                }
+            }
+        }
+        ui.add_space(10.0);
+        if !self.given.is_empty() && button(ui, &t, "Reset all") {
+            let wrote = self.ws.settings.set_shortcuts(&[]);
+            self.set_kept(wrote);
+            self.given.clear();
+        }
+        ui.add_space(16.0);
+        match act {
+            Some((id, true)) => {
+                // Its own keys may be another action's by now.
+                let own = ACTIONS.iter().find(|a| a.id == id).map(|a| a.keys.to_string()).filter(|k| !k.is_empty());
+                let said = self.bind(id, own.map(Some));
+                if let Some(p) = &mut self.pane {
+                    p.said = said;
+                }
+            }
+            Some((id, false)) => {
+                if let Some(p) = &mut self.pane {
+                    (p.recording, p.said) = (Some(id), None);
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn storage_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        if self.pane.as_ref().is_some_and(|p| p.stored.is_none()) {
+            let s = self.stored();
+            if let Some(p) = &mut self.pane {
+                p.stored = Some(s);
+            }
+        }
+        let Some((s, cleaning)) = self.pane.as_ref().and_then(|p| Some((p.stored.clone()?, p.cleaning))) else { return };
+        let files = |n: usize| if n == 1 { "1 file".to_string() } else { format!("{n} files") };
+        group(ui, &t, "Attachments");
+        row(ui, &t, "In the workspace folder", "", |ui| {
+            ui.label(egui::RichText::new(format!("{}, {}", files(s.files), size_words(s.bytes))).size(13.0).color(t.muted));
+        });
+        let bytes = s.unused.iter().map(|u| u.1).sum();
+        let what = if s.unused.is_empty() { "Every file is in use.".into() } else { format!("{}, {}, in no note.", files(s.unused.len()), size_words(bytes)) };
+        let mut act = None;
+        row(ui, &t, "Unused", &what, |ui| {
+            if !s.unused.is_empty() && !cleaning && button(ui, &t, "Clean up…") {
+                act = Some("ask");
+            }
+        });
+        if cleaning {
+            ui.add_space(8.0);
+            for (name, bytes) in &s.unused {
+                ui.label(egui::RichText::new(format!("{name}, {}", size_words(*bytes))).size(13.0));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if button(ui, &t, "Move to the trash") {
+                    act = Some("move");
+                }
+                if button(ui, &t, "Keep them") {
+                    act = Some("keep");
+                }
+            });
+        }
+        match act {
+            Some("move") => {
+                self.save();
+                self.clean_up();
+                if let Some(p) = &mut self.pane {
+                    (p.stored, p.cleaning) = (None, false);
+                }
+            }
+            Some(a) => {
+                if let Some(p) = &mut self.pane {
+                    p.cleaning = a == "ask";
+                }
+            }
+            None => {}
+        }
+    }
+}
+
+impl Mode {
+    pub fn named(name: &str) -> Self {
+        match name {
+            "light" => Mode::Light,
+            "dark" => Mode::Dark,
+            _ => Mode::Auto,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Auto => "system",
+            Mode::Light => "light",
+            Mode::Dark => "dark",
+        }
+    }
+}
+
+fn about(ui: &mut Ui, t: &Theme) {
+    group(ui, t, "");
+    row(ui, t, "Aleph (Rust demo)", "A demo of Aleph's outliner in Rust, on the same files.", |ui| {
+        ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).size(13.0).color(t.muted));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_is_named_as_alephs_file_names_it() {
+        let m = |ctrl, shift, alt| Modifiers { alt, ctrl, shift, mac_cmd: false, command: ctrl };
+        assert_eq!(chord(K::K, m(true, true, false)).as_deref(), Some("Shift+Mod+K"));
+        assert_eq!(chord(K::ArrowUp, m(false, false, true)).as_deref(), Some("Alt+ArrowUp"));
+        assert_eq!(chord(K::OpenBracket, m(true, false, false)).as_deref(), Some("Mod+["));
+        assert_eq!(chord(K::A, m(false, true, false)), None);
+        assert_eq!(chord(K::F5, Modifiers::NONE).as_deref(), Some("F5"));
+        assert!(same("Mod+Shift+K", "Shift+Ctrl+k") && same("Mod++", "Ctrl++") && !same("Mod+K", "K"));
+    }
+
+    #[test]
+    fn sizes_in_words() {
+        assert_eq!([0, 999, 1500, 12_000, 3_400_000].map(size_words), ["0 bytes", "999 bytes", "1.5 KB", "12 KB", "3.4 MB"]);
+    }
+}

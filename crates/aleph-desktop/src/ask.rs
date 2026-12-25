@@ -39,6 +39,8 @@ pub enum Ask {
     TagExtends(String),
     TagField(String),
     TagName(String),
+    /// The tag every day carries.
+    DayTag,
     /// What a field's values are.
     Kind(Key),
     /// The versions of the page that is shown as it was.
@@ -75,6 +77,7 @@ pub enum Act {
     TagField(String, String),
     TagTask(String),
     TagName(String, String),
+    DayTag(Option<String>),
     Template(String),
     Restore(Key),
     Gone(Key),
@@ -199,7 +202,7 @@ impl Aleph {
                 if let Some(d) = dates::read_typed(typed) {
                     out.push(choose(dates::day_label(d), "Day", Act::Go(Page::Day(d))));
                 }
-                out.extend(narrow(ACTIONS.iter().filter(|a| a.id != "app.palette" && (!a.row || (!typed.is_empty() && !self.targets().is_empty()))).map(|a| choose(a.name, crate::actions::keys_here(a.keys), Act::Run(a.id))).collect()));
+                out.extend(narrow(ACTIONS.iter().filter(|a| a.id != "app.palette" && (!a.row || (!typed.is_empty() && !self.targets().is_empty()))).map(|a| choose(a.name, self.keys_named(a.id), Act::Run(a.id))).collect()));
             }
             Ask::Menu => {
                 let Some(r) = self.targets().first().cloned() else { return out };
@@ -384,6 +387,12 @@ impl Aleph {
                 let now = ws.tag_color(t);
                 out = narrow(COLORS.iter().map(|c| marked(choose(*c, "", Act::Setting(k, "COLOR", Some((*c).into()))), now.as_deref() == Some(c))).collect());
             }
+            Ask::DayTag => {
+                let now = ws.day_tag();
+                out.push(marked(choose("None", "", Act::DayTag(None)), now.is_none()));
+                out.extend(self.all_tags().into_iter().map(|x| marked(choose(format!("#{x}"), "", Act::DayTag(Some(x.clone()))), now == Some(x.as_str()))));
+                out = narrow(out);
+            }
             Ask::TagExtends(t) => {
                 let Some(k) = ws.tag_node(t) else { return out };
                 let now = ws.setting(k, "EXTENDS");
@@ -529,6 +538,7 @@ impl Aleph {
             Ask::Rule(_) => ("Rule, or words it says", 360.0),
             Ask::TagColor(_) => ("Color", 220.0),
             Ask::TagExtends(_) => ("Extends", 260.0),
+            Ask::DayTag => ("Tag for every day", 260.0),
             Ask::TagField(_) => ("Field", 300.0),
             Ask::TagName(_) => ("New name", 300.0),
             Ask::Kind(_) => ("Values", 260.0),
@@ -685,6 +695,16 @@ impl Aleph {
                 } else {
                     self.say("Another tag has that name already.");
                 }
+            }
+            Act::DayTag(tag) => {
+                let id = tag.map(|t| {
+                    let k = self.ws.ensure_tag(&t);
+                    self.ws.ensure_id(k)
+                });
+                self.done(None);
+                let wrote = self.ws.settings.set_calendar_tag("day", id.as_deref());
+                self.set_kept(wrote);
+                self.refresh();
             }
             Act::Template(tag) => {
                 let k = self.ws.tag_template(&tag);

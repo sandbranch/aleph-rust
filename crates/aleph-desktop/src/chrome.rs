@@ -143,6 +143,7 @@ impl Aleph {
             self.drag = None;
         }
         self.offer_list(ui);
+        self.settings_pane(&ctx);
         self.ask_box(&ctx);
         if let Some((text, until)) = &self.notice {
             let now = ctx.input(|i| i.time);
@@ -156,7 +157,8 @@ impl Aleph {
     fn sidebar(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
         ui.spacing_mut().item_spacing.y = 1.0;
-        let name = self.ws.dir.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        let name = self.ws.settings.name().or_else(|| Some(self.ws.dir.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+        let name = self.ws.settings.emoji().map_or(name.clone(), |e| format!("{e} {name}"));
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
         ui.painter().text(rect.left_center() + vec2(10.0, -1.0), Align2::LEFT_CENTER, name, theme::semibold(15.0), t.ink);
         r.on_hover_text(self.ws.dir.display().to_string());
@@ -174,18 +176,35 @@ impl Aleph {
             (Icon::Fields, "Properties", Page::Fields),
             (Icon::Trash, "Trash", Page::Trash),
         ] {
+            if self.is_off(match page {
+                Page::Graph => "go.graph",
+                Page::Map => "go.map",
+                _ => "",
+            }) {
+                continue;
+            }
             let on = self.page == page || (on_day && page == Page::Calendar) || (on_tag && page == Page::Tags);
             if entry(ui, &t, i, name, on).clicked() {
                 // The Calendar opens on today, as Aleph's does.
                 self.go(if page == Page::Calendar && !on_day { Page::Day(dates::today()) } else { page });
             }
         }
-        let pins: Vec<Key> = self.ws.roots().into_iter().find(|(p, _)| p == "favorites.org").map_or(vec![], |(_, k)| self.ws.rows(k).map(|k| self.ws.shown(k)).collect());
-        if !pins.is_empty() {
-            ui.add_space(14.0);
-            for pin in pins {
-                let page = self.page_of(pin);
-                if entry(ui, &t, Icon::Dot, &self.ws.title(pin), self.page == page).clicked() {
+        let (count, lists) = self.ws.settings.sidebar();
+        for (id, _) in lists.into_iter().filter(|l| l.1) {
+            let (name, keys): (&str, Vec<Key>) = if id == "pinned" {
+                ("Pinned", self.ws.roots().into_iter().find(|(p, _)| p == "favorites.org").map_or(vec![], |(_, k)| self.ws.rows(k).map(|k| self.ws.shown(k)).collect()))
+            } else {
+                ("Recent", self.recent_ids().iter().filter_map(|i| self.ws.find(i)).filter(|k| !self.ws.is_trashed(*k)).take(count).collect())
+            };
+            if keys.is_empty() {
+                continue;
+            }
+            ui.add_space(12.0);
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+            ui.painter().text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, name, theme::semibold(12.0), t.faint);
+            for key in keys {
+                let page = self.page_of(key);
+                if entry(ui, &t, Icon::Dot, &self.ws.title(key), self.page == page).clicked() {
                     self.go(page);
                 }
             }
@@ -193,8 +212,8 @@ impl Aleph {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             ui.horizontal(|ui| {
                 let quiet = |s: &str| egui::Button::new(egui::RichText::new(s).size(12.0).color(t.muted)).frame(false);
-                if ui.add(quiet(if t.dark { "Light" } else { "Dark" })).clicked() {
-                    self.run("app.theme", ui.ctx());
+                if ui.add(quiet("Settings")).clicked() {
+                    self.run("app.settings", ui.ctx());
                 }
                 if ui.add(quiet("Open folder…")).clicked() {
                     self.choose_folder(ui.ctx());
@@ -264,7 +283,7 @@ impl Aleph {
     pub fn choose_folder(&mut self, ctx: &egui::Context) {
         if let Some(dir) = rfd::FileDialog::new().set_title("Choose a workspace folder").pick_folder() {
             self.open_folder(&dir, ctx);
-            self.keep_settings(ctx);
+            self.keep_settings();
         }
     }
 
@@ -293,7 +312,7 @@ impl Aleph {
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Find"));
         ui.painter().rect_filled(hint, 6.0, if r.hovered() { t.hover } else { t.sunken });
         ui.painter().text(hint.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "Find", FontId::proportional(13.0), t.muted);
-        ui.painter().text(hint.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, crate::actions::keys_here("Ctrl+K"), FontId::proportional(12.0), t.faint);
+        ui.painter().text(hint.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, self.keys_named("app.palette"), FontId::proportional(12.0), t.faint);
         // The view of the page's own list, beside the search.
         if self.page_node().is_some() {
             let at = Rect::from_min_size(hint.left_top() - vec2(66.0, 0.0), vec2(58.0, 26.0));

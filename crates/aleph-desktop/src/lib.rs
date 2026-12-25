@@ -11,6 +11,7 @@ pub mod map;
 pub mod meaning;
 pub mod outline;
 pub mod past;
+pub mod settings;
 pub mod side;
 pub mod text;
 pub mod theme;

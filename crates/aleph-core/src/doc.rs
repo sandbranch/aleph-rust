@@ -86,6 +86,7 @@ pub struct Workspace {
     pub left_out: Vec<String>,
     pub answers: std::cell::RefCell<crate::meaning::Answers>,
     pub(crate) computed: crate::formula::Computed,
+    pub settings: crate::settings::Settings,
 }
 
 /// What a save did.
@@ -167,6 +168,7 @@ impl Workspace {
             left_out: vec![],
             answers: Default::default(),
             computed: Default::default(),
+            settings: Default::default(),
         }
     }
 
@@ -182,6 +184,7 @@ impl Workspace {
 
     pub fn open(dir: &Path) -> io::Result<Self> {
         let mut ws = Self::empty(plain_path(dir.canonicalize()?));
+        ws.settings = crate::settings::Settings::open(&ws.dir);
         if !ws.dir.join("home.org").is_file() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
         }
@@ -425,8 +428,29 @@ impl Workspace {
 
     pub fn tagged(&self, tag: &str) -> Vec<Key> {
         let mut keys: Vec<Key> = self.by_tag.get(tag).into_iter().flatten().copied().collect();
+        if self.day_tag() == Some(tag) {
+            keys.extend(self.days().into_iter().map(|d| d.1));
+            keys.sort();
+            keys.dedup();
+        }
         self.newest_first(&mut keys);
         keys
+    }
+
+    /// The tag Settings gives every day, while it is a live tag. No file has it on the day.
+    pub fn day_tag(&self) -> Option<&str> {
+        let key = self.find(self.settings.calendar_tag("day")?)?;
+        (self.node(key).parent == Some(self.file("tags.org")?.root)).then(|| self.block(key).content.as_str())
+    }
+
+    /// A node's tags, the one its place in the Calendar gives it too.
+    pub fn carried(&self, key: Key) -> impl Iterator<Item = &str> {
+        let own = &self.block(key).tags;
+        let given = self.day_tag().filter(|t| {
+            let up = self.node(key).parent.and_then(|p| self.path_of(p));
+            !own.iter().any(|o| o == t) && up.is_some_and(|p| p.starts_with("calendar/")) && dates::read_day(&self.block(key).content).is_some()
+        });
+        own.iter().map(String::as_str).chain(given)
     }
 
     pub fn tag_color(&self, tag: &str) -> Option<String> {
@@ -1045,7 +1069,7 @@ impl Workspace {
     /// What to look at to notice a change made outside, for another thread to hold.
     pub fn watch(&self) -> Watch {
         let known = self.files.iter().filter_map(|f| Some((f.path.clone(), f.disk?.1))).collect();
-        Watch { dir: self.dir.clone(), known }
+        Watch { dir: self.dir.clone(), known, settings: self.settings.seen }
     }
 
     /// Makes a new workspace in an empty folder.
@@ -1063,6 +1087,7 @@ impl Workspace {
 pub struct Watch {
     dir: PathBuf,
     known: BTreeMap<String, Option<SystemTime>>,
+    settings: Option<SystemTime>,
 }
 
 impl Watch {
@@ -1083,7 +1108,7 @@ impl Watch {
                 }
             }
         }
-        seen != self.known.len()
+        seen != self.known.len() || crate::settings::modified(&self.dir) != self.settings
     }
 }
 
@@ -1095,7 +1120,7 @@ fn plain_path(path: PathBuf) -> PathBuf {
 }
 
 /// Writes a file so that a reader finds the old text or the new one, never a part.
-fn write_whole(at: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_whole(at: &Path, text: &str) -> io::Result<()> {
     let at = at.canonicalize().map_or_else(|_| at.to_path_buf(), plain_path);
     let dir = at.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;

@@ -1,5 +1,6 @@
 //! Aleph's look: the numbers of `packages/desktop/src/styles/tokens.css`.
 
+use aleph_core::settings::Colors;
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Stroke};
 use std::sync::Arc;
 
@@ -7,21 +8,124 @@ pub const BODY: f32 = 15.0;
 pub const LEADING: f32 = 22.5;
 pub const SMALL: f32 = 12.0;
 
-fn oklch(l: f32, c: f32, h: f32) -> Color32 {
+/// Linear red, green and blue, outside 0 to 1 where the screen has no such color.
+fn linear(l: f32, c: f32, h: f32) -> [f32; 3] {
     let (a, b) = (c * h.to_radians().cos(), c * h.to_radians().sin());
     let l_ = (l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
     let m_ = (l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
     let s_ = (l - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
-    let byte = |x: f32| {
+    [
+        4.076_741_7 * l_ - 3.307_711_6 * m_ + 0.230_969_94 * s_,
+        -1.268_438 * l_ + 2.609_757_4 * m_ - 0.341_319_4 * s_,
+        -0.004_196_086_3 * l_ - 0.703_418_6 * m_ + 1.707_614_7 * s_,
+    ]
+}
+
+fn oklch(l: f32, c: f32, h: f32) -> Color32 {
+    let [r, g, b] = linear(l, c, h).map(|x| {
         let x = x.clamp(0.0, 1.0);
         let v = if x <= 0.003_130_8 { 12.92 * x } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 };
         (v * 255.0).round() as u8
-    };
-    Color32::from_rgb(
-        byte(4.076_741_7 * l_ - 3.307_711_6 * m_ + 0.230_969_94 * s_),
-        byte(-1.268_438 * l_ + 2.609_757_4 * m_ - 0.341_319_4 * s_),
-        byte(-0.004_196_086_3 * l_ - 0.703_418_6 * m_ + 1.707_614_7 * s_),
-    )
+    });
+    Color32::from_rgb(r, g, b)
+}
+
+// --- the colors a person can choose, by the rules of Aleph's `appearance-color.ts` ----
+
+const LIGHT_DEPTH: f32 = 0.075;
+const DARK_DEPTH: f32 = 0.05;
+
+/// A gray of the chrome: its lightness and tint in light and in dark, moved as the settings say.
+pub fn chrome(dark: bool, light_l: f32, light_c: f32, dark_l: f32, dark_c: f32, s: Colors) -> Color32 {
+    let m = s.chrome_sat / Colors::default().chrome_sat;
+    if dark { oklch(dark_l - s.chrome_depth * DARK_DEPTH, m * dark_c, s.chrome_hue) } else { oklch(light_l - s.chrome_depth * LIGHT_DEPTH, m * light_c, s.chrome_hue) }
+}
+
+fn shows(l: f32, c: f32, h: f32) -> bool {
+    linear(l, c, h).iter().all(|v| (-1e-5..=1.0 + 1e-5).contains(v))
+}
+
+fn luminance(l: f32, c: f32, h: f32) -> f32 {
+    let [r, g, b] = linear(l, c, h).map(|v| v.clamp(0.0, 1.0));
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+fn ratio(a: f32, b: f32) -> f32 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Where the accent was designed to stand in a theme, and what it must be told from.
+struct Stand {
+    l: f32,
+    scale: f32,
+    turn: f32,
+    /// The luminance of a label on it.
+    on: f32,
+    link: (f32, f32),
+    pages: [f32; 4],
+    more: [f32; 3],
+}
+
+const LIGHT: Stand = Stand { l: 0.475, scale: 1.0, turn: 0.0, on: 1.0, link: (-0.0586, 0.895), pages: [0.977 - LIGHT_DEPTH, 1.0 - LIGHT_DEPTH, 0.9596 - LIGHT_DEPTH, 0.9569 - LIGHT_DEPTH], more: [0.9339 - LIGHT_DEPTH, 0.9514, 0.9218] };
+const DARK: Stand = Stand { l: 0.7008, scale: 0.749, turn: 6.0, on: 0.0075, link: (0.0589, 0.6 / 0.749), pages: [0.1924, 0.2285, 0.1743, 0.2632], more: [0.2968, 0.2693, 0.3057] };
+
+impl Stand {
+    /// Whether an accent can be read on every gray, and a label on it.
+    fn holds(&self, l: f32, c: f32, h: f32) -> bool {
+        let gray = |g: &f32| g * g * g;
+        let lum = luminance(l, c, h);
+        shows(l, c, h) && ratio(lum, self.on) >= 4.6 && self.pages.iter().chain(&self.more).all(|g| ratio(lum, gray(g)) >= 3.1) && {
+            let link = luminance(l + self.link.0, c * self.link.1, h);
+            self.pages.iter().all(|g| ratio(link, gray(g)) >= 4.6)
+        }
+    }
+
+    /// The most color this hue has at any lightness that holds.
+    fn ceiling(&self, h: f32) -> f32 {
+        let mut best = 0.0;
+        for i in 0..=268 {
+            let l = 0.3 + 0.0025 * i as f32;
+            let (mut lo, mut hi) = (0.0f32, 0.5f32);
+            for _ in 0..16 {
+                let mid = f32::midpoint(lo, hi);
+                if shows(l, mid, h) { lo = mid } else { hi = mid }
+            }
+            let mut c = lo * 0.995;
+            while c > best && !self.holds(l, c, h) {
+                c -= 0.004;
+            }
+            best = c.max(best);
+        }
+        best
+    }
+
+    /// The lightness nearest the designed one that holds.
+    fn lightness(&self, c: f32, h: f32) -> f32 {
+        let near = (0..=280).map(|i| 0.0025 * i as f32).find_map(|d| [self.l - d, self.l + d].into_iter().find(|l| (0.3..=0.97).contains(l) && self.holds(*l, c, h)));
+        near.unwrap_or(self.l)
+    }
+}
+
+thread_local! {
+    /// The ceilings by quarter degrees: a strip asks for every hue at each frame.
+    static CEILINGS: std::cell::RefCell<std::collections::HashMap<i32, f32>> = Default::default();
+}
+
+/// The accent in a theme, as lightness, chroma and hue.
+fn accent_parts(dark: bool, s: Colors) -> (f32, f32, f32) {
+    let q = (s.accent_hue * 4.0).round() as i32;
+    let most = CEILINGS.with_borrow_mut(|all| *all.entry(q).or_insert_with(|| LIGHT.ceiling(q as f32 / 4.0).min(DARK.ceiling(q as f32 / 4.0 + DARK.turn) / DARK.scale)));
+    // Never so gray that it could be the muted ink.
+    let ink = (0.0309 + (0.03f32.powi(2) - (0.475f32 - 0.4622).powi(2)).sqrt()).max((0.029 + (0.03f32.powi(2) - (0.7008f32 - 0.7106).powi(2)).sqrt()) / DARK.scale);
+    let least = ink.min(most - 0.02).max(0.05);
+    let at = if dark { &DARK } else { &LIGHT };
+    let (c, h) = ((least + s.accent_sat * (most - least)) * at.scale, s.accent_hue + at.turn);
+    (at.lightness(c, h), c, h)
+}
+
+pub fn accent(dark: bool, s: Colors) -> Color32 {
+    let (l, c, h) = accent_parts(dark, s);
+    oklch(l, c, h)
 }
 
 #[derive(Clone)]
@@ -43,21 +147,28 @@ pub struct Theme {
 
 impl Theme {
     pub fn new(dark: bool) -> Self {
-        let h = 277.0;
+        Self::with(dark, Colors::default())
+    }
+
+    pub fn with(dark: bool, s: Colors) -> Self {
+        let h = s.chrome_hue;
         let pick = |l: Color32, d: Color32| if dark { d } else { l };
+        let gray = |l, lc, d, dc| chrome(dark, l, lc, d, dc, s);
+        let drop = s.chrome_depth * LIGHT_DEPTH;
+        let accent = accent(dark, s);
         Self {
             dark,
-            surface: pick(oklch(1.0, 0.0, h), oklch(0.2285, 0.0136, h)),
-            sunken: pick(oklch(0.9596, 0.0067, h), oklch(0.1743, 0.0105, h)),
-            hover: pick(oklch(0.9569, 0.008, h), oklch(0.2632, 0.0168, h)),
+            surface: gray(1.0, s.chrome_depth * 0.0075, 0.2285, 0.0136),
+            sunken: gray(0.9596, 0.0067, 0.1743, 0.0105),
+            hover: gray(0.9569, 0.008, 0.2632, 0.0168),
             ink: pick(oklch(0.2029, 0.016, h), oklch(0.9366, 0.0121, h)),
             muted: pick(oklch(0.4622, 0.0309, h), oklch(0.7106, 0.029, h)),
-            faint: pick(oklch(0.6488, 0.0312, h), oklch(0.5398, 0.0296, h)),
-            ghost: pick(oklch(0.7797, 0.0227, h), oklch(0.436, 0.028, h)),
-            rule: pick(oklch(0.9245, 0.0121, h), oklch(0.2923, 0.0182, h)),
-            accent: pick(oklch(0.475, 0.189, 272.0), oklch(0.7008, 0.1416, 278.0)),
+            faint: pick(oklch(0.6488 - drop, 0.0312, h), oklch(0.5398, 0.0296, h)),
+            ghost: pick(oklch(0.7797 - drop, 0.0227, h), oklch(0.436, 0.028, h)),
+            rule: gray(0.9245, 0.0121, 0.2923, 0.0182),
+            accent,
             accent_on: pick(Color32::WHITE, Color32::from_rgb(0x14, 0x15, 0x1c)),
-            selection: pick(oklch(0.475, 0.189, 272.0), oklch(0.7008, 0.1416, 278.0)).gamma_multiply(if dark { 0.38 } else { 0.22 }),
+            selection: accent.gamma_multiply(if dark { 0.38 } else { 0.22 }),
             highlight: pick(oklch(0.92, 0.15, 100.0).gamma_multiply(0.8), oklch(0.8, 0.15, 95.0).gamma_multiply(0.32)),
         }
     }
@@ -122,4 +233,28 @@ pub fn install_fonts(ctx: &egui::Context) {
     add("geist-mono", include_bytes!("../assets/fonts/GeistMono-Regular.ttf"), FontFamily::Monospace);
     add("source-serif", include_bytes!("../assets/fonts/SourceSerif4Subhead-Semibold.ttf"), FontFamily::Name("title".into()));
     ctx.set_fonts(f);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Aleph's own `accentColour` answers for the same hues.
+    #[test]
+    fn the_accent_is_alephs() {
+        for (hue, sat, l, c, dark_l, dark_c) in [
+            (272.0, 0.5517, 0.4750, 0.1890, 0.7008, 0.1416),
+            (30.0, 1.0, 0.5575, 0.2235, 0.7008, 0.1674),
+            (100.0, 0.5, 0.4750, 0.0936, 0.7008, 0.0701),
+            (150.0, 0.0, 0.4750, 0.0766, 0.7008, 0.0574),
+            (200.0, 1.0, 0.5250, 0.0892, 0.7008, 0.0668),
+            (330.0, 0.3, 0.4750, 0.1308, 0.7008, 0.0980),
+        ] {
+            let s = Colors { accent_hue: hue, accent_sat: sat, ..Colors::default() };
+            for (dark, l, c) in [(false, l, c), (true, dark_l, dark_c)] {
+                let got = accent_parts(dark, s);
+                assert!((got.0 - l).abs() < 0.003 && (got.1 - c).abs() < 0.001, "{hue} {sat} dark {dark}: {got:?}, Aleph has {l} {c}");
+            }
+        }
+    }
 }

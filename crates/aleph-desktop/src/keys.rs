@@ -132,7 +132,7 @@ impl Aleph {
     // --- events -----------------------------------------------------------------------
 
     pub fn keys(&mut self, ctx: &egui::Context) {
-        if self.asking.is_some() {
+        if self.asking.is_some() || self.settings_take(ctx) {
             return;
         }
         let (events, held) = ctx.input(|i| (i.events.clone(), i.modifiers));

@@ -159,6 +159,22 @@ pub struct Aleph {
     pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
+    /// The Settings window, when it is open.
+    pub pane: Option<crate::settings::Pane>,
+    pub mode: crate::settings::Mode,
+    /// The size chosen with the keys, before the text size of Settings.
+    pub zoom: f32,
+    /// Whether the Graph and the Map are shown.
+    pub shown: (bool, bool),
+    /// How wide a page's text may be.
+    pub column: f32,
+    pub continuous: bool,
+    /// The keys given to actions in Settings.
+    pub given: Vec<(String, Option<String>)>,
+    /// The nodes opened last, by folder, the latest first.
+    pub recent: serde_json::Map<String, serde_json::Value>,
+    /// The day the Calendar should show, and for how many frames yet: heights settle as days are drawn.
+    pub to_day: Option<(NaiveDate, u8)>,
     pub graph_on: Option<Key>,
     pub graph_shows: crate::graph::Shows,
     pub graph_find: String,
@@ -188,7 +204,7 @@ pub struct Aleph {
     pub scroll_top: bool,
     changed_at: Option<f64>,
     pub(crate) now: f64,
-    watch: Arc<Mutex<Watch>>,
+    pub(crate) watch: Arc<Mutex<Watch>>,
     outside: Arc<AtomicBool>,
 }
 
@@ -247,6 +263,15 @@ impl Aleph {
             sidebar_shut: false,
             images: HashMap::new(),
             settings: None,
+            pane: None,
+            mode: if dark { crate::settings::Mode::Dark } else { crate::settings::Mode::Light },
+            zoom: 1.0,
+            shown: (true, true),
+            column: 660.0,
+            continuous: false,
+            given: vec![],
+            recent: Default::default(),
+            to_day: None,
             graph_on: None,
             graph_shows: Default::default(),
             graph_find: String::new(),
@@ -294,6 +319,14 @@ impl Aleph {
     // --- pages ---------------------------------------------------------------------
 
     pub fn go(&mut self, page: Page) {
+        // With continuous scrolling a day is a place on the Calendar's page.
+        let page = match page {
+            Page::Day(d) if self.continuous => {
+                self.to_day = Some((d, 4));
+                Page::Calendar
+            }
+            p => p,
+        };
         // The Graph and the Map take the whole page.
         if matches!(page, Page::Graph | Page::Map) {
             self.focus_pane(false);
@@ -310,6 +343,7 @@ impl Aleph {
     }
 
     fn arrive(&mut self) {
+        self.note_recent();
         self.map_stale();
         self.past = None;
         self.graph = None;
@@ -393,10 +427,10 @@ impl Aleph {
 
     // --- what is kept between runs ------------------------------------------------------
 
-    pub fn keep_settings(&self, ctx: &egui::Context) {
+    pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
-        let zoom = (f64::from(ctx.zoom_factor()) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "dark": self.theme.dark, "zoom": zoom, "folder": self.ws.dir }).to_string();
+        let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "recent": self.recent }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -447,8 +481,32 @@ impl Aleph {
     }
 
     pub fn set_dark(&mut self, dark: bool, ctx: &egui::Context) {
-        self.theme = Theme::new(dark);
-        self.theme.apply(ctx);
+        self.mode = if dark { crate::settings::Mode::Dark } else { crate::settings::Mode::Light };
+        self.apply_look(ctx);
+    }
+
+    /// Puts the page's node first among the last ones opened.
+    fn note_recent(&mut self) {
+        let key = match &self.page {
+            Page::Node(k) if *k != self.ws.home() && !self.ws.is_file(*k) => Some(*k),
+            Page::Tag(t) => self.ws.tag_node(t),
+            _ => None,
+        };
+        let Some(id) = key.and_then(|k| self.ws.id(k)).map(str::to_string) else { return };
+        let mut ids = self.recent_ids();
+        if ids.first() == Some(&id) {
+            return;
+        }
+        ids.retain(|i| *i != id);
+        ids.insert(0, id);
+        ids.truncate(60);
+        self.recent.insert(self.ws.dir.display().to_string(), serde_json::json!(ids));
+        self.keep_settings();
+    }
+
+    pub fn recent_ids(&self) -> Vec<String> {
+        let ids = self.recent.get(&self.ws.dir.display().to_string()).and_then(|v| v.as_array());
+        ids.into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect()
     }
 
     // --- the files -------------------------------------------------------------------
@@ -547,6 +605,8 @@ impl Aleph {
                 if let Ok(mut w) = self.watch.lock() {
                     *w = self.ws.watch();
                 }
+                self.pane = None;
+                self.apply_look(ctx);
             }
             Err(e) => self.say(&e.to_string()),
         }
@@ -642,6 +702,9 @@ impl Aleph {
 
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.now = ctx.input(|i| i.time);
+        if self.mode == crate::settings::Mode::Auto && ctx.system_theme().is_some_and(|s| (s == egui::Theme::Dark) != self.theme.dark) {
+            self.apply_look(ctx);
+        }
         self.tick_index(ctx);
         self.tick_history(self.now);
         if self.unkept.is_some() {
@@ -653,6 +716,7 @@ impl Aleph {
             }
             if self.ws.changed_outside() {
                 self.reload();
+                self.apply_look(ctx);
             }
         }
         if let Some(at) = self.changed_at {
@@ -687,7 +751,7 @@ impl Aleph {
 
     pub fn has_fields(&self, node: Key) -> bool {
         let b = self.ws.block(node);
-        !b.properties.is_empty() || self.ws.node(node).children.iter().any(|k| self.ws.block(*k).kind.as_deref() == Some("properties")) || b.tags.iter().any(|t| !self.ws.tag_fields(t).is_empty())
+        !b.properties.is_empty() || self.ws.node(node).children.iter().any(|k| self.ws.block(*k).kind.as_deref() == Some("properties")) || self.ws.carried(node).any(|t| !self.ws.tag_fields(t).is_empty())
     }
 
     /// Reads the rows again after a change that isn't typing, the caret kept.

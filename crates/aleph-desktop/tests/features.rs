@@ -12,6 +12,8 @@ const FIELDS: &str = ":PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:
 
 const CTRL: Modifiers = Modifiers { alt: false, ctrl: true, shift: false, mac_cmd: false, command: true };
 const CTRL_SHIFT: Modifiers = Modifiers { shift: true, ..CTRL };
+/// Chooses by words, which is Option on a Mac.
+const WORD_SHIFT: Modifiers = if cfg!(target_os = "macos") { Modifiers { shift: true, ..Modifiers::ALT } } else { CTRL_SHIFT };
 
 struct App {
     h: Harness<'static, Aleph>,
@@ -369,7 +371,7 @@ fn a_node_comes_back_on_a_day_and_stands_where_it_is_cloned() {
 #[test]
 fn chosen_words_link_to_a_node_or_are_searched_for() {
     let mut a = App::new();
-    a.at("Figs").text(" from there").key(Modifiers { shift: true, ..CTRL }, K::ArrowLeft);
+    a.at("Figs").text(" from there").key(WORD_SHIFT, K::ArrowLeft);
     a.run("Link to a node").text("pears").press(K::Enter);
     let figs = a.h.state().ws.find("f").unwrap();
     assert_eq!(a.h.state().ws.block(figs).content, "Figs from [[id:p][there]]");
@@ -430,4 +432,115 @@ fn the_folder_read_again_keeps_both_panes() {
     assert_ne!(*a.page(), Page::Node(home), "a bullet with no rows opens its node");
     a.key(CTRL, K::OpenBracket);
     assert_eq!(a.rows().last().unwrap(), "From Emacs");
+}
+
+impl App {
+    fn settings_file(&self) -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(self.dir.path().join(".aleph/settings.json")).unwrap()).unwrap()
+    }
+}
+
+#[test]
+fn settings_change_the_look_at_once_and_are_kept_in_the_workspace() {
+    let mut a = App::new();
+    let light = a.h.state().theme.surface;
+    a.key(CTRL, K::Comma).click("Settings: Appearance").click("Theme: Dark").click("Page width: Wide").click("Text size: Large");
+    assert_eq!(a.settings_file(), serde_json::json!({ "text": { "size": "large", "width": "wide" } }));
+    assert_eq!(a.h.state().column, 900.0);
+    assert!((a.h.ctx.zoom_factor() - 17.0 / 15.0).abs() < 1e-4);
+    assert!(a.h.state().theme.dark && a.h.state().theme.surface != light);
+    // The theme is this computer's, not the workspace's.
+    assert!(a.settings_file().get("theme").is_none());
+    a.press(K::Escape);
+    assert!(a.h.state().pane.is_none());
+}
+
+#[test]
+fn settings_changed_by_another_program_are_taken() {
+    let mut a = App::new();
+    std::fs::create_dir_all(a.dir.path().join(".aleph")).unwrap();
+    std::fs::write(a.dir.path().join(".aleph/settings.json"), r#"{"text":{"size":"small","width":"full"},"name":"Orchard"}"#).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2300));
+    a.h.run_steps(4);
+    assert_eq!(a.h.state().column, f32::INFINITY);
+    assert_eq!(a.h.state().ws.settings.name().as_deref(), Some("Orchard"));
+}
+
+#[test]
+fn an_action_takes_new_keys_and_the_other_loses_them() {
+    let mut a = App::new();
+    a.key(CTRL, K::Comma).click("Settings: Shortcuts").click("Keys of Open to the side").key(CTRL_SHIFT, K::T);
+    assert_eq!(a.settings_file()["shortcuts"], serde_json::json!({ "row.open-to-side": "Shift+Mod+T", "row.add-tag": null }));
+    a.press(K::Escape).at("Pears").key(CTRL_SHIFT, K::T);
+    assert!(a.h.state().at_side, "the new keys run it");
+    // Keys the window holds to stay where they are.
+    a.key(CTRL, K::Comma).click("Settings: Shortcuts").click("Keys of Open to the side").key(CTRL, K::W);
+    assert_eq!(a.settings_file()["shortcuts"]["row.open-to-side"], "Shift+Mod+T");
+    a.click("Reset keys of Open to the side");
+    assert_eq!(a.settings_file()["shortcuts"], serde_json::json!({ "row.add-tag": null }));
+}
+
+#[test]
+fn a_section_turned_off_is_gone_everywhere() {
+    let mut a = App::new();
+    a.key(CTRL, K::Num3);
+    assert_eq!(*a.page(), Page::Graph);
+    a.key(CTRL, K::Comma).click("Settings: Features").click("Turn the Graph on");
+    assert_eq!(*a.page(), Page::Node(a.h.state().ws.home()));
+    a.press(K::Escape).key(CTRL, K::Num3);
+    assert!(a.h.query_by_label("Graph").is_none());
+    assert_ne!(*a.page(), Page::Graph);
+}
+
+#[test]
+fn every_day_carries_the_tag_settings_gives_it_and_no_file_says_so() {
+    let mut a = App::new();
+    let day = aleph_core::dates::today();
+    let k = a.h.state_mut().ws.ensure_day(day);
+    a.h.state_mut().done(None);
+    a.h.state_mut().go(Page::Day(day));
+    a.key(CTRL, K::Comma).click("Settings: Calendar").click("Tag for every day: None").text("fruit").press(K::Enter);
+    assert_eq!(a.settings_file()["calendarTags"]["day"], "tf");
+    let ws = &a.h.state().ws;
+    assert_eq!(ws.fields(k).iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["state"]);
+    assert_eq!(ws.tagged("fruit"), [k]);
+    assert!(ws.block(k).tags.is_empty());
+}
+
+#[test]
+fn with_continuous_scrolling_a_day_is_a_place_on_the_calendars_page() {
+    let mut a = App::new();
+    let day = aleph_core::dates::today();
+    a.key(CTRL, K::Comma).click("Settings: Calendar").click("Scroll continuously").press(K::Escape);
+    a.key(CTRL_SHIFT, K::Num1);
+    a.h.run_steps(6);
+    assert_eq!(*a.page(), Page::Calendar);
+    // Today stands at the top, and its first row makes the day.
+    let label = aleph_core::dates::day_label(day);
+    let y = a.h.get_by_label(&label).rect().top();
+    assert!((40.0..140.0).contains(&y), "today is at {y}");
+    let add = a.h.query_all_by_label("New node").map(|n| n.rect()).find(|r| r.top() > y).unwrap();
+    a.h.get_all_by_label("New node").find(|n| n.rect() == add).unwrap().click();
+    a.h.run_steps(3);
+    a.text("Tide at nine");
+    let ws = &a.h.state().ws;
+    assert_eq!(ws.rows(ws.day(day).unwrap()).map(|k| ws.title(k)).collect::<Vec<_>>(), ["Tide at nine"]);
+}
+
+#[test]
+fn recent_lists_what_was_opened_and_unused_files_are_found() {
+    let mut a = App::new();
+    let (p, q) = (a.h.state().ws.find("p").unwrap(), a.h.state().ws.find("q").unwrap());
+    a.h.state_mut().go(Page::Node(p));
+    a.h.state_mut().go(Page::Node(q));
+    a.h.state_mut().go(Page::Node(p));
+    assert_eq!(a.h.state().recent_ids(), ["p", "q"]);
+    let assets = a.dir.path().join("assets");
+    std::fs::create_dir(&assets).unwrap();
+    std::fs::write(assets.join("Kept.png"), [0; 10]).unwrap();
+    std::fs::write(assets.join("lost.png"), [0; 20]).unwrap();
+    a.h.run_steps(3);
+    a.at("Conference").text(" [[file:assets/kept.png]]");
+    let s = a.h.state().stored();
+    assert_eq!((s.files, s.bytes, s.unused), (2, 30, vec![("lost.png".to_string(), 20)]));
 }

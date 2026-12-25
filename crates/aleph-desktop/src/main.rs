@@ -2,6 +2,7 @@
 
 use aleph_core::Workspace;
 use aleph_desktop::app::Aleph;
+use aleph_desktop::settings::Mode;
 use eframe::egui;
 use std::path::{Path, PathBuf};
 
@@ -49,7 +50,8 @@ fn open(folder: Option<&Path>) -> std::io::Result<Workspace> {
 fn main() -> eframe::Result {
     let settings = own_folder("XDG_CONFIG_HOME", ".config").join("settings.json");
     let kept: serde_json::Value = std::fs::read_to_string(&settings).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-    let mut dark = kept["dark"].as_bool().unwrap_or(false);
+    // Before there was a choice of three, `dark` was kept alone.
+    let mut mode = kept["theme"].as_str().map_or(if kept["dark"] == true { Mode::Dark } else { Mode::Auto }, Mode::named);
     let zoom = kept["zoom"].as_f64().unwrap_or(1.0).clamp(0.5, 3.0) as f32;
     let mut folder = None;
     for arg in std::env::args_os().skip(1) {
@@ -58,7 +60,7 @@ fn main() -> eframe::Result {
                 println!("{USAGE}");
                 return Ok(());
             }
-            Some("--dark") => dark = true,
+            Some("--dark") => mode = Mode::Dark,
             Some(a) if a.starts_with("--") => {
                 eprintln!("There is no option {a}.\n\n{USAGE}");
                 std::process::exit(2);
@@ -78,8 +80,11 @@ fn main() -> eframe::Result {
     eframe::run_native("aleph-rust", options, Box::new(move |cc| {
         // Its own keys for this keep the size between runs.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        cc.egui_ctx.set_zoom_factor(zoom);
-        let mut app = Aleph::new(&cc.egui_ctx, ws, dark);
+        let mut app = Aleph::new(&cc.egui_ctx, ws, false);
+        (app.mode, app.zoom) = (mode, zoom);
+        app.shown = (kept["graph"] != false, kept["map"] != false);
+        app.recent = kept["recent"].as_object().cloned().unwrap_or_default();
+        app.apply_look(&cc.egui_ctx);
         app.settings = Some(settings);
         let data = own_folder("XDG_DATA_HOME", ".local/share");
         app.start_index(&data, &cc.egui_ctx);

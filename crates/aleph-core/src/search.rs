@@ -312,10 +312,10 @@ impl<'a> Test<'a> {
             Rule::Any(r) => r.iter().any(|r| self.ask(r, key)),
             Rule::Not(r) => !self.ask(r, key),
             Rule::Tags { sets, all } => {
-                let has = |set: &Vec<String>| b.tags.iter().any(|t| set.contains(t));
+                let has = |set: &Vec<String>| ws.carried(key).any(|t| set.iter().any(|s| s == t));
                 if *all { sets.iter().all(has) } else { sets.iter().any(has) }
             }
-            Rule::Tagged => !b.tags.is_empty(),
+            Rule::Tagged => ws.carried(key).next().is_some(),
             Rule::Words { words, exact } => {
                 if words.is_empty() {
                     return false;

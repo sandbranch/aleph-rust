@@ -15,7 +15,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use eframe::egui::{self, Align2, CornerRadius, CursorIcon, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 
 const INDENT: f32 = 24.0;
-const COLUMN: f32 = 660.0;
 
 pub enum Item {
     Title,
@@ -24,7 +23,9 @@ pub enum Item {
     Row(Row),
     /// Where a new last row starts.
     Add(Option<Key>, u64, usize),
-    DayHead(NaiveDate, Key),
+    DayHead(NaiveDate, Option<Key>),
+    /// Where a day's first row is made.
+    AddDay(NaiveDate),
     Heading(String),
     /// The rows after it have this value of the field the list is grouped by.
     Group(String, usize),
@@ -299,6 +300,7 @@ pub fn items(app: &Aleph) -> Vec<Item> {
             let day = ws.day(*date);
             let up = day.map_or(0, |k| app.uid(0, k));
             if let Some(k) = day {
+                b.fields(k, 0, up);
                 b.view_chips(k);
                 b.list(k, up, 0, &mut vec![k]);
             }
@@ -308,9 +310,25 @@ pub fn items(app: &Aleph) -> Vec<Item> {
             }
         }
         Page::Calendar => {
-            for (date, key) in ws.days() {
+            let mut days: Vec<(NaiveDate, Option<Key>)> = ws.days().into_iter().map(|(d, k)| (d, Some(k))).collect();
+            if app.continuous {
+                let asked = app.to_day.map(|d| d.0);
+                for d in dates::today().iter_days().take(8).chain(asked) {
+                    if !days.iter().any(|x| x.0 == d) {
+                        days.push((d, None));
+                    }
+                }
+                days.sort_by_key(|d| std::cmp::Reverse(d.0));
+            }
+            for (date, key) in days {
                 b.out.push(Item::DayHead(date, key));
-                b.list(key, app.uid(0, key), 0, &mut vec![key]);
+                if let Some(key) = key {
+                    b.fields(key, 0, app.uid(0, key));
+                    b.list(key, app.uid(0, key), 0, &mut vec![key]);
+                }
+                if app.continuous {
+                    b.out.push(Item::AddDay(date));
+                }
             }
         }
         Page::Library => b.flat(ws.library(), 1),
@@ -342,6 +360,7 @@ struct Acts {
     tick: Option<Key>,
     drop: Option<(Row, Drop)>,
     add: Option<(Option<Key>, u64, usize)>,
+    day: Option<NaiveDate>,
     act: Option<(Act, Pos2)>,
     menu: Option<(Row, Pos2)>,
     choose: Option<(u64, bool)>,
@@ -362,11 +381,12 @@ impl Aleph {
         let to = self.scroll_to.take();
         area.show_viewport(ui, |ui, view| {
             let full = ui.max_rect();
-            let width = COLUMN.min(full.width() - 64.0).max(160.0);
+            let width = self.column.min(full.width() - 64.0).max(160.0);
             let left = full.left() + ((full.width() - width) / 2.0).max(32.0);
             let top = full.top();
             // Room for the first line and the last to stand in the middle.
             let room = if self.writing { view.height() * 0.45 } else { 40.0 };
+            let under = if self.continuous && self.page == Page::Calendar { view.height() - 60.0 } else { room.max(200.0) };
             let mut y = room;
             for (n, item) in items.iter().enumerate() {
                 let id = (item_id(item, n) ^ u64::from(self.at_side) << 63, width as u32);
@@ -380,6 +400,10 @@ impl Aleph {
                 let h = known.unwrap_or(guess);
                 if to.is_some() && matches!(item, Item::Row(r) if Some(r.uid) == to) {
                     ui.scroll_to_rect(Rect::from_min_size(pos2(left, top + y), vec2(width, h)), None);
+                }
+                if matches!((item, self.to_day), (Item::DayHead(d, _), Some((to, _))) if *d == to) {
+                    let r = Rect::from_min_size(pos2(left, top + y), vec2(width, h));
+                    ui.scroll_to_rect_animation(r, Some(egui::Align::Min), egui::style::ScrollAnimation::none());
                 }
                 let editing = matches!((item, &self.edit), (Item::Row(r), Some(e)) if e.row.uid == r.uid && e.scroll);
                 if editing || (y + h >= view.top() - 100.0 && y <= view.bottom() + 100.0) {
@@ -405,8 +429,12 @@ impl Aleph {
                     y += h;
                 }
             }
-            ui.allocate_rect(Rect::from_min_size(full.min, vec2(full.width(), y + room.max(200.0))), Sense::hover());
+            ui.allocate_rect(Rect::from_min_size(full.min, vec2(full.width(), y + under)), Sense::hover());
         });
+        if let Some((d, n)) = self.to_day {
+            self.to_day = (n > 1).then_some((d, n - 1));
+            ui.ctx().request_repaint();
+        }
         let pressed = ui.input(|i| i.pointer.primary_pressed()) && ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| ui.max_rect().contains(p));
         self.act(ui, acts, pressed);
     }
@@ -475,6 +503,7 @@ impl Aleph {
         if let Some((parent, up, depth)) = acts.add {
             let parent = match (parent, &self.page) {
                 (Some(k), _) => k,
+                (None, _) if acts.day.is_some() => self.ws.ensure_day(acts.day.unwrap_or_default()),
                 (None, Page::Day(d)) => {
                     let d = *d;
                     self.ws.ensure_day(d)
@@ -483,7 +512,7 @@ impl Aleph {
             };
             let new = self.ws.insert(parent, usize::MAX, "");
             self.done(None);
-            let up = if up == 0 { self.uid(0, parent) } else { up };
+            let up = if up == 0 || acts.day.is_some() { self.uid(0, parent) } else { up };
             let uid = self.uid(up, new);
             self.edit_row(&Row { uid, key: new, node: new, depth, up, found: false, doc: false, beside: String::new() }, Part::Text, 0);
         }
@@ -589,9 +618,18 @@ impl Aleph {
                 self.chips(ui, &[("Put back".into(), Act::Restore(*key)), ("Delete for good".into(), Act::Gone(*key))], at + vec2(width - 200.0, 4.0), 210.0, acts);
                 h + 16.0
             }
-            Item::DayHead(date, key) => {
+            Item::AddDay(d) => {
+                let up = self.ws.day(*d).map_or(d.to_epoch_days() as u64, |k| self.uid(0, k));
+                let had = acts.add.is_some();
+                let h = self.item(ui, &Item::Add(self.ws.day(*d), up, 0), at, width, acts);
+                if !had && acts.add.is_some() {
+                    acts.day = Some(*d);
+                }
+                h
+            }
+            Item::DayHead(date, _) => {
                 let r = ui.painter().text(at + vec2(0.0, 20.0), Align2::LEFT_TOP, dates::day_label(*date), theme::title(21.0), t.ink);
-                let r = ui.interact(r, Id::new(("day", key, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                let r = ui.interact(r, Id::new(("day", date, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, dates::day_label(*date)));
                 if r.clicked() {
                     acts.page = Some(Page::Day(*date));

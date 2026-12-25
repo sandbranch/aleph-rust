@@ -70,13 +70,14 @@ The frame times are egui's own work and leave out the GPU's.
 
 ## What is here, and what isn't
 
-Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, code with highlighting, quotes, images and attached files, nodes in several places, a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, light and dark.
+Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, code with highlighting, quotes, images and attached files, nodes in several places, a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
 
-Not here: devices in step (and the phone), publishing, trails, embeds and the PDF viewer, a settings page, repeating tasks, the MCP and the API.
+Not here: devices in step (and the phone), publishing, trails, embeds and the PDF viewer, repeating tasks, the MCP and the API.
 
 Simpler than Aleph's:
 
 - **The Map** draws coasts, borders and cities, with no streets. Aleph draws the same vector tiles a browser map does.
+- **Settings** are kept where Aleph keeps them, in `.aleph/settings.json`, and what this app doesn't know there stays as it was. Missing: the decimal comma, spellcheck, recording where a note was made, link previews, and tags for months and years.
 - **History** reads the versions Aleph carries in the folder, and keeps its own beside them on this computer. It writes none into the folder, so the two never write over each other.
 
 Hard parts a real port would meet:
