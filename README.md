@@ -20,7 +20,7 @@ cargo run --release                  # a sample workspace, a copy your edits sta
 cargo run --release -- ~/some/folder # a workspace of your own; try a copy first
 ```
 
-It has only been run on Linux so far. Every part it is made of supports macOS and Windows, but that is not the same as having tried it.
+It has only been built and run on Linux so far. The parts it is made of support macOS and Windows, but that is not the same as having tried it. On a Mac it needs Apple silicon: the runtime for the model comes ready-made for that alone.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds nodes and every action. In a row: `Enter`, `Tab`, `Shift+Tab`, `Ctrl+Shift+Up/Down`, `Alt+Enter` for a note, `@` for a link or a day, `#` for a tag, `[] ` for a task, `=` for a formula, `Ctrl+Enter` to tick a task, `Ctrl+Z` to undo. A click on a bullet folds it, a double click opens it, a right click lists what can be done, a drag moves it.
 
@@ -61,7 +61,7 @@ The frame times are egui's own work and leave out the GPU's.
 
 - **It reads what Aleph reads.** `tools/oracle.mts` runs Aleph's TypeScript parser over Aleph's own test corpus and a file of odd cases, and the Rust reader has to agree on every heading.
 - **It finds what Aleph finds.** `tools/queries.mts` asks Aleph's own search the same questions, views included.
-- **Its formulas come to what Aleph's come to.** All 480 of Aleph's formula corpus are run by both and compared (`tools/formulas.mts`).
+- **Its formulas come to what Aleph's come to.** Of the 480 formulas in Aleph's corpus, 479 are run by both and compared; the last asks about a node the corpus doesn't have (`tools/formulas.mts`).
 - **It keeps every byte it wasn't asked to change.** Headings hold the lines they were read from, and a save joins them again.
 - **Any edits read back.** Random runs of edits: the saved files have to read back as the same outline, and undo has to return the first bytes.
 - **It never writes over another program's change.** Yours goes in a file beside it, and the window says so.
