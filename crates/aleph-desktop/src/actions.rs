@@ -41,6 +41,8 @@ const fn any(id: &'static str, name: &'static str, keys: &'static str) -> Action
 pub const ACTIONS: &[Action] = &[
     row("row.open", "Open the row", "Ctrl+."),
     row("row.open-in-new-tab", "Open in new tab", ""),
+    row("row.open-to-side", "Open to the side", ""),
+    row("row.open-in-main-view", "Open in main view", ""),
     row("row.add-tag", "Add tag", "Ctrl+Shift+T"),
     row("row.add-field", "Add field", "Ctrl+Shift+F"),
     row("row.checkbox", "Add or remove checkbox", "Ctrl+Enter"),
@@ -120,6 +122,7 @@ pub const ACTIONS: &[Action] = &[
     // The keys themselves come as a paste.
     any("app.paste-as-clones", "Paste as clones", "Ctrl+Shift+V"),
     any("app.writing-mode", "Writing mode", ""),
+    any("app.close-side", "Close the side pane", ""),
     any("app.sidebar", "Show or hide the sidebar", "Ctrl+\\"),
     any("app.theme", "Light or dark", ""),
     any("app.larger", "Larger", "Ctrl+="),
@@ -307,6 +310,7 @@ impl Aleph {
 
     /// A page whose node went to the Trash isn't stayed on.
     pub fn leave_gone(&mut self) {
+        self.leave_gone_beside();
         if matches!(self.page, Page::Node(k) if self.ws.get(k).is_none() || self.ws.is_trashed(k)) {
             self.page = Page::Node(self.ws.home());
             self.scroll_top = true;
@@ -396,6 +400,8 @@ impl Aleph {
             "row.language" => b.is_code(),
             "row.show-on-map" => ws.setting(r.node, "GEO").is_some(),
             "row.toggle" | "row.expand" | "row.collapse" => false,
+            "row.open-to-side" => !self.at_side,
+            "row.open-in-main-view" => self.at_side,
             "row.repeat" => self.last.is_some(),
             "row.move-to" | "row.duplicate" | "row.wrap" | "row.indent" | "row.outdent" | "row.move-up" | "row.move-down" => !r.found,
             "row.delete-instance" => !r.found && r.key != r.node,
@@ -492,6 +498,8 @@ impl Aleph {
         match (id, one) {
             ("row.open", Some(r)) => self.go_node(r.node),
             ("row.open-in-new-tab", Some(r)) => self.new_tab(self.page_of(r.node)),
+            ("row.open-to-side", Some(r)) => self.open_to_side(self.page_of(r.node)),
+            ("row.open-in-main-view", Some(r)) => self.open_in_main(self.page_of(r.node)),
             ("row.add-tag", Some(_)) => self.ask(Ask::Tag(rows.iter().map(|r| r.node).collect())),
             ("row.add-field", Some(r)) => self.ask(Ask::Field(r.node)),
             ("row.checkbox", Some(_)) => {
@@ -639,6 +647,7 @@ impl Aleph {
                 }
                 self.open.retain(|u| keep.contains(u) || under.contains(u));
             }
+            ("app.close-side", _) => self.close_side(),
             ("app.new-window", _) => {
                 self.save();
                 let dir = self.ws.dir.clone();
@@ -697,6 +706,7 @@ impl Aleph {
             }
             ("app.palette" | "go.search", _) => self.ask(Ask::Find),
             ("app.new-tab", _) => self.new_tab(Page::Node(self.ws.home())),
+            ("app.close-tab", _) if self.at_side => self.close_side(),
             ("app.close-tab", _) => self.close_tab(self.tab),
             ("app.reopen-tab", _) => {
                 if let Some(p) = self.closed.pop() {

@@ -117,8 +117,11 @@ pub struct Aleph {
     pub ws: Workspace,
     pub theme: Theme,
     pub page: Page,
-    back: Vec<Page>,
-    forward: Vec<Page>,
+    pub(crate) back: Vec<Page>,
+    pub(crate) forward: Vec<Page>,
+    /// The pane without the focus, when the side pane is open, and whether the live one is it.
+    pub other: Option<crate::side::Pane>,
+    pub at_side: bool,
     pub open: HashSet<u64>,
     pub edit: Option<Edit>,
     /// The rows of the last frame, in the order they stand.
@@ -215,6 +218,8 @@ impl Aleph {
             page: page.clone(),
             back: vec![],
             forward: vec![],
+            other: None,
+            at_side: false,
             open: HashSet::new(),
             edit: None,
             rows: vec![],
@@ -273,6 +278,10 @@ impl Aleph {
     pub fn uid(&self, up: u64, key: Key) -> u64 {
         let mut h = DefaultHasher::new();
         up.hash(&mut h);
+        // The same row in both panes is two rows on screen.
+        if self.at_side {
+            1u8.hash(&mut h);
+        }
         // By the node it shows: a row keeps its name when the Library files its node.
         let node = self.ws.shown(key);
         match self.ws.id(node) {
@@ -285,6 +294,10 @@ impl Aleph {
     // --- pages ---------------------------------------------------------------------
 
     pub fn go(&mut self, page: Page) {
+        // The Graph and the Map take the whole page.
+        if matches!(page, Page::Graph | Page::Map) {
+            self.focus_pane(false);
+        }
         self.let_go(&page);
         self.end_edit();
         self.past = None;
@@ -339,6 +352,7 @@ impl Aleph {
     }
 
     pub fn new_tab(&mut self, page: Page) {
+        self.focus_pane(false);
         self.let_go(&page);
         self.park();
         self.tab += 1;
@@ -347,6 +361,7 @@ impl Aleph {
     }
 
     pub fn to_tab(&mut self, i: usize) {
+        self.focus_pane(false);
         if i != self.tab && i < self.tabs.len() {
             self.park();
             self.tab = i;
@@ -468,6 +483,7 @@ impl Aleph {
             Page::Node(k) if k != self.ws.home() => self.ws.id(k).map(str::to_string),
             _ => None,
         };
+        let other = self.other_id();
         let row = self.edit.as_ref().map(|e| (e.row.uid, e.part, e.line.clone()));
         self.keep_version("aleph");
         match Workspace::open(&dir) {
@@ -475,6 +491,7 @@ impl Aleph {
             Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
         }
         self.keep_version("outside");
+        self.find_other(other);
         if let Page::Node(_) = self.page {
             self.page = Page::Node(id.and_then(|id| self.ws.find(&id)).unwrap_or(self.ws.home()));
         }
@@ -503,6 +520,7 @@ impl Aleph {
     }
 
     pub fn open_folder(&mut self, dir: &Path, ctx: &egui::Context) {
+        self.close_side();
         self.save();
         self.keep_version("aleph");
         let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());

@@ -70,9 +70,9 @@ The frame times are egui's own work and leave out the GPU's.
 
 ## What is here, and what isn't
 
-Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, code with highlighting, quotes, images and attached files, nodes in several places, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, light and dark.
+Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, code with highlighting, quotes, images and attached files, nodes in several places, a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, light and dark.
 
-Not here: devices in step (and the phone), publishing, trails, the side pane, embeds and the PDF viewer, a settings page, repeating tasks, the MCP and the API.
+Not here: devices in step (and the phone), publishing, trails, embeds and the PDF viewer, a settings page, repeating tasks, the MCP and the API.
 
 Simpler than Aleph's:
 

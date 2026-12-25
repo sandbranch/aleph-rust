@@ -389,3 +389,45 @@ fn writing_mode_leaves_the_page_alone_and_escape_ends_it() {
     a.click("Bullet of Pears").at("Apples").run("Collapse all but this branch");
     assert_eq!(a.rows(), ["Pears", "Apples", "Figs and dates", "Quinces"]);
 }
+
+#[test]
+fn a_node_opens_to_the_side_and_each_pane_keeps_its_own_way() {
+    let mut a = App::new();
+    let (home, pears) = (a.h.state().ws.home(), a.h.state().ws.find("p").unwrap());
+    a.at("Pears").run("Open to the side");
+    assert!(a.h.state().at_side);
+    assert_eq!((a.page().clone(), a.rows()), (Page::Node(pears), vec!["Conference".to_string()]));
+    // An edit in one shows in the other.
+    a.at("Conference").text(" at sea").press(K::Escape);
+    a.click("Bullet of Pears");
+    assert!(!a.h.state().at_side, "a press in the main view takes the focus back");
+    assert_eq!(*a.page(), Page::Node(home));
+    assert_eq!(a.rows(), ["Pears", "\tConference at sea", "Apples", "Figs", "Quinces"]);
+    assert_eq!(a.h.query_all_by_label("Conference at sea").count(), 2);
+    // The sidebar changes the main view, and the pane stays.
+    a.click("Library");
+    assert_eq!(*a.page(), Page::Library);
+    assert!(a.h.state().has_side());
+    // A page that goes takes the pane with it, and undo is safe with it open.
+    a.click("Notebook").at("Pears").run("Delete block");
+    assert!(!a.h.state().has_side());
+    a.key(CTRL, K::Z);
+    a.at("Pears").run("Open to the side").key(CTRL, K::W);
+    assert!(!a.h.state().has_side() && !a.h.state().at_side);
+}
+
+#[test]
+fn the_folder_read_again_keeps_both_panes() {
+    let mut a = App::new();
+    a.at("Pears").run("Open to the side").at("Conference");
+    std::fs::write(a.dir.path().join("home.org"), format!("{HOME}* From Emacs\n")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2300));
+    a.h.run_steps(4);
+    let (home, pears) = (a.h.state().ws.home(), a.h.state().ws.find("p").unwrap());
+    assert_eq!(*a.page(), Page::Node(pears));
+    assert_eq!(a.h.state().edit.as_ref().map(|e| e.line.raw()), Some("Conference".into()));
+    a.click("Bullet of Apples");
+    assert_ne!(*a.page(), Page::Node(home), "a bullet with no rows opens its node");
+    a.key(CTRL, K::OpenBracket);
+    assert_eq!(a.rows().last().unwrap(), "From Emacs");
+}

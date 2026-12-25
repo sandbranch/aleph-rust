@@ -355,7 +355,7 @@ impl Aleph {
         self.rows = items.iter().filter_map(|i| if let Item::Row(r) = i { Some(r.clone()) } else { None }).collect();
         self.caret_at = None;
         let mut acts = Acts::default();
-        let mut area = egui::ScrollArea::vertical().auto_shrink(false).id_salt("page");
+        let mut area = egui::ScrollArea::vertical().auto_shrink(false).id_salt(("page", self.at_side));
         if std::mem::take(&mut self.scroll_top) {
             area = area.vertical_scroll_offset(0.0);
         }
@@ -369,7 +369,7 @@ impl Aleph {
             let room = if self.writing { view.height() * 0.45 } else { 40.0 };
             let mut y = room;
             for (n, item) in items.iter().enumerate() {
-                let id = (item_id(item, n), width as u32);
+                let id = (item_id(item, n) ^ u64::from(self.at_side) << 63, width as u32);
                 let guess = match item {
                     Item::Title => 60.0,
                     Item::DayHead(..) | Item::Heading(_) => 50.0,
@@ -490,8 +490,18 @@ impl Aleph {
         if let Some((row, place)) = acts.drop {
             self.drop_row(&row, place, ui.input(|i| i.modifiers.alt));
         }
-        if ui.input(|i| i.pointer.any_released() || i.key_pressed(egui::Key::Escape)) {
-            self.drag = None;
+        // A link opens in the other pane with Shift, and in a new tab with Ctrl.
+        let m = ui.input(|i| i.modifiers);
+        if let Some(Target::Node(id)) = &acts.follow
+            && (m.shift || m.command)
+            && let Some(k) = self.ws.find(id)
+        {
+            let page = self.page_of(k);
+            return match (m.shift, self.at_side) {
+                (false, _) => self.new_tab(page),
+                (true, true) => self.open_in_main(page),
+                (true, false) => self.open_to_side(page),
+            };
         }
         if let Some(target) = acts.follow {
             self.follow(&target, ui.ctx());
@@ -513,7 +523,7 @@ impl Aleph {
             Item::Add(parent, up, depth) => {
                 let at = at + vec2(*depth as f32 * INDENT, 0.0);
                 let rect = Rect::from_min_size(at, vec2(width - *depth as f32 * INDENT, 27.5));
-                let r = ui.interact(rect, Id::new(("add", up)), Sense::click()).on_hover_cursor(CursorIcon::Text);
+                let r = ui.interact(rect, Id::new(("add", up, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::Text);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "New node"));
                 let c = at + vec2(10.0, 13.75);
                 let s = Stroke::new(1.3, if r.hovered() { t.accent } else { t.ghost });
@@ -531,7 +541,7 @@ impl Aleph {
             Item::Chips(chips) => self.chips(ui, chips, at + vec2(0.0, 2.0), width, acts) + 10.0,
             Item::FieldLine(key, name, kind) => {
                 let rect = Rect::from_min_size(at, vec2(width, 30.0));
-                let r = ui.interact(rect, Id::new(("field line", key)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                let r = ui.interact(rect, Id::new(("field line", key, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, name));
                 if r.hovered() {
                     ui.painter().rect_filled(rect.expand2(vec2(8.0, 0.0)), 5.0, t.hover);
@@ -553,7 +563,7 @@ impl Aleph {
                         (x, y) = (left, y + 32.0);
                     }
                     let rect = Rect::from_min_size(pos2(x, y), vec2(g.size().x + 20.0, 30.0));
-                    let r = ui.interact(rect, Id::new(("tab", list, uid)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                    let r = ui.interact(rect, Id::new(("tab", list, uid, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                     r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, name));
                     let line = if on { t.accent } else if r.hovered() { t.ghost } else { t.rule };
                     ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(if on { 2.0 } else { 1.0 }, line));
@@ -581,7 +591,7 @@ impl Aleph {
             }
             Item::DayHead(date, key) => {
                 let r = ui.painter().text(at + vec2(0.0, 20.0), Align2::LEFT_TOP, dates::day_label(*date), theme::title(21.0), t.ink);
-                let r = ui.interact(r, Id::new(("day", key)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                let r = ui.interact(r, Id::new(("day", key, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, dates::day_label(*date)));
                 if r.clicked() {
                     acts.page = Some(Page::Day(*date));
@@ -660,7 +670,7 @@ impl Aleph {
             None => {
                 let g = ui.painter().layout(name.clone(), theme::title(29.0), t.ink, width);
                 h = h.max(g.size().y);
-                let r = ui.interact(Rect::from_min_size(pos2(at.x, y), g.size()), Id::new("title"), Sense::hover());
+                let r = ui.interact(Rect::from_min_size(pos2(at.x, y), g.size()), Id::new(("title", self.at_side)), Sense::hover());
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
                 let right = pos2(at.x + g.size().x + 12.0, y + 20.0);
                 ui.painter().galley(pos2(at.x, y), g, t.ink);
@@ -684,7 +694,7 @@ impl Aleph {
         for (name, day) in [("Previous day", d.pred_opt()), ("Today", Some(dates::today())), ("Next day", d.succ_opt())] {
             let g = ui.painter().layout_no_wrap(name.into(), FontId::proportional(13.0), t.ink);
             let rect = Rect::from_min_size(pos2(x, at.y), g.size() + vec2(24.0, 12.0));
-            let r = ui.interact(rect, Id::new(("step", name)), Sense::click());
+            let r = ui.interact(rect, Id::new(("step", name, self.at_side)), Sense::click());
             r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
             ui.painter().rect(rect, 6.0, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
             ui.painter().galley(rect.min + vec2(12.0, 6.0), g, t.ink);
@@ -725,7 +735,7 @@ impl Aleph {
             if x + g.size().x > at.x + width {
                 break;
             }
-            let r = ui.interact(Rect::from_min_size(pos2(x, at.y), g.size()), Id::new(("crumb", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let r = ui.interact(Rect::from_min_size(pos2(x, at.y), g.size()), Id::new(("crumb", i, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             x += g.size().x;
             ui.painter().galley(r.rect.min, g, t.muted);
             if r.clicked() {

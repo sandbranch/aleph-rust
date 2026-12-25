@@ -80,6 +80,7 @@ impl Aleph {
     }
 
     pub fn open_history(&mut self, node: Key) {
+        self.focus_pane(false);
         self.end_edit();
         let Some(id) = self.ws.id(node).map(str::to_string) else { return };
         if self.ws.is_dirty() {

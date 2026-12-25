@@ -114,24 +114,34 @@ impl Aleph {
         let side = egui::Frame::new().fill(t.surface).inner_margin(egui::Margin::symmetric(8, 12));
         let writing = self.writing && !matches!(self.page, Page::Graph | Page::Map) && self.past.is_none();
         if !self.sidebar_shut && !writing {
-            egui::Panel::left("sidebar").exact_size(220.0).resizable(false).frame(side).show_separator_line(true).show(ui, |ui| self.sidebar(ui));
+            egui::Panel::left("sidebar").exact_size(220.0).resizable(false).frame(side).show_separator_line(true).show(ui, |ui| self.in_pane(false, ui, |s, ui| s.sidebar(ui)));
+        }
+        // Drawn before the page, so the page takes what is left.
+        if self.has_side() && !writing {
+            egui::Panel::right("side").default_size(420.0).size_range(320.0..=760.0).frame(egui::Frame::new().fill(t.surface)).show(ui, |ui| self.in_pane(true, ui, |s, ui| s.side_pane(ui)));
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.surface)).show(ui, |ui| {
-            if !writing {
-                self.tab_strip(ui);
-                self.bar(ui);
-            }
-            self.past_bar(ui);
-            if self.past.is_some() {
-                self.past_page(ui);
-            } else if self.page == Page::Graph {
-                self.graph_page(ui);
-            } else if self.page == Page::Map {
-                self.map_page(ui);
-            } else {
-                self.outline(ui);
-            }
+            self.in_pane(false, ui, |s, ui| {
+                if !writing {
+                    s.tab_strip(ui);
+                    s.bar(ui);
+                }
+                s.past_bar(ui);
+                if s.past.is_some() {
+                    s.past_page(ui);
+                } else if s.page == Page::Graph {
+                    s.graph_page(ui);
+                } else if s.page == Page::Map {
+                    s.map_page(ui);
+                } else {
+                    s.outline(ui);
+                }
+            });
         });
+        // Let go only now: either pane may be where the row was dropped.
+        if ui.input(|i| i.pointer.any_released() || i.key_pressed(egui::Key::Escape)) {
+            self.drag = None;
+        }
         self.offer_list(ui);
         self.ask_box(&ctx);
         if let Some((text, until)) = &self.notice {
