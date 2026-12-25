@@ -8,9 +8,9 @@ use crate::text::Written;
 use crate::theme::{self, Theme};
 use aleph_core::doc::{Saved, Watch};
 use aleph_core::inline::Target;
-use aleph_core::line::Line;
+use aleph_core::line::{Atom, Line};
 use aleph_core::org::Task;
-use aleph_core::{Key, Workspace, dates, search};
+use aleph_core::{Key, Workspace, dates, formula, search};
 use chrono::NaiveDate;
 use eframe::egui::{self, Event, ImeEvent, Key as K, Modifiers, Pos2};
 use std::collections::{HashMap, HashSet};
@@ -98,6 +98,10 @@ pub enum Offer {
     Day(NaiveDate),
     NewPage(String),
     Tag(String),
+    /// A property, for a formula to read.
+    Field(Key),
+    /// A function's name and what it does.
+    Call(&'static str, &'static str),
 }
 
 pub struct Aleph {
@@ -635,7 +639,8 @@ impl Aleph {
         }
         self.selected.clear();
         let b = self.ws.block(row.node);
-        let mut line = Line::new(if part == Part::Note { &b.note } else { &b.content });
+        let formula = b.kind.as_deref() == Some("formula");
+        let mut line = Line::new(&if part == Part::Note { b.note.clone() } else if formula { b.content.replace('\u{200B}', "") } else { b.content.clone() });
         line.place(caret, false);
         self.edit = Some(Edit {
             row: row.clone(),
@@ -692,6 +697,12 @@ impl Aleph {
             self.ws.set_task(node, Some(Task::Todo));
             return self.done(None);
         }
+        // `=` typed first, or after a name, begins a formula; without its `=` it is text again.
+        let formula = before.kind.as_deref() == Some("formula");
+        if (plain && before.task.is_none() && formula::begins(&raw)) || (formula && (!raw.contains('=') || raw.starts_with("=="))) {
+            self.ws.set_setting(node, "KIND", (!formula).then_some("formula"));
+        }
+        let raw = if self.ws.block(node).kind.as_deref() == Some("formula") { formula::stored(&raw) } else { raw };
         self.ws.set_text(node, &raw);
         // Text that ends as tags do (`:a:`) was read as tags: the line shows what the file now says.
         let after = self.ws.block(node).clone();
@@ -708,6 +719,10 @@ impl Aleph {
         if e.shut || e.part != Part::Text || self.ws.block(e.row.node).is_code() {
             return None;
         }
+        let formula = self.is_formula(e.row.node);
+        if formula && let Some(out) = self.formula_offers(&e.line) {
+            return (!out.1.is_empty()).then_some(out);
+        }
         if let Some((from, typed)) = e.line.trigger('@') {
             let mut out: Vec<Offer> = vec![];
             if typed.is_empty() {
@@ -720,7 +735,7 @@ impl Aleph {
             }
             return Some((from, out));
         }
-        let (from, typed) = e.line.trigger('#')?;
+        let (from, typed) = e.line.trigger('#').filter(|_| !formula)?;
         if typed.contains(char::is_whitespace) {
             return None;
         }
@@ -731,6 +746,44 @@ impl Aleph {
             out.push(Offer::Tag(name));
         }
         (!out.is_empty()).then_some((from, out))
+    }
+
+    pub fn is_formula(&self, node: Key) -> bool {
+        self.ws.get(node).is_some_and(|n| n.block.kind.as_deref() == Some("formula"))
+    }
+
+    /// In a formula: properties after `[@` or `[`, and functions by their first letters.
+    fn formula_offers(&self, line: &Line) -> Option<(usize, Vec<Offer>)> {
+        let at = line.atoms()[..line.caret].iter().rposition(|a| *a == Atom::Char('['));
+        if let Some(at) = at {
+            let own = line.atoms().get(at + 1) == Some(&Atom::Char('@'));
+            let from = at + 1 + usize::from(own);
+            let typed: Option<String> = line.atoms()[from.min(line.caret)..line.caret].iter().map(|a| if let Atom::Char(c) = a { Some(*c) } else { None }).collect();
+            if let Some(typed) = typed.filter(|t| !t.contains(']')) {
+                let low = search::fold(typed.trim());
+                let fields = self.ws.definitions().into_iter().filter(|d| search::fold(&d.name).contains(&low)).take(8).map(|d| Offer::Field(d.key)).collect();
+                return Some((from, fields));
+            }
+        }
+        let (from, typed) = line.word()?;
+        if from == 0 || line.atoms()[..from].iter().filter(|a| **a == Atom::Char('"')).count() % 2 == 1 || !line.atoms()[..from].contains(&Atom::Char('=')) {
+            return None;
+        }
+        let up = typed.to_uppercase();
+        let words = [
+            ("THIS", "This formula’s node"),
+            ("CHILDREN", "This formula’s children"),
+            ("ABOVE", "The siblings above this formula"),
+            ("PARENT", "This formula’s parent"),
+            ("SIBLINGS", "The nodes beside this formula"),
+            ("ANCESTORS", "Every node above this formula, nearest first"),
+        ];
+        let calls = formula::functions::SIGNATURES.iter().map(|s| (s.name, s.words)).chain([
+            ("LET", "Names a value, so a formula can use it more than once"),
+            ("ANCESTOR", "Finds a node above this formula, by a count of levels or a tag"),
+        ]);
+        let out = words.into_iter().chain(calls).filter(|(n, _)| n.starts_with(&up) && *n != up).take(8).map(|(n, w)| Offer::Call(n, w)).collect();
+        Some((from, out))
     }
 
     pub fn take(&mut self, from: usize, offer: Offer) {
@@ -745,6 +798,11 @@ impl Aleph {
             Offer::NewPage(name) => {
                 let page = self.ws.new_page(&name);
                 self.ws.link_to(page)
+            }
+            Offer::Field(k) => self.ws.link_to(k) + "]",
+            Offer::Call(name, _) => {
+                let word = matches!(name, "THIS" | "CHILDREN" | "ABOVE" | "PARENT" | "SIBLINGS" | "ANCESTORS");
+                if word { name.to_string() } else { format!("{name}(") }
             }
             Offer::Tag(tag) => {
                 // The text loses the name typed before the tag files the node.

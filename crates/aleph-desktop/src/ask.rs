@@ -200,6 +200,7 @@ impl Aleph {
                     "row.unpin" => pinned,
                     "row.turn-into-code" => !b.is_code(),
                     "row.turn-into-search" => !b.is_search(),
+                    "row.turn-into-formula" => b.kind.as_deref() != Some("formula"),
                     "row.turn-into-text" => b.kind.is_some(),
                     "row.language" => b.is_code(),
                     "row.toggle" | "row.expand" | "row.collapse" => false,

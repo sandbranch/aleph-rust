@@ -8,8 +8,10 @@ rust-version.workspace = true
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+fancy-regex = "0.17"
 getrandom = "0.3"
 serde_json = "1"
+stacker = "0.1"
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1"
 

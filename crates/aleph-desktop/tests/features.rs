@@ -239,3 +239,22 @@ fn every_page_draws() {
         assert_eq!(*a.page(), page);
     }
 }
+
+#[test]
+fn a_formula_is_typed_and_worked_out_as_you_go() {
+    let mut a = App::new();
+    a.at("Apples").press(K::Enter);
+    for t in ["=", "S", "U"] {
+        a.text(t);
+    }
+    // The function is offered, and Enter takes it.
+    a.press(K::Enter);
+    a.text("2*3;").text("4)");
+    assert!(a.file("home.org").contains("* =SUM(2*3;4)\n"), "{}", a.file("home.org"));
+    assert!(a.file("home.org").contains(":KIND: formula"));
+    a.press(K::Escape);
+    assert!(a.rows().contains(&"10".to_string()), "{:?}", a.rows());
+    // Its text comes back to edit, and without its = it is a row like any other.
+    a.at("10").key(CTRL, K::A).text("plain");
+    assert!(!a.file("home.org").contains(":KIND: formula"));
+}

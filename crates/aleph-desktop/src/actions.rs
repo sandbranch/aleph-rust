@@ -39,6 +39,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.unpin", "Unpin from sidebar", ""),
     row("row.turn-into-code", "Turn into code block", ""),
     row("row.turn-into-search", "Turn into search node", ""),
+    row("row.turn-into-formula", "Turn into formula", ""),
     row("row.turn-into-text", "Turn into text", ""),
     row("row.language", "Language…", ""),
     row("row.show-in-graph", "Show in graph", ""),
@@ -389,10 +390,11 @@ impl Aleph {
                 self.ws.toggle_pin(r.node);
                 self.done(None);
             }
-            ("row.turn-into-code" | "row.turn-into-search" | "row.turn-into-text", Some(_)) => {
+            ("row.turn-into-code" | "row.turn-into-search" | "row.turn-into-formula" | "row.turn-into-text", Some(_)) => {
                 let kind = match id {
                     "row.turn-into-code" => Some("code"),
                     "row.turn-into-search" => Some("search"),
+                    "row.turn-into-formula" => Some("formula"),
                     _ => None,
                 };
                 for r in &rows {

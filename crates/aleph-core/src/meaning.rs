@@ -52,7 +52,7 @@ impl Workspace {
     }
 
     /// Whether a heading is a field's value, standing right under the field.
-    fn held_by_field(&self, key: Key) -> bool {
+    pub(crate) fn held_by_field(&self, key: Key) -> bool {
         let kind = |k: Option<Key>| k.and_then(|k| Some((k, self.node(k).parent?)));
         kind(self.node(key).parent).is_some_and(|(_, p)| self.block(p).kind.as_deref() == Some("properties"))
     }

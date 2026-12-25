@@ -348,7 +348,7 @@ impl<'a> Test<'a> {
 }
 
 /// A task's `CLOSED:` time.
-fn closed(ws: &Workspace, key: Key) -> Option<NaiveDateTime> {
+pub fn closed(ws: &Workspace, key: Key) -> Option<NaiveDateTime> {
     if ws.block(key).task != Some(Task::Done) {
         return None;
     }

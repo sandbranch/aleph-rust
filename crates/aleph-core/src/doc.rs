@@ -84,6 +84,7 @@ pub struct Workspace {
     /// Files in the folder the layout doesn't name. Never written.
     pub left_out: Vec<String>,
     pub answers: std::cell::RefCell<crate::meaning::Answers>,
+    pub(crate) computed: crate::formula::Computed,
 }
 
 /// What a save did.
@@ -164,6 +165,7 @@ impl Workspace {
             redo: vec![],
             left_out: vec![],
             answers: Default::default(),
+            computed: Default::default(),
         };
         if !ws.dir.join("home.org").is_file() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
@@ -370,7 +372,7 @@ impl Workspace {
         if let Some(d) = dates::read_day(&b.content) {
             return dates::day_label(d);
         }
-        if b.is_code() { b.content.lines().next().unwrap_or("").to_string() } else { inline::plain(&b.content) }
+        if b.is_code() { b.content.lines().next().unwrap_or("").to_string() } else { inline::plain(&self.shown_text(self.shown(key))) }
     }
 
     pub fn path_to(&self, key: Key) -> Vec<Key> {
@@ -479,6 +481,7 @@ impl Workspace {
     fn touch(&mut self, key: Key) {
         let now = self.nodes[key.0 as usize].clone();
         self.step.before.entry(key).or_insert(now);
+        self.computed.clear();
     }
 
     /// Ends a step: what changed since the last one is undone together.
@@ -529,6 +532,7 @@ impl Workspace {
     }
 
     fn swap(&mut self, step: Step) -> Step {
+        self.computed.clear();
         let mut back = Step::default();
         for (key, node) in step.before {
             back.before.insert(key, std::mem::replace(&mut self.nodes[key.0 as usize], node));

@@ -54,6 +54,9 @@ impl Workspace {
         let (first, rest) = said.split_once('\n').unwrap_or((&said, ""));
         self.rewrite(key, Some(org::write_heading(first, b.task, &b.tags)), self.node(key).body.clone());
         self.set_note(key, rest);
+        if kind == Some("formula") && crate::formula::parse::split(first).is_none() {
+            self.set_text(key, &format!("={first}"));
+        }
         if kind == Some("search") {
             let text = inline::plain(first);
             let filter = if text.trim().is_empty() { Value::Null } else { json!({ "kind": "text", "text": text, "exact": false }) };

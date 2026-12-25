@@ -19,7 +19,8 @@ const COLUMN: f32 = 660.0;
 
 pub enum Item {
     Title,
-    Field(Key, usize, u64, Field),
+    /// The last says whether a formula, or the node itself, sets it.
+    Field(Key, usize, u64, Field, bool),
     Row(Row),
     /// Where a new last row starts.
     Add(Option<Key>, u64, usize),
@@ -54,7 +55,7 @@ struct Build<'a> {
 impl Build<'_> {
     fn fields(&mut self, node: Key, depth: usize, uid: u64) {
         if self.app.has_fields(node) {
-            self.out.extend(self.ws.fields(node).into_iter().map(|f| Item::Field(node, depth, uid, f)));
+            self.out.extend(self.ws.shown_fields(node).into_iter().map(|(f, set)| Item::Field(node, depth, uid, f, set)));
         }
     }
 
@@ -473,7 +474,7 @@ impl Aleph {
         match item {
             Item::Title => self.title(ui, at, width, acts),
             Item::Row(row) => self.draw_row(ui, row, at, width, acts),
-            Item::Field(node, depth, uid, field) => self.field(ui, *node, *uid, field, at + vec2(*depth as f32 * INDENT + if *depth > 0 { 0.0 } else { 2.0 }, 1.0), at.x + width, acts),
+            Item::Field(node, depth, uid, field, set) => self.field(ui, *node, *uid, (field, *set), at + vec2(*depth as f32 * INDENT + if *depth > 0 { 0.0 } else { 2.0 }, 1.0), at.x + width, acts),
             Item::Add(parent, up, depth) => {
                 let at = at + vec2(*depth as f32 * INDENT, 0.0);
                 let rect = Rect::from_min_size(at, vec2(width - *depth as f32 * INDENT, 27.5));
@@ -796,6 +797,21 @@ impl Aleph {
         if b.is_code() {
             (tag_x, tag_y) = (text_x, y);
         }
+        if self.is_formula(row.node) {
+            let editing = self.is_editing(row.uid, Part::Text);
+            let wrong = self.ws.formula_error(row.node);
+            let said = match wrong {
+                Some(w) => Some(w.to_string()),
+                None if editing => Some(format!("= {}", self.ws.value_of(row.node).show())),
+                None => None,
+            };
+            if let Some(s) = said {
+                let g = ui.painter().layout(s, FontId::proportional(13.0), t.muted, room);
+                let h = g.size().y;
+                ui.painter().galley(pos2(text_x, y), g, t.muted);
+                y += h + 3.0;
+            }
+        }
         for tag in &b.tags {
             let w = ui.painter().layout_no_wrap(tag.replace('_', " "), FontId::proportional(12.0), t.ink).size().x + 26.0;
             if tag_x + w > text_x + room && tag_x > text_x {
@@ -911,9 +927,11 @@ impl Aleph {
             return self.editor(ui, look, at, width, acts);
         }
         let language = self.language(row.node).filter(|_| look.mono);
+        // Its formulas read as what they come to.
+        let shown = if matches!(part, Part::Text | Part::Title) && language.is_none() && !self.ws.is_file(row.node) { self.ws.shown_text(row.node).into_owned() } else { raw.to_string() };
         let read = match &language {
             Some(l) => text::read_code(ui, &t, raw, look, width, l),
-            None => text::read(ui, &t, raw, look, width, &|id| self.ws.find(id).map(|k| self.ws.title(k))),
+            None => text::read(ui, &t, &shown, look, width, &|id| self.ws.find(id).map(|k| self.ws.title(k))),
         };
         let size = read.galley.size();
         let id = Id::new(("words", row.uid, part as u8));
@@ -1026,6 +1044,8 @@ impl Aleph {
                         Offer::Node(k) => (self.ws.title(*k), self.ws.node(*k).parent.map_or(String::new(), |p| self.crumb(p))),
                         Offer::Day(d) => (dates::day_label(*d), "Day".into()),
                         Offer::NewPage(name) => (format!("New node “{name}”"), String::new()),
+                        Offer::Field(k) => (self.ws.title(*k), "Property".into()),
+                        Offer::Call(name, words) => (name.to_string(), words.to_string()),
                         Offer::Tag(tag) => (format!("#{}", tag.replace('_', " ")), String::new()),
                     };
                     if crate::chrome::choice(ui, &t, &name, &hint, i == picked).clicked() {
@@ -1069,7 +1089,7 @@ impl Aleph {
 
     /// One field of a node: its name, and its values to follow or to change.
     #[allow(clippy::too_many_arguments)]
-    fn field(&self, ui: &Ui, node: Key, uid: u64, field: &Field, at: Pos2, right: f32, acts: &mut Acts) -> f32 {
+    fn field(&self, ui: &Ui, node: Key, uid: u64, (field, set): (&Field, bool), at: Pos2, right: f32, acts: &mut Acts) -> f32 {
         let t = &self.theme;
         let id = field.def.clone().unwrap_or_else(|| field.name.clone());
         let mut job = egui::text::LayoutJob::simple_singleline(field.name.clone(), FontId::proportional(13.0), t.faint);
@@ -1103,6 +1123,7 @@ impl Aleph {
             if r.clicked() {
                 match r.interact_pointer_pos().and_then(|p| read.link_at(p - origin)) {
                     Some(target) => acts.follow = Some(target.clone()),
+                    None if set => {}
                     None => acts.act = Some((Act::Ask(Ask::Value(node, id.clone())), origin + vec2(0.0, 20.0))),
                 }
             }
@@ -1110,10 +1131,10 @@ impl Aleph {
             ui.painter().galley(origin, read.galley, t.ink);
         }
         if y == at.y {
-            ui.painter().text(pos2(x, y + 2.0), Align2::LEFT_TOP, "Empty", FontId::proportional(13.0), t.ghost);
+            ui.painter().text(pos2(x, y + 2.0), Align2::LEFT_TOP, if set { "Nothing yet" } else { "Empty" }, FontId::proportional(13.0), t.ghost);
             y += 22.0;
         }
-        if area.clicked() {
+        if area.clicked() && !set {
             acts.act = Some((Act::Ask(Ask::Value(node, id)), pos2(x, y)));
         }
         y - at.y + 2.0
@@ -1204,7 +1225,7 @@ impl Aleph {
 fn item_id(item: &Item, n: usize) -> u64 {
     match item {
         Item::Row(r) => r.uid,
-        Item::Field(_, _, uid, f) => {
+        Item::Field(_, _, uid, f, _) => {
             let mut h = DefaultHasher::new();
             (uid, &f.name, f.values.len()).hash(&mut h);
             h.finish()

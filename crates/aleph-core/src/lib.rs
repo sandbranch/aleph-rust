@@ -4,6 +4,7 @@
 pub mod dates;
 pub mod doc;
 pub mod fields;
+pub mod formula;
 pub mod inline;
 pub mod line;
 pub mod meaning;

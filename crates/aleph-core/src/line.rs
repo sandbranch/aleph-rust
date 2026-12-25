@@ -210,6 +210,15 @@ impl Line {
         None
     }
 
+    /// The word being typed at the caret, for a formula's functions.
+    pub fn word(&self) -> Option<(usize, String)> {
+        let word = |a: &Atom| matches!(a, Atom::Char(c) if c.is_alphabetic());
+        let from = (0..self.caret).rev().take_while(|i| word(&self.atoms[*i])).last()?;
+        let after = self.atoms.get(self.caret).is_some_and(|a| word(a) || *a == Atom::Char('('));
+        let said = self.atoms[from..self.caret].iter().filter_map(|a| if let Atom::Char(c) = a { Some(*c) } else { None }).collect();
+        (!after).then_some((from, said))
+    }
+
     /// Replaces from atom `from` to the caret.
     pub fn replace_back_to(&mut self, from: usize, raw: &str) {
         self.anchor = from;
