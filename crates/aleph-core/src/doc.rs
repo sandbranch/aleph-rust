@@ -83,6 +83,7 @@ pub struct Workspace {
     redo: Vec<Step>,
     /// Files in the folder the layout doesn't name. Never written.
     pub left_out: Vec<String>,
+    pub answers: std::cell::RefCell<crate::meaning::Answers>,
 }
 
 /// What a save did.
@@ -162,6 +163,7 @@ impl Workspace {
             undo: vec![],
             redo: vec![],
             left_out: vec![],
+            answers: Default::default(),
         };
         if !ws.dir.join("home.org").is_file() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
@@ -808,6 +810,11 @@ impl Workspace {
 
     pub fn is_trashed(&self, key: Key) -> bool {
         self.get(key).is_some_and(|n| n.trashed)
+    }
+
+    /// Whether some field holds a node by its line.
+    pub(crate) fn is_value(&self, id: &str) -> bool {
+        self.placed.get(id).into_iter().flatten().any(|k| self.in_properties(*k))
     }
 
     /// The lines that stand for a node, those of fields and favorites left out.

@@ -69,7 +69,7 @@ impl Build<'_> {
         let groups = match self.ws.in_view(list, rows.clone(), view) {
             Ok(g) => g,
             Err(what) => {
-                self.out.push(Item::Say(unbuilt(&what), depth));
+                self.cannot(&what, depth);
                 vec![(None, rows)]
             }
         };
@@ -158,7 +158,22 @@ impl Build<'_> {
                 let view = self.ws.view(node);
                 self.viewed(node, hits, &view, uid ^ 1, depth, true, above);
             }
-            Err(what) => self.out.push(Item::Say(unbuilt(&what), depth)),
+            Err(what) => self.cannot(&what, depth),
+        }
+    }
+
+    /// Says why a search shows nothing: its model isn't here yet, or is still answering.
+    fn cannot(&mut self, what: &str, depth: usize) {
+        if what != "a search by meaning" {
+            return self.out.push(Item::Say(format!("This uses {what}, which isn't built here yet, so nothing is shown for it."), depth));
+        }
+        match &self.app.index {
+            Some(i) if i.is_there() => self.out.push(Item::Say("Looking for what is near in meaning…".into(), depth)),
+            Some(_) => {
+                self.out.push(Item::Say("A search by meaning needs a model on this computer. It is 75 MB, and nothing you write leaves the computer.".into(), depth));
+                self.out.push(Item::Chips(vec![("Get the model".into(), Act::FetchModel)]));
+            }
+            None => self.out.push(Item::Say("Search by meaning isn't running.".into(), depth)),
         }
     }
 
@@ -267,6 +282,9 @@ impl Build<'_> {
             self.out.push(Item::Add(Some(key), up, 0));
         }
         self.found("Mentions", ws.mentions(key));
+        if let Some(near) = ws.id(key).and_then(|id| self.app.near.get(id)) {
+            self.found("Related", ws.related(key, near));
+        }
     }
 }
 
@@ -309,10 +327,6 @@ pub fn items(app: &Aleph) -> Vec<Item> {
         Page::Graph => {}
     }
     b.out
-}
-
-fn unbuilt(what: &str) -> String {
-    format!("This uses {what}, which isn't built here yet, so nothing is shown for it.")
 }
 
 /// Where the pointer let go or pressed, kept until the list is drawn whole.

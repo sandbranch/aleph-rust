@@ -16,11 +16,14 @@ name = "aleph_desktop"
 [dependencies]
 chrono = { version = "0.4", default-features = false }
 aleph-core = { path = "../aleph-core" }
+aleph-meaning = { path = "../aleph-meaning" }
 eframe = { version = "0.35", default-features = false, features = ["glow", "x11", "wayland", "accesskit", "default_fonts"] }
 rfd = "0.17"
 open = "5"
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+sha2 = "0.10"
 
 [dev-dependencies]
 egui_kittest = { version = "0.35", default-features = false, features = ["eframe"] }

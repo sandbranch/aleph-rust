@@ -6,6 +6,7 @@ pub mod ask;
 pub mod chrome;
 pub mod code;
 pub mod graph;
+pub mod meaning;
 pub mod outline;
 pub mod text;
 pub mod theme;

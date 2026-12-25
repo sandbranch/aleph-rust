@@ -69,6 +69,7 @@ pub enum Act {
     Restore(Key),
     Gone(Key),
     EmptyTrash,
+    FetchModel,
 }
 
 /// A value picked: one there already, or one that has to be made first.
@@ -408,6 +409,7 @@ impl Aleph {
         let mut list: Vec<Value> = vec![];
         if !typed.is_empty() {
             list.push(json!({ "kind": "text", "text": typed, "exact": false }));
+            list.push(json!({ "kind": "meaning", "text": typed, "count": 25 }));
         }
         list.extend([
             json!({ "kind": "task", "state": "todo" }),
@@ -572,6 +574,7 @@ impl Aleph {
             Act::Go(p) => return self.go(p),
             Act::Node(k) => return self.go_node(k),
             Act::Run(id) => return self.run(id, ctx),
+            Act::FetchModel => return self.fetch_model(),
             Act::Ask(a) => return self.ask(a),
             _ => {}
         }

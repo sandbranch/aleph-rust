@@ -147,8 +147,64 @@ pub fn run(ws: &Workspace, me: Key, query: &str) -> Result<Vec<Key>, String> {
     }
     let mut found: Vec<Key> = ws.keys().filter(|k| *k != me && is_listed(ws, *k) && test.holds(*k)).collect();
     found.sort_by_cached_key(|k| std::cmp::Reverse(edited(ws, *k)));
+    let near = nearness(ws, filter);
+    if !near.is_empty() {
+        // The nearest in meaning first, and after them what other rules found.
+        found.sort_by(|a, b| near.get(b).copied().unwrap_or(-1.0).total_cmp(&near.get(a).copied().unwrap_or(-1.0)));
+        if let Some(n) = cut(filter) {
+            found.truncate(n);
+        }
+    }
     found.truncate(limit);
     Ok(found)
+}
+
+/// How many a clause by meaning takes: 25 when it doesn't say, a thousand at most.
+fn count(f: &Value) -> usize {
+    f.get("count").and_then(Value::as_f64).map_or(25, |n| (n as usize).clamp(1, 1000))
+}
+
+/// The tightest count of the clauses by meaning at a query's root: it cuts the
+/// list once the other clauses have filtered it.
+fn cut(f: &Value) -> Option<usize> {
+    match word(f, "kind") {
+        "meaning" => Some(count(f)),
+        "all" => list(f, "children").iter().filter(|c| word(c, "kind") == "meaning").map(count).min(),
+        _ => None,
+    }
+}
+
+/// How near each node is to what the clauses by meaning ask, the best of them.
+fn nearness(ws: &Workspace, f: &Value) -> std::collections::HashMap<Key, f32> {
+    let mut out = std::collections::HashMap::new();
+    if word(f, "kind") == "meaning" {
+        for (k, score) in ws.answers.borrow().found.get(word(f, "text").trim()).into_iter().flatten() {
+            out.insert(*k, *score);
+        }
+    }
+    for c in list(f, "children").iter().chain(f.get("child")) {
+        for (k, s) in nearness(ws, c) {
+            let held = out.entry(k).or_insert(s);
+            *held = held.max(s);
+        }
+    }
+    out
+}
+
+/// The nodes a clause by meaning admits; one with no answer yet asks for it.
+fn meaning(ws: &Workspace, f: &Value, at_root: bool) -> Result<Rule, String> {
+    let text = word(f, "text").trim();
+    if text.is_empty() {
+        return Ok(Rule::Never);
+    }
+    let mut answers = ws.answers.borrow_mut();
+    match answers.found.get(text) {
+        Some(hits) => Ok(Rule::Among(hits.iter().take(if at_root { usize::MAX } else { count(f) }).map(|h| h.0).collect())),
+        None => {
+            answers.asked.insert(text.to_string());
+            Err("a search by meaning".into())
+        }
+    }
 }
 
 pub fn created(ws: &Workspace, key: Key) -> Option<NaiveDateTime> {
@@ -216,7 +272,10 @@ pub struct Test<'a> {
 
 impl<'a> Test<'a> {
     pub fn new(ws: &'a Workspace, me: Option<Key>, filter: &Value) -> Result<Self, String> {
-        Ok(Self { ws, defs: OnceCell::new(), rule: read(ws, me, filter)? })
+        // A clause by meaning at the root takes all it can: the list is cut after the rest filter.
+        let root = |f: &Value| if word(f, "kind") == "meaning" { meaning(ws, f, true) } else { read(ws, me, f) };
+        let rule = if word(filter, "kind") == "all" { Rule::All(list(filter, "children").iter().map(root).collect::<Result<_, _>>()?) } else { root(filter)? };
+        Ok(Self { ws, defs: OnceCell::new(), rule })
     }
 
     pub fn holds(&self, key: Key) -> bool {
@@ -406,7 +465,7 @@ fn read(ws: &Workspace, me: Option<Key>, f: &Value) -> Result<Rule, String> {
             Rule::Among(related(ws, word(f, "relation"), target, f.get("depth").and_then(Value::as_u64))?)
         }
         "property" => property(ws, me, f, this_day),
-        "meaning" => return Err("a search by meaning".into()),
+        "meaning" => meaning(ws, f, false)?,
         "" => return Err("an empty rule".into()),
         k => return Err(format!("a search by {k}")),
     })

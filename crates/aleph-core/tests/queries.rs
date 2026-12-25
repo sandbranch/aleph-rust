@@ -19,6 +19,9 @@ fn load() -> (Workspace, Value) {
 const MENDED: [&str; 3] =
     ["01a1f600-0000-7a00-a000-000000000040", "01a1f600-0000-7a00-a000-000000000041", "11111111-0000-4000-a000-000000000004"];
 
+/// Ids two files hold: Aleph keeps the later heading, this reader the first.
+const TWICE: [&str; 2] = ["01a1f700-0000-7a00-a000-0000000000a8", "fd000000-0000-4000-a000-000000000004"];
+
 fn ids(v: &Value) -> impl Iterator<Item = &str> {
     v.as_array().unwrap().iter().map(|x| x.as_str().unwrap())
 }
@@ -97,4 +100,30 @@ fn a_view_is_written_as_it_is_read() {
         assert_eq!(again.texts(), before, "{view:?}");
     }
     assert!(seen > 0);
+}
+
+#[test]
+fn a_model_reads_of_each_node_what_alephs_does() {
+    let (ws, oracle) = load();
+    let defs = ws.definitions();
+    let ours: std::collections::BTreeMap<String, String> =
+        ws.keys().filter_map(|k| Some((ws.id(k)?.to_string(), ws.meaning_text(k, &defs)?))).filter(|(id, _)| !MENDED.contains(&id.as_str()) && !TWICE.contains(&id.as_str())).collect();
+    let theirs: std::collections::BTreeMap<String, String> = oracle["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d[0].as_str().unwrap().to_string(), d[1].as_str().unwrap().to_string()))
+        .filter(|(id, _)| !MENDED.contains(&id.as_str()) && !TWICE.contains(&id.as_str()) && ws.find(id).is_some())
+        .collect();
+    assert!(theirs.len() > 20);
+    let mut wrong = vec![];
+    for id in ours.keys().chain(theirs.keys()).collect::<BTreeSet<_>>() {
+        // Of two fields with one name Aleph writes the second by its key; both go by name here.
+        let theirs = theirs.get(id).map(|t| t.replace("Venue: Teatro Sul\n", "").replace("prop@fb000000-0000-4000-a000-0000000000a1: Cinema Nova\n", ""));
+        let ours = ours.get(id).map(|t| t.replace("Venue: Teatro Sul\n", "").replace("Venue: Cinema Nova\n", ""));
+        if ours != theirs {
+            wrong.push(format!("{id}\n  aleph: {:?}\n  here:  {:?}", theirs, ours));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {}:\n{}", wrong.len(), ours.len(), wrong.join("\n"));
 }

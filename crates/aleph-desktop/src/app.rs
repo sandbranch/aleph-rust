@@ -3,6 +3,7 @@
 
 use crate::ask::Asking;
 use crate::graph::Graph;
+use crate::meaning::{Index, Job, Said};
 use crate::text::Written;
 use crate::theme::{self, Theme};
 use aleph_core::doc::{Saved, Watch};
@@ -132,6 +133,16 @@ pub struct Aleph {
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
     pub graph_on: Option<Key>,
+    /// The index by meaning, when the program has a place to keep one.
+    pub index: Option<Index>,
+    /// The nodes nearest a page, by its id; empty while it is asked.
+    pub near: HashMap<String, Vec<(Key, f32)>>,
+    /// How far a pass over every node, to find what changed, has come.
+    sweep: Option<Vec<Key>>,
+    pub reading: usize,
+    seen: Vec<String>,
+    near_asked: HashSet<String>,
+    index_data: Option<PathBuf>,
     pub graph: Option<Graph>,
     pub caret_at: Option<Pos2>,
     pub notice: Option<(String, f64)>,
@@ -189,6 +200,13 @@ impl Aleph {
             images: HashMap::new(),
             settings: None,
             graph_on: None,
+            index: None,
+            near: HashMap::new(),
+            sweep: None,
+            reading: 0,
+            seen: vec![],
+            near_asked: HashSet::new(),
+            index_data: None,
             graph: None,
             caret_at: None,
             notice: None,
@@ -367,6 +385,8 @@ impl Aleph {
         self.changed_at = None;
         match self.ws.save() {
             Ok(Saved { conflicts, .. }) => {
+                self.seen.clear();
+                self.sweep = self.index.is_some().then(|| self.ws.keys().collect());
                 if let Ok(mut w) = self.watch.lock() {
                     *w = self.ws.watch();
                 }
@@ -405,6 +425,10 @@ impl Aleph {
         self.graph = None;
         self.drag = None;
         self.forget_tabs();
+        self.near.clear();
+        self.near_asked.clear();
+        self.seen.clear();
+        self.sweep = self.index.is_some().then(|| self.ws.keys().collect());
         self.leave_gone();
         self.rows = self.rows_of_page();
         if let Some((uid, part, line)) = row
@@ -417,7 +441,7 @@ impl Aleph {
         }
     }
 
-    pub fn open_folder(&mut self, dir: &Path) {
+    pub fn open_folder(&mut self, dir: &Path, ctx: &egui::Context) {
         self.save();
         let empty = std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none());
         match if empty { Workspace::create(dir) } else { Workspace::open(dir) } {
@@ -429,6 +453,11 @@ impl Aleph {
                 self.open.clear();
                 self.edit = None;
                 self.images.clear();
+                self.near.clear();
+                self.near_asked.clear();
+                if let Some(data) = self.index_data.clone() {
+                    self.start_index(&data, ctx);
+                }
                 self.forget_tabs();
                 self.arrive();
                 if let Ok(mut w) = self.watch.lock() {
@@ -439,8 +468,97 @@ impl Aleph {
         }
     }
 
+    /// Starts the index by meaning for this workspace, its files in `data`.
+    pub fn start_index(&mut self, data: &Path, ctx: &egui::Context) {
+        let model = std::env::var_os("ALEPH_MODEL").map_or_else(|| data.join("granite-97m-w8e4.emb"), PathBuf::from);
+        let mut h = DefaultHasher::new();
+        self.ws.dir.hash(&mut h);
+        let c = ctx.clone();
+        self.index = Some(Index::start(model, data.join(format!("meaning/{:016x}", h.finish())), move || c.request_repaint()));
+        self.index_data = Some(data.to_path_buf());
+        self.sweep = Some(self.ws.keys().collect());
+    }
+
+    fn tick_index(&mut self, ctx: &egui::Context) {
+        let Some(index) = &mut self.index else { return };
+        for s in index.said() {
+            let keys = |v: Vec<(String, f32)>| v.into_iter().filter_map(|(id, s)| Some((self.ws.find(&id)?, s))).collect::<Vec<_>>();
+            match s {
+                Said::Found(text, v) => {
+                    let v = keys(v);
+                    self.ws.answers.borrow_mut().found.insert(text, v);
+                }
+                Said::Near(id, v) => {
+                    let v = keys(v);
+                    self.near.insert(id, v);
+                }
+                Said::Left(n) => {
+                    // What was answered while some were unread is asked again once all are.
+                    if n == 0 {
+                        let mut a = self.ws.answers.borrow_mut();
+                        let again: Vec<String> = a.found.keys().cloned().collect();
+                        a.asked.extend(again);
+                        self.near_asked.clear();
+                    }
+                    self.reading = n;
+                }
+                Said::Fetched(n) => self.notice = Some((format!("Fetching the model: {} of {} MB", n / 1_000_000, crate::meaning::SIZE / 1_000_000), self.now + 6.0)),
+                Said::Ready => {
+                    self.sweep = Some(self.ws.keys().collect());
+                    self.notice = Some(("The model is here. Your nodes are being read for meaning.".into(), self.now + 6.0));
+                }
+                Said::Failed(why) => self.notice = Some((why, self.now + 8.0)),
+            }
+        }
+        if !index.is_there() {
+            return;
+        }
+        let asked = std::mem::take(&mut self.ws.answers.borrow_mut().asked);
+        asked.into_iter().for_each(|t| index.send(Job::Ask(t)));
+        if let Page::Node(k) = self.page
+            && let Some(id) = self.ws.get(k).and_then(|n| n.block.id.clone())
+            && !self.near_asked.contains(&id)
+            && self.ws.has_related(k)
+        {
+            let ids = |l: Vec<Key>| l.into_iter().filter_map(|k| self.ws.id(k).map(str::to_string)).collect();
+            index.send(Job::Near(id.clone(), self.ws.levels(k).into_iter().map(ids).collect()));
+            self.near_asked.insert(id);
+        }
+        // A pass goes some hundred nodes a frame, so typing never waits for it.
+        if let Some(mut left) = self.sweep.take() {
+            let defs = self.ws.definitions();
+            for k in left.split_off(left.len().saturating_sub(400)) {
+                if self.ws.get(k).is_none() {
+                    continue;
+                }
+                let (Some(id), Some(text)) = (self.ws.id(k), self.ws.meaning_text(k, &defs)) else { continue };
+                let mut h = DefaultHasher::new();
+                text.hash(&mut h);
+                let hash = h.finish();
+                self.seen.push(id.to_string());
+                if index.sent.insert(id.to_string(), hash) != Some(hash) {
+                    index.send(Job::Text { id: id.to_string(), hash, text });
+                }
+            }
+            if left.is_empty() {
+                index.send(Job::Only(std::mem::take(&mut self.seen)));
+            } else {
+                self.sweep = Some(left);
+                ctx.request_repaint_after(Duration::from_millis(30));
+            }
+        }
+    }
+
+    pub fn fetch_model(&mut self) {
+        if let Some(i) = &self.index {
+            i.send(Job::Fetch);
+            self.say("Fetching the model…");
+        }
+    }
+
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.now = ctx.input(|i| i.time);
+        self.tick_index(ctx);
         if self.outside.swap(false, Ordering::Relaxed) && self.ws.changed_outside() {
             if self.ws.is_dirty() {
                 self.save();

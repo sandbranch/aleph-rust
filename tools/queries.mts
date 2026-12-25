@@ -9,6 +9,7 @@ const { openMemoryDatabase } = await main('db/index.ts')
 const { loadWorkspace } = await main('org-sync/load.ts')
 const { executeSearchQuery } = await main('services/search.ts')
 const { setBlockView } = await main('services/views.ts')
+const { documentText, semanticDocuments } = await main('services/semantic-documents.ts')
 const { getChildren } = await main('services/child-rows.ts')
 
 const fixtures = resolve(import.meta.dirname, '../crates/aleph-core/tests/fixtures')
@@ -59,6 +60,12 @@ for (const filter of filters) {
   searches.push({ filter, ids: found.map((r: { block: { id: string } }) => r.block.id).sort() })
 }
 
+// Before any view is set: what the model reads of each node.
+const documents = [...semanticDocuments(ctx, db.prepare('SELECT id FROM blocks').pluck().all() as string[])]
+  .filter((d: { excludedBy: string[] }) => d.excludedBy.length === 0)
+  .map((d: { blockId: string }) => [d.blockId, documentText(d, 'full')])
+  .sort()
+
 const defs = db.prepare('SELECT d.id, b.content FROM property_definitions d JOIN blocks b ON b.id = d.id').all() as Array<{ id: string; content: string }>
 const def = (name: string) => defs.find((d) => d.content === name)!.id
 const NONE = { sort: null, groupPropertyId: null, hideDone: false, showFields: null, showPath: false, where: null }
@@ -73,5 +80,5 @@ const views = list.map((view) => {
   if (rows[0]?.view !== undefined) rows.sort((a, b) => a.view!.rank - b.view!.rank)
   return { sort: view.sort, group: view.groupPropertyId, hideDone: view.hideDone, rows: rows.map((r) => [r.block.id, r.view?.group?.label ?? null]) }
 })
-writeFileSync(join(fixtures, 'queries.json'), `${JSON.stringify({ searches, views }, null, 1)}\n`)
-console.log(`${searches.length} searches, ${searches.filter((s) => s.ids.length > 0).length} that find something; ${views.length} views`)
+writeFileSync(join(fixtures, 'queries.json'), `${JSON.stringify({ searches, views, documents }, null, 1)}\n`)
+console.log(`${searches.length} searches, ${searches.filter((s) => s.ids.length > 0).length} that find something; ${views.length} views; ${documents.length} documents`)

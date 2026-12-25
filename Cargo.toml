@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/aleph-core", "crates/aleph-desktop"]
+members = ["crates/aleph-core", "crates/aleph-meaning", "crates/aleph-desktop"]
 
 [workspace.package]
 version = "0.1.0"

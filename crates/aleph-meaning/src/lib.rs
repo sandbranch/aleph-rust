@@ -1,0 +1,168 @@
+//! Aleph's embedding model: a text in, a vector of 384 numbers out, two texts
+//! about the same thing close together in whatever languages they are.
+//!
+//! The model is one file (`tools/slim_model.py` packs it) mapped into memory:
+//! its table of words, more than half of it, and its tokenizer are read where
+//! they lie, so only the pages a text needs are ever loaded.
+
+mod words;
+
+use half::f16;
+use memmap2::Mmap;
+use ort::session::Session;
+use ort::session::builder::GraphOptimizationLevel;
+use ort::value::Tensor;
+use serde_json::Value;
+use std::io;
+use std::ops::Range;
+use std::path::Path;
+use words::Words;
+
+/// The longest text read, in words of the model; Aleph's own limit.
+const LONGEST: usize = 2048;
+/// How much is run at once: texts times the longest one's words.
+const BATCH: usize = 512;
+
+pub struct Model {
+    map: Mmap,
+    words: Words,
+    table: Range<usize>,
+    scales: Range<usize>,
+    width: usize,
+    block: usize,
+    session: Session,
+}
+
+fn bad(what: impl ToString) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what.to_string())
+}
+
+impl Model {
+    /// Opens a packed model. `threads` is how many a run may take.
+    pub fn open(path: &Path, threads: usize) -> io::Result<Self> {
+        let file = std::fs::File::open(path)?;
+        // SAFETY: the file is the program's own, written once and never changed in place.
+        let map = unsafe { Mmap::map(&file)? };
+        let short = || bad("the model file is cut short");
+        if map.get(..8) != Some(b"ALEPHEMB") {
+            return Err(bad("this isn't a packed model"));
+        }
+        let n = u32::from_le_bytes(map.get(8..12).ok_or_else(short)?.try_into().map_err(bad)?) as usize;
+        let head: Value = serde_json::from_slice(map.get(12..12 + n).ok_or_else(short)?).map_err(bad)?;
+        let part = |name: &str| {
+            let at = |i: usize| head["parts"][name][i].as_u64().map(|v| v as usize);
+            let r = at(0)?..at(0)?.checked_add(at(1)?)?;
+            (r.end <= map.len()).then_some(r)
+        };
+        let part = |name: &str| part(name).ok_or_else(short);
+        let words = Words::new(&head["tokenizer"], part("pairs")?, part("merged")?).ok_or_else(|| bad("the model's words can't be read"))?;
+        let session = session(&map[part("graph")?], threads).map_err(|e| bad(format!("the model can't be started: {e}")))?;
+        // The runtime has its own copy of the graph now; the file's pages can go.
+        #[cfg(unix)]
+        {
+            let r = part("graph")?;
+            // SAFETY: a read-only map of a file: a page dropped is read again when asked for.
+            let _ = unsafe { map.unchecked_advise_range(memmap2::UncheckedAdvice::DontNeed, r.start.next_multiple_of(4096), r.len().saturating_sub(8192)) };
+        }
+        let size = |k: &str| head[k].as_u64().filter(|v| *v > 0).map(|v| v as usize).ok_or_else(short);
+        Ok(Self { words, table: part("table")?, scales: part("scales")?, width: size("width")?, block: size("block")?, session, map })
+    }
+
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    /// The model's words in a text, its start and end with them.
+    pub fn words(&self, text: &str) -> Vec<u32> {
+        self.words.read(&self.map, text)
+    }
+
+    /// One word's row of the table, its 4-bit numbers scaled a block at a time.
+    fn row(&self, word: u32, out: &mut Vec<f32>) {
+        let half = self.width / 2;
+        let across = self.width.div_ceil(self.block);
+        let row = &self.map[self.table.clone()][word as usize * half..][..half];
+        let scales = &self.map[self.scales.clone()][word as usize * across * 2..][..across * 2];
+        let signed = |n: u8| f32::from(((n << 4) as i8) >> 4);
+        for i in 0..self.width {
+            let byte = row[i / 2];
+            let s = i / self.block * 2;
+            out.push(signed(if i % 2 == 0 { byte & 15 } else { byte >> 4 }) * f16::from_le_bytes([scales[s], scales[s + 1]]).to_f32());
+        }
+    }
+
+    /// The vector of each text, of length one.
+    pub fn embed(&mut self, texts: &[&str]) -> Result<Vec<Vec<f32>>, String> {
+        let read: Vec<Vec<u32>> = texts
+            .iter()
+            .map(|t| {
+                let mut w = self.words(t);
+                if w.len() > LONGEST {
+                    // Cut to length, the text's end mark kept.
+                    let end = w[w.len() - 1];
+                    w.truncate(LONGEST - 1);
+                    w.push(end);
+                }
+                w
+            })
+            .collect();
+        // Those of a length together, so little is run for nothing.
+        let mut order: Vec<usize> = (0..texts.len()).collect();
+        order.sort_by_key(|i| read[*i].len());
+        let mut out = vec![vec![]; texts.len()];
+        let mut rest = order.as_slice();
+        while !rest.is_empty() {
+            let mut n = 1;
+            while n < rest.len() && read[rest[n]].len() * (n + 1) <= BATCH {
+                n += 1;
+            }
+            let (now, later) = rest.split_at(n);
+            let vectors = self.run(&now.iter().map(|i| read[*i].as_slice()).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
+            for (i, v) in now.iter().zip(vectors) {
+                out[*i] = v;
+            }
+            rest = later;
+        }
+        Ok(out)
+    }
+
+    fn run(&mut self, batch: &[&[u32]]) -> ort::Result<Vec<Vec<f32>>> {
+        let long = batch.iter().map(|b| b.len()).max().unwrap_or(0);
+        let (mut ids, mut mask, mut vectors) = (vec![], vec![], Vec::with_capacity(batch.len() * long * self.width));
+        for words in batch {
+            for i in 0..long {
+                let word = words.get(i).copied();
+                ids.push(i64::from(word.unwrap_or(0)));
+                mask.push(i64::from(word.is_some()));
+                self.row(word.unwrap_or(0), &mut vectors);
+            }
+        }
+        let shape = [batch.len(), long];
+        let out = self.session.run(ort::inputs![
+            "input_ids" => Tensor::from_array((shape, ids))?,
+            "attention_mask" => Tensor::from_array((shape, mask))?,
+            "vectors" => Tensor::from_array(([batch.len(), long, self.width], vectors))?,
+        ])?;
+        let (_, data) = out["last_hidden_state"].try_extract_tensor::<f32>()?;
+        // A text's vector is its first word's: the mark it starts with.
+        Ok((0..batch.len())
+            .map(|b| {
+                let v = &data[b * long * self.width..][..self.width];
+                let length = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(f32::MIN_POSITIVE);
+                v.iter().map(|x| x / length).collect()
+            })
+            .collect())
+    }
+}
+
+fn session(graph: &[u8], threads: usize) -> ort::Result<Session> {
+    let env = ort::init().with_name("aleph").with_telemetry(false).build()?;
+    Session::builder(&env)?
+        // What the memory of one run is kept for the next one is given back instead.
+        .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])?
+        .with_memory_pattern(false)?
+        .with_optimization_level(GraphOptimizationLevel::All)?
+        .with_intra_threads(threads)?
+        .with_intra_op_spinning(false)?
+        .commit_from_memory(graph)
+}
