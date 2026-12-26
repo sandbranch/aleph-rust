@@ -748,6 +748,10 @@ fn a_picture_opens_by_itself() {
     assert!(a.h.state().viewing.is_some());
     a.click("Larger picture").key(CTRL, K::Num0).press(K::Escape);
     assert!(a.h.state().viewing.is_none());
+    // Its link opens it here too, in a title as in a row.
+    let ctx = a.h.ctx.clone();
+    a.h.state_mut().follow(&aleph_core::inline::Target::File("assets/red.png".into()), &ctx);
+    assert!(a.h.state().viewing.is_some());
 }
 
 /// A site on this computer that counts what is asked of it.

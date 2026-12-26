@@ -255,3 +255,51 @@ fn the_protocol_is_spoken_a_line_at_a_time() {
     assert_eq!(said[5]["error"]["code"], -32601);
     assert!(all_files(dir.path()).contains(":ORIGIN: mcp Claude Code\n"));
 }
+
+/// What one request gets back: the status, and what it says.
+fn ask(at: std::net::SocketAddr, request: &str) -> (u16, Value) {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(at).unwrap();
+    s.write_all(request.as_bytes()).unwrap();
+    let mut said = String::new();
+    s.read_to_string(&mut said).unwrap();
+    let (head, body) = said.split_once("\r\n\r\n").unwrap_or_else(|| panic!("no answer to {request}: {said}"));
+    (head.split(' ').nth(1).unwrap().parse().unwrap(), serde_json::from_str(body).unwrap())
+}
+
+#[test]
+fn a_script_reaches_the_tools_with_the_token_alone() {
+    let dir = sample();
+    let token = aleph_core::tools::http::token().unwrap();
+    assert_ne!(token, aleph_core::tools::http::token().unwrap());
+    let api = aleph_core::tools::http::Api::start(dir.path(), &token, 0).unwrap();
+    assert!(api.at.ip().is_loopback());
+    let get = |path: &str, token: &str| ask(api.at, &format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\n\r\n"));
+    let post = |path: &str, head: &str, body: &str| ask(api.at, &format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nauthorization: bearer {token}\r\n{head}Content-Length: {}\r\n\r\n{body}", body.len()));
+
+    // No token, a wrong one and part of the right one all get nothing, and change nothing.
+    let before = all_files(dir.path());
+    let add = r#"{"parent":"notebook","text":"Water the beans"}"#;
+    for auth in [String::new(), "Authorization: Bearer x\r\n".into(), format!("Authorization: Bearer {}\r\n", &token[..63]), format!("Authorization: Basic {token}\r\n")] {
+        let (status, said) = ask(api.at, &format!("POST /tools/add_nodes HTTP/1.1\r\n{auth}Content-Length: {}\r\n\r\n{add}", add.len()));
+        assert_eq!((status, said["error"].is_string()), (401, true));
+    }
+    assert_eq!(all_files(dir.path()), before);
+
+    assert_eq!(get("/tools", &token), (200, list()));
+    assert_eq!(get("/guide?x=1", &token).1["guide"], GUIDE);
+    assert_eq!(get("/", &token).0, 404);
+    let (status, said) = post("/tools/search", "", r#"{"query":"beans"}"#);
+    assert_eq!(status, 200);
+    assert!(said["text"].as_str().unwrap().contains("Sow the beans"));
+    assert_eq!(post("/tools/search", "", "{").0, 400);
+    assert_eq!(post("/tools/search", "", "[]").0, 400);
+    assert_eq!(post("/tools/no_such_tool", "", "").0, 400);
+    assert_eq!(ask(api.at, &format!("POST /tools/search HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: 999999999\r\n\r\n")).0, 413);
+    assert_eq!(ask(api.at, "nonsense\r\n\r\n").0, 400);
+    // Off, it answers nobody, and its port is free at once for the next.
+    let at = api.at;
+    drop(api);
+    let next = aleph_core::tools::http::Api::start(dir.path(), "another", at.port()).unwrap();
+    assert_eq!(ask(next.at, &format!("GET /tools HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\r\n")).0, 401);
+}

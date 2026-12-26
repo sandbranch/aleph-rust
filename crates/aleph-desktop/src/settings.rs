@@ -869,6 +869,84 @@ impl Aleph {
                 ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.0)).wrap());
             });
         }
+        group(ui, &t, "Scripts (local API)");
+        let blocked = self.unanswered.as_ref().map(|u| u.1.clone());
+        let on = self.api && blocked.is_none();
+        let what = blocked.unwrap_or_else(|| "Lets scripts on this computer call the same tools over HTTP, sending the token below as a bearer token. Nothing off this computer can reach it.".into());
+        row(ui, &t, "Let scripts connect", &what, |ui| {
+            if switch(ui, &t, "Let scripts connect", on) {
+                self.api = !on;
+                self.unanswered = None;
+                self.keep_settings();
+            }
+        });
+        let Some(at) = self.answering.as_ref().map(|a| format!("http://{}", a.at)) else { return };
+        row(ui, &t, "Address", &format!("GET {at}/tools lists the tools. POST {at}/tools/<name> runs one."), |ui| {
+            if button(ui, &t, "Copy the address") {
+                ui.ctx().copy_text(at.clone());
+            }
+        });
+        row(ui, &t, "Token", "Every script sends it. A new one shuts out every script that has this one.", |ui| {
+            if button(ui, &t, "New token") {
+                if let Some(file) = self.token_file() {
+                    let _ = std::fs::remove_file(file);
+                }
+                self.answering = None;
+            }
+            if button(ui, &t, "Copy the token") {
+                match self.token() {
+                    Ok(token) => ui.ctx().copy_text(token),
+                    Err(e) => self.say(&format!("The token can't be read: {e}")),
+                }
+            }
+        });
+    }
+
+    fn token_file(&self) -> Option<std::path::PathBuf> {
+        Some(self.settings.as_ref()?.with_file_name("api-token"))
+    }
+
+    /// The token scripts send, made when there is none. Its file is for you alone to read.
+    fn token(&self) -> std::io::Result<String> {
+        let Some(file) = self.token_file() else { return Err(std::io::Error::other("there is nowhere to keep it")) };
+        if let Some(kept) = std::fs::read_to_string(&file).ok().map(|t| t.trim().to_string()).filter(|t| t.len() >= 32) {
+            return Ok(kept);
+        }
+        let new = aleph_core::tools::http::token()?;
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        // One too short to be a token would keep its own rights.
+        let _ = std::fs::remove_file(&file);
+        let mut how = std::fs::OpenOptions::new();
+        how.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+        std::io::Write::write_all(&mut how.open(&file)?, new.as_bytes())?;
+        Ok(new)
+    }
+
+    /// Answers scripts while that is on, and on the folder that is open.
+    pub(crate) fn tend_api(&mut self) {
+        if !self.api || self.settings.is_none() {
+            self.answering = None;
+            return;
+        }
+        if self.answering.as_ref().is_some_and(|a| a.dir == self.ws.dir) || self.unanswered.as_ref().is_some_and(|u| u.0 == self.ws.dir) {
+            return;
+        }
+        self.answering = None;
+        let port = aleph_core::tools::http::PORT;
+        match self.token().and_then(|token| aleph_core::tools::http::Api::start(&self.ws.dir, &token, port)) {
+            Ok(api) => {
+                self.answering = Some(api);
+                self.unanswered = None;
+            }
+            Err(e) => {
+                let why = if e.kind() == std::io::ErrorKind::AddrInUse { format!("Another program on this computer uses port {port}, Aleph itself or another window of this one, so scripts can't connect. Close it, then turn this on again.") } else { format!("Scripts can't connect: {e}") };
+                self.unanswered = Some((self.ws.dir.clone(), why));
+            }
+        }
     }
 }
 

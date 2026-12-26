@@ -209,6 +209,10 @@ pub struct Aleph {
     pub shown: (bool, bool),
     /// Whether the Map draws streets from the web; not asked yet with none.
     pub streets: Option<bool>,
+    /// Whether scripts may connect, what answers them, and why it doesn't.
+    pub api: bool,
+    pub(crate) answering: Option<aleph_core::tools::http::Api>,
+    pub(crate) unanswered: Option<(std::path::PathBuf, String)>,
     /// How wide a page's text may be.
     pub column: f32,
     pub continuous: bool,
@@ -342,6 +346,9 @@ impl Aleph {
             zoom: 1.0,
             shown: (true, true),
             streets: None,
+            api: false,
+            answering: None,
+            unanswered: None,
             column: 660.0,
             continuous: false,
             given: vec![],
@@ -513,7 +520,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "api": self.api, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -555,6 +562,8 @@ impl Aleph {
                 } else if aleph_core::clippings::is_pdf(path) && !self.looking {
                     let host = self.pdf_host(path);
                     self.read_pdf(host, path, None, ctx);
+                } else if ["png", "jpg", "jpeg", "gif", "webp"].contains(&path.rsplit('.').next().unwrap_or("").to_lowercase().as_str()) {
+                    self.view_picture(ctx, at);
                 } else if let Err(e) = crate::outside::open(&at) {
                     self.say(&format!("{path} couldn't be opened: {e}"));
                 }
@@ -833,6 +842,7 @@ impl Aleph {
             }
         });
         self.letters.settle(ctx);
+        self.tend_api();
         self.now = ctx.input(|i| i.time);
         if self.mode == crate::settings::Mode::Auto && ctx.system_theme().is_some_and(|s| (s == egui::Theme::Dark) != self.theme.dark) {
             self.apply_look(ctx);

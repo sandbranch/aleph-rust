@@ -34,6 +34,8 @@ aleph-rust --mcp ~/some/folder
 
 lets an app that speaks the [Model Context Protocol](https://modelcontextprotocol.io) search, read and change a workspace. Settings, Connections has the lines to copy. It needs no Node, and no window open.
 
+Scripts reach the same tools over HTTP while a window is open, once Settings, Connections lets them: `curl -H "Authorization: Bearer TOKEN" -d '{"query":"boat"}' http://127.0.0.1:7316/tools/search`. The addresses and answers are those of Aleph's local API.
+
 ## The model, smaller
 
 Search by meaning and Related use the model Aleph uses, IBM's Granite embedding model, repacked:
@@ -90,7 +92,7 @@ The frame times are egui's own work and leave out the GPU's.
 
 Here: the Notebook, the Calendar with its days, months and years, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, icons and emoji in color, link labels and addresses to edit, a bar of styles over chosen words, a viewer for pictures, previews of web links once you ask for them, a tag put in another's place, headings for what names a node in a field, unlinked mentions, text built from a tag's formula, formulas that list nodes, a picker for formulas, trails ("Connect to…" finds the ways between two nodes, and Keep keeps one), export to Markdown and Word, quick capture (Ctrl+Alt+Space from any program opens a small window whose row lands in today), a tag a tag's children take, a sidebar whose pins and recent nodes open in place, PDFs read in the window (find, thumbnails, passages clipped as quotes that lead back to their place), web pages kept as pages of your own (the article as rows, a copy in one file that runs nothing, the Wayback Machine if you ask), a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map with its streets (OpenFreeMap's vector tiles, the ones Aleph draws, asked for only after you say yes, and kept to be drawn again offline), History and Restore (the versions travel in the folder, in the same monthly bundles Aleph writes), the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
 
-Not here: Aleph's own way of keeping devices in step (and the phone), publishing, embedded videos, the local API.
+Not here: Aleph's own way of keeping devices in step (and the phone), publishing, embedded videos.
 
 Simpler than Aleph's:
 

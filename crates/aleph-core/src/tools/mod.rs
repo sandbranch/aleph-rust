@@ -2,6 +2,7 @@
 //! Protocol (`services/connection-tools.ts`), by the same names, arguments and
 //! answers, over the folder itself. A name in `tools.json` is a tool here.
 
+pub mod http;
 mod query;
 mod serve;
 

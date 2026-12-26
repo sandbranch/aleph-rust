@@ -103,6 +103,7 @@ fn main() -> eframe::Result {
         (app.mode, app.zoom) = (mode, zoom);
         app.shown = (kept["graph"] != false, kept["map"] != false);
         app.streets = kept["streets"].as_bool();
+        app.api = kept["api"] == true;
         app.recent = kept["recent"].as_object().cloned().unwrap_or_default();
         app.tree.open = serde_json::from_value(kept["tree"].clone()).unwrap_or_default();
         app.drafts = kept["drafts"].as_object().cloned().unwrap_or_default();
