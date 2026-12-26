@@ -5,14 +5,14 @@
 use crate::app::{Aleph, Row};
 use crate::ask::Ask;
 use crate::emoji::Label;
-use crate::theme;
+use crate::{icons, theme};
 use aleph_core::Key;
-use eframe::egui::{self, Align2, CursorIcon, FontId, Id, Rect, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use eframe::egui::{self, Align2, CursorIcon, FontId, Id, Rect, Sense, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
-const LINE: f32 = 29.0;
-const HEAD: f32 = 26.0;
+const LINE: f32 = 27.5;
+const HEAD: f32 = 22.0;
 const STEP: f32 = 16.0;
 /// The list a menu's row is from, where a page's row has the row above it.
 pub(crate) const PIN: u64 = 1;
@@ -68,7 +68,7 @@ impl Aleph {
     }
 
     /// The rows under a node in the sidebar: its own, or what a search finds.
-    fn tree_rows(&self, node: Key) -> Vec<Key> {
+    pub(crate) fn tree_rows(&self, node: Key) -> Vec<Key> {
         if !self.ws.block(node).is_search() {
             return self.ws.rows(node).map(|k| self.ws.shown(k)).filter(|k| !self.ws.is_trashed(*k)).collect();
         }
@@ -118,11 +118,10 @@ impl Aleph {
             let folded = self.tree.open.contains(&format!("folded:{id}"));
             r.widget_info(|| WidgetInfo::labeled(WidgetType::CollapsingHeader, true, name));
             let off = self.drag_of(&r, Held::List(n)).unwrap_or(0.0);
-            ui.painter().text(rect.left_center() + vec2(10.0, off), Align2::LEFT_CENTER, name, theme::semibold(12.0), t.faint);
+            ui.painter().text(rect.left_center() + vec2(8.0, off), Align2::LEFT_CENTER, name, theme::semibold(12.0), t.faint);
             if folded || r.hovered() {
                 let c = rect.right_center() + vec2(-14.0, off);
-                let v = if folded { [vec2(-1.5, -3.5), vec2(2.0, 0.0), vec2(-1.5, 3.5)] } else { [vec2(-3.5, -1.5), vec2(0.0, 2.0), vec2(3.5, -1.5)] };
-                ui.painter().add(Shape::line(v.map(|v| c + v).to_vec(), Stroke::new(1.3, t.faint)));
+                icons::paint(ui.painter(), if folded { icons::CHEVRON_RIGHT_12 } else { icons::CHEVRON_DOWN_12 }, c, 12.0, t.faint);
             }
             heads.push((n, rect.center().y));
             if r.clicked() {
@@ -277,30 +276,30 @@ impl Aleph {
         let c = pos2(rect.left() + 18.0 + line.depth as f32 * STEP, rect.center().y);
         let b = ui.interact(Rect::from_center_size(c, vec2(22.0, LINE)), Id::new(("tree bullet", &line.path)), Sense::click());
         b.widget_info(|| WidgetInfo::labeled(WidgetType::CollapsingHeader, true, format!("{} {name} in the sidebar", if line.open { "Fold" } else { "Unfold" })));
-        if on || r.hovered() || b.hovered() {
-            ui.painter().rect_filled(rect, 7.0, t.ink.gamma_multiply(if on { 0.10 } else { 0.05 }));
+        if r.hovered() || b.hovered() {
+            ui.painter().rect_filled(rect, 8.0, t.ink.gamma_multiply(0.05));
         }
         let block = self.ws.block(line.node);
-        let tint = block.tags.first().map(|tag| t.tag(tag, self.ws.tag_color(tag).as_deref()));
-        let dot = tint.map_or(t.faint, |c| c.gamma_multiply(0.75));
+        let tint = block.tags.first().map(|tag| t.tag_colors(tag, self.ws.tag_color(tag).as_deref()).0);
+        let dot = t.bullet(tint, block.is_search());
         let p = ui.painter();
         if b.hovered() && line.has {
             p.circle_filled(c, 8.0, t.hover);
         } else if line.has && !line.open {
-            p.circle_filled(c, 8.0, tint.map_or(t.rule, |c| c.gamma_multiply(0.18)));
+            p.circle_filled(c, 8.0, t.bullet(tint, false).gamma_multiply(0.3));
         }
-        if let Some(e) = self.ws.setting(line.node, "ICON") {
-            crate::emoji::one(p, &e, c, 15.0, t.ink);
-        } else if block.is_search() {
-            let s = Stroke::new(1.3, t.muted);
-            p.circle_stroke(c - Vec2::splat(0.8), 3.2, s);
-            p.line_segment([c + Vec2::splat(1.6), c + Vec2::splat(4.0)], s);
+        if block.is_search() {
+            icons::paint(p, icons::SEARCH_16, c, 12.0, dot);
         } else {
             p.circle_filled(c, 3.0, dot);
         }
-        let font = if on { theme::semibold(14.5) } else { FontId::proportional(14.5) };
-        let left = c.x + 17.0;
-        let g = Label::new(p, &name, font, t.ink, rect.right() - left - 8.0);
+        let mut left = c.x + 19.0;
+        if let Some(e) = self.ws.setting(line.node, "ICON") {
+            crate::emoji::one(p, &e, pos2(left + 8.5, c.y), 16.0, t.ink);
+            left += 22.0;
+        }
+        // The one in view is told by its color.
+        let g = Label::new(p, &name, FontId::proportional(15.0), if on { t.accent } else { t.ink.gamma_multiply(0.78) }, rect.right() - left - 8.0);
         let y = rect.center().y - g.size().y / 2.0;
         g.paint(p, pos2(left, y));
 

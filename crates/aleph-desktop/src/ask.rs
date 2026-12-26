@@ -3,7 +3,8 @@
 
 use crate::actions::{ACTIONS, Last};
 use crate::app::{Aleph, Page};
-use crate::chrome::{card, choice};
+use crate::chrome::card;
+use crate::theme;
 use aleph_core::fields::ValuesMode;
 use aleph_core::inline::Target;
 use aleph_core::line::Atom;
@@ -649,7 +650,7 @@ impl Aleph {
         }
         let mut chosen = enter.then(|| list.get(a.pick).map(|c| c.act.clone())).flatten();
         let (hint, wide) = match &a.what {
-            Ask::Find => ("Find a node, or an action", 540.0),
+            Ask::Find => ("Find a node, or an action", 560.0),
             Ask::Menu => ("What to do", 280.0),
             Ask::Move(_) => ("Move to", 380.0),
             Ask::Place(_) => ("Place also in", 380.0),
@@ -686,17 +687,26 @@ impl Aleph {
             Some(p) => area.fixed_pos(p + vec2(0.0, 4.0)),
             None => {
                 let dim = Color32::from_rgba_unmultiplied(21, 22, 30, if t.dark { 130 } else { 60 });
-                ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, Id::new("scrim"))).rect_filled(ctx.content_rect(), 0.0, dim);
-                area.anchor(Align2::CENTER_TOP, vec2(0.0, 90.0))
+                ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, Id::new("scrim"))).rect_filled(ctx.content_rect(), crate::shell::corners(ctx, true, true), dim);
+                area.anchor(Align2::CENTER_TOP, vec2(0.0, (ctx.content_rect().height() * 0.12).max(40.0)))
             }
         };
         let shown = area.show(ctx, |ui| {
-            card(&t).show(ui, |ui| {
-                ui.set_width(wide);
-                ui.spacing_mut().item_spacing.y = 1.0;
-                let size = if a.at.is_some() { 14.0 } else { 17.0 };
-                let field = egui::TextEdit::singleline(&mut a.query).hint_text(hint).font(FontId::proportional(size)).frame(egui::Frame::new().inner_margin(if a.at.is_some() { 7.0 } else { 10.0 })).desired_width(f32::INFINITY);
+            let big = a.at.is_none();
+            let frame = if big { card(&t).corner_radius(14.0).inner_margin(egui::Margin { left: 6, right: 6, top: 0, bottom: 6 }) } else { card(&t) };
+            frame.show(ui, |ui| {
+                ui.set_width(if big { wide - 14.0 } else { wide });
+                ui.spacing_mut().item_spacing.y = if big { 0.0 } else { 1.0 };
+                // The big one is a bar: its sign, the words, and a rule over what is found.
+                let pad = if big { egui::Margin { left: 42, right: 12, top: 17, bottom: 17 } } else { egui::Margin::same(7) };
+                let field = egui::TextEdit::singleline(&mut a.query).hint_text(egui::RichText::new(hint).size(if big { 18.0 } else { theme::BODY })).font(FontId::proportional(if big { 18.0 } else { theme::BODY })).frame(egui::Frame::new().inner_margin(pad)).desired_width(f32::INFINITY);
                 let r = ui.add(field);
+                if big {
+                    let bar = r.rect;
+                    crate::icons::paint(ui.painter(), crate::icons::SEARCH_16, egui::pos2(bar.left() + 22.0, bar.center().y), 18.0, t.faint);
+                    ui.painter().hline(bar.x_range().expand(6.0), bar.bottom(), egui::Stroke::new(1.0, t.rule));
+                    ui.add_space(4.0);
+                }
                 r.request_focus();
                 if r.changed() {
                     a.pick = 0;
@@ -715,10 +725,17 @@ impl Aleph {
                     });
                     return;
                 }
-                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(if big { ctx.content_rect().height() * 0.5 } else { 360.0 }).show(ui, |ui| {
+                    let mut group = "";
                     for (i, c) in list.iter().enumerate() {
+                        let its = if big { group_of(&c.act) } else { "" };
+                        if its != group {
+                            group = its;
+                            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), if i == 0 { 26.0 } else { 32.0 }), egui::Sense::hover());
+                            ui.painter().text(rect.left_bottom() + vec2(10.0, -12.0), Align2::LEFT_CENTER, its, theme::semibold(12.0), t.muted);
+                        }
                         let name = if c.on { format!("✔ {}", c.name) } else { c.name.clone() };
-                        let r = choice(ui, &t, &name, &c.hint, i == a.pick);
+                        let r = crate::chrome::line(ui, &t, &name, &c.hint, i == a.pick, if big { 38.5 } else { 32.0 });
                         if i == a.pick && (up || down) {
                             r.scroll_to_me(None);
                         }
@@ -990,6 +1007,22 @@ fn icon_grid(ui: &mut egui::Ui, t: &crate::theme::Theme, list: &[Choice], pick: 
         }
     });
     pressed
+}
+
+/// The heading a choice of the find box stands under.
+fn group_of(act: &Act) -> &'static str {
+    match act {
+        Act::Run(id) => match id.split('.').next() {
+            Some("row" | "outline") => "Row",
+            Some("text") => "Text",
+            Some("page") => "Page",
+            Some("go") => "Go to",
+            _ => "Aleph",
+        },
+        Act::Go(Page::Tag(_)) => "Tags",
+        Act::Go(Page::Day(_)) => "Days",
+        _ => "Nodes",
+    }
 }
 
 pub fn kind_name(kind: &str, mode: ValuesMode) -> &'static str {

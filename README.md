@@ -9,7 +9,7 @@ It opens a real Aleph workspace, the same folder of `.org` files, and edits it. 
 | | |
 | --- | --- |
 | ![A list, grouped by one property and sorted by a formula](docs/list.png) | ![The Map](docs/map.png) |
-| ![The Graph](docs/graph.png) | |
+| ![The Graph](docs/graph.png) | ![The first start, on Linux](docs/welcome.png) |
 
 ## Run it
 
@@ -21,12 +21,14 @@ For Linux there are three, and they hold the same program. It needs glibc 2.35 o
 - The AppImage, for other Linux systems too: `chmod +x aleph-rust-*.AppImage`, then start it. Nothing is installed.
 - The `.tar.gz`, to unpack yourself.
 
+The first start asks for a workspace: a new one, a folder you have, or a sample to look around in, a copy that your edits stay in. After that it opens the one you had last.
+
 They aren't signed with a developer's certificate, so macOS and Windows warn before the first start. History needs git.
 
 To build it you need Rust 1.93 or later. The first build takes some minutes.
 
 ```
-cargo run --release                  # a sample workspace, a copy your edits stay in
+cargo run --release                  # asks where your workspace is, or shows you a sample
 cargo run --release -- ~/some/folder # a workspace of your own; try a copy first
 ```
 
@@ -134,3 +136,4 @@ GPL-3.0-or-later, as Aleph is: see [LICENSE](LICENSE). The file format, the desi
 - Reading an article: [dom_smoothie](https://github.com/niklak/dom_smoothie), by Mykola Humanov, under the MIT License, after Mozilla's [Readability](https://github.com/mozilla/readability).
 - The Map: made with [Natural Earth](https://www.naturalearthdata.com), which is in the public domain. Its streets: © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright), served by [OpenFreeMap](https://openfreemap.org).
 - Fonts, under the SIL Open Font License: [Geist and Geist Mono](https://github.com/vercel/geist-font), and [Source Serif 4](https://github.com/adobe-fonts/source-serif). Their licenses are in `crates/aleph-desktop/assets/fonts`.
+- Icons: Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), under the MIT License, as Aleph uses them. `tools/icons.py` makes a font of them.

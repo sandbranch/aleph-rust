@@ -44,6 +44,22 @@ pub enum Mode {
     Dark,
 }
 
+/// A section's icon, and the one for the section in view.
+fn sign(s: Section) -> (char, char) {
+    use crate::icons::*;
+    match s {
+        Section::Workspace => (NOTEBOOK_16, NOTEBOOK_16_FILLED),
+        Section::Appearance => (DARK_THEME_20, DARK_THEME_20_FILLED),
+        Section::Calendar => (CALENDAR_LTR_16, CALENDAR_LTR_16_FILLED),
+        Section::Sidebar => (PANEL_LEFT_16, PANEL_LEFT_16_FILLED),
+        Section::Features => (APPS_16, APPS_16_FILLED),
+        Section::Shortcuts => (KEYBOARD_16, KEYBOARD_16_FILLED),
+        Section::Storage => (FOLDER_OPEN_16, FOLDER_OPEN_16_FILLED),
+        Section::Connections => (LINK_16, LINK_16_FILLED),
+        Section::About => (INFO_16, INFO_16_FILLED),
+    }
+}
+
 /// What `assets` holds, and which of it no file names.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stored {
@@ -119,7 +135,7 @@ pub fn size_words(bytes: u64) -> String {
 fn group(ui: &mut Ui, t: &Theme, name: &str) {
     ui.add_space(14.0);
     if !name.is_empty() {
-        ui.label(egui::RichText::new(name).font(theme::semibold(13.0)).color(t.muted));
+        ui.label(egui::RichText::new(name).font(theme::semibold(12.0)).color(t.muted));
         ui.add_space(4.0);
     }
 }
@@ -130,13 +146,13 @@ fn row(ui: &mut Ui, t: &Theme, name: &str, what: &str, control: impl FnOnce(&mut
     ui.horizontal(|ui| {
         let wide = ui.available_width();
         ui.vertical(|ui| {
-            ui.set_width(wide * 0.52);
-            ui.add_space(5.0);
-            ui.label(egui::RichText::new(name).size(14.0));
+            ui.set_width(wide * 0.56);
+            ui.add_space(7.0);
+            ui.label(egui::RichText::new(name).size(15.0));
             if !what.is_empty() {
                 ui.label(egui::RichText::new(what).size(12.0).color(t.muted));
             }
-            ui.add_space(5.0);
+            ui.add_space(7.0);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), control);
     });
@@ -315,10 +331,7 @@ impl Aleph {
 
     /// Sets the colors, the sizes and the keys as the settings have them.
     pub fn apply_look(&mut self, ctx: &egui::Context) {
-        let dark = match self.mode {
-            Mode::Auto => ctx.system_theme() == Some(egui::Theme::Dark),
-            m => m == Mode::Dark,
-        };
+        let dark = self.mode.is_dark(ctx);
         let colors = self.pane.as_ref().map_or_else(|| self.ws.settings.colors(), |p| p.colors);
         self.theme = Theme::with(dark, colors);
         self.theme.apply(ctx);
@@ -402,7 +415,7 @@ impl Aleph {
         let Some(section) = self.pane.as_ref().map(|p| p.section) else { return };
         let t = self.theme.clone();
         let screen = ctx.content_rect();
-        let size = vec2(760.0, 540.0).min(screen.size() - vec2(40.0, 40.0));
+        let size = vec2(720.0, 560.0).min(screen.size() - vec2(40.0, 40.0));
         let mut shut = false;
         egui::Window::new("Settings")
             .title_bar(false)
@@ -413,34 +426,34 @@ impl Aleph {
             .frame(card(&t).inner_margin(0.0))
             .show(ctx, |ui| {
                 let (all, _) = ui.allocate_exact_size(size, Sense::hover());
-                let (rail, page) = all.split_left_right_at_x(all.left() + 170.0);
-                ui.painter().rect_filled(rail, egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 }, t.sunken);
+                let (rail, page) = all.split_left_right_at_x(all.left() + 168.0);
+                ui.painter().vline(rail.right(), rail.y_range(), Stroke::new(1.0, t.rule));
                 for (i, (s, name)) in SECTIONS.iter().enumerate() {
-                    let at = Rect::from_min_size(rail.min + vec2(8.0, 14.0 + i as f32 * 33.0), vec2(154.0, 31.0));
+                    let at = Rect::from_min_size(rail.min + vec2(8.0, 9.0 + i as f32 * 33.0), vec2(148.0, 32.0));
                     let r = ui.interact(at, Id::new(("settings section", i)), Sense::click());
                     r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, *s == section, format!("Settings: {name}")));
                     if *s == section || r.hovered() {
-                        ui.painter().rect_filled(at, 6.0, t.ink.gamma_multiply(if *s == section { 0.10 } else { 0.05 }));
+                        ui.painter().rect_filled(at, 8.0, t.ink.gamma_multiply(if *s == section { 0.10 } else { 0.05 }));
                     }
-                    let font = if *s == section { theme::semibold(14.0) } else { FontId::proportional(14.0) };
-                    ui.painter().text(at.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, *name, font, t.ink);
+                    let font = if *s == section { theme::semibold(15.0) } else { theme::medium(15.0) };
+                    let (plain, filled) = sign(*s);
+                    crate::icons::paint(ui.painter(), if *s == section { filled } else { plain }, at.left_center() + vec2(18.5, 0.0), 17.0, t.accent);
+                    ui.painter().text(at.left_center() + vec2(37.0, 0.0), Align2::LEFT_CENTER, *name, font, t.ink);
                     if r.clicked() && let Some(p) = &mut self.pane {
                         (p.section, p.recording, p.said, p.stored, p.cleaning) = (*s, None, None, None, false);
                     }
                 }
                 let title = SECTIONS.iter().find(|s| s.0 == section).map_or("", |s| s.1);
-                ui.painter().text(page.min + vec2(24.0, 30.0), Align2::LEFT_CENTER, title, theme::title(20.0), t.ink);
-                let c: Pos2 = page.right_top() + vec2(-26.0, 28.0);
+                ui.painter().text(page.min + vec2(24.0, 25.0), Align2::LEFT_CENTER, title, theme::semibold(15.0), t.ink);
+                let c: Pos2 = page.right_top() + vec2(-29.0, 25.0);
                 let r = ui.interact(Rect::from_center_size(c, Vec2::splat(26.0)), Id::new("close settings"), Sense::click());
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close Settings"));
                 if r.hovered() {
                     ui.painter().rect_filled(r.rect, 6.0, t.hover);
                 }
-                let s = Stroke::new(1.4, t.muted);
-                ui.painter().line_segment([c - Vec2::splat(4.0), c + Vec2::splat(4.0)], s);
-                ui.painter().line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], s);
+                crate::icons::paint(ui.painter(), crate::icons::DISMISS_16, c, 20.0, t.muted);
                 shut = r.clicked();
-                let body = Rect::from_min_max(page.min + vec2(24.0, 50.0), page.max - vec2(8.0, 8.0));
+                let body = Rect::from_min_max(page.min + vec2(24.0, 44.0), page.max - vec2(8.0, 8.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                     egui::ScrollArea::vertical().id_salt(("settings", title)).auto_shrink(false).show(ui, |ui| {
                         ui.set_width(body.width() - 20.0);
@@ -470,7 +483,7 @@ impl Aleph {
         let mut name = self.pane.as_ref().map_or(String::new(), |p| p.name.clone());
         group(ui, &t, "");
         row(ui, &t, "Name", "Shown over the sidebar. The folder keeps its own name.", |ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut name).id(Id::new("workspace name")).hint_text(&folder).desired_width(200.0));
+            let r = ui.add(egui::TextEdit::singleline(&mut name).id(Id::new("workspace name")).hint_text(egui::RichText::new(&folder).size(15.0)).font(FontId::proportional(15.0)).frame(egui::Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.rule_strong)).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 4))).desired_width(180.0));
             r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, "Workspace name"));
             if r.lost_focus() {
                 let v = name.trim();
@@ -825,6 +838,13 @@ impl Aleph {
 }
 
 impl Mode {
+    pub fn is_dark(self, ctx: &egui::Context) -> bool {
+        match self {
+            Mode::Auto => ctx.system_theme() == Some(egui::Theme::Dark),
+            m => m == Mode::Dark,
+        }
+    }
+
     pub fn named(name: &str) -> Self {
         match name {
             "light" => Mode::Light,

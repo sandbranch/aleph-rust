@@ -168,6 +168,12 @@ pub struct Aleph {
     pub tab: usize,
     pub closed: Vec<Page>,
     pub sidebar_shut: bool,
+    /// Whether the sidebar's foot shows the Library, Tags, Properties and the Trash.
+    pub more: bool,
+    pub(crate) was_among: bool,
+    /// The workspaces opened on this computer, the last one first, and whether their menu is open.
+    pub folders: Vec<PathBuf>,
+    pub(crate) folders_open: bool,
     pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
@@ -321,6 +327,10 @@ impl Aleph {
             tab: 0,
             closed: vec![],
             sidebar_shut: false,
+            more: false,
+            was_among: false,
+            folders: vec![],
+            folders_open: false,
             images: HashMap::new(),
             settings: None,
             capture: None,
@@ -520,7 +530,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "api": self.api, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "api": self.api, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open, "more": self.more, "folders": self.folders }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -704,6 +714,14 @@ impl Aleph {
         }
     }
 
+    /// Puts a workspace first among those opened.
+    pub fn opened(&mut self, dir: &Path) {
+        let dir = dir.to_path_buf();
+        self.folders.retain(|d| *d != dir);
+        self.folders.insert(0, dir);
+        self.folders.truncate(8);
+    }
+
     pub fn open_folder(&mut self, dir: &Path, ctx: &egui::Context) {
         self.end_capture(crate::capture::End::Away);
         self.close_side();
@@ -713,6 +731,7 @@ impl Aleph {
         match if empty { Workspace::create(dir) } else { Workspace::open(dir) } {
             Ok(ws) => {
                 self.ws = ws;
+                self.opened(dir);
                 self.map = Default::default();
                 self.page = Page::Node(self.ws.home());
                 self.back.clear();

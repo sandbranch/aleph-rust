@@ -27,7 +27,7 @@ impl Look {
         Self { size: BODY, leading: LEADING, color: t.ink, mono: false, serif: false, strike: false }
     }
     pub fn small(t: &Theme) -> Self {
-        Self { size: 13.0, leading: 19.0, color: t.muted, mono: false, serif: false, strike: false }
+        Self { size: 12.0, leading: 18.0, color: t.muted, mono: false, serif: false, strike: false }
     }
 }
 
@@ -48,14 +48,55 @@ fn format(t: &Theme, look: Look, style: Style, link: bool) -> TextFormat {
     TextFormat {
         font_id,
         color,
-        line_height: Some(look.leading),
-        valign: Align::Center,
+        // Code in a line stands on the line's foot: its font sits higher in its box.
+        line_height: Some(if style.code && !look.mono { look.leading - 2.0 } else { look.leading }),
+        valign: if style.code && !look.mono { Align::BOTTOM } else { Align::Center },
+        extra_letter_spacing: if look.mono || style.code || look.serif { 0.0 } else { -0.004 * look.size },
         // Two faces are shipped upright and slanted; bold slanted is drawn from the bold.
         italics: style.italic && style.bold,
         underline: line(style.underline || link, if link { t.accent.gamma_multiply(0.35) } else { color }),
         strikethrough: line(style.strike || look.strike, color),
-        background: if style.highlight { t.highlight } else if style.code { t.ink.gamma_multiply(0.07) } else { Color32::TRANSPARENT },
+        background: if style.highlight { t.highlight } else { Color32::TRANSPARENT },
         ..Default::default()
+    }
+}
+
+/// The room beside code in a line, inside its ground.
+const CODE_PAD: f32 = 3.0;
+
+/// Adds a piece of a line, `code` when it is some: with room before it where it starts or ends.
+fn piece(job: &mut LayoutJob, text: &str, f: TextFormat, code: bool, grounds: &mut Vec<Range<usize>>, at: usize) -> usize {
+    let first = job.sections.len();
+    let n = run(job, text, f);
+    let after = grounds.last().is_some_and(|g| g.end == at);
+    if n > 0 && code != after && (code || at > 0) {
+        job.sections[first..].iter_mut().take(1).for_each(|s| s.leading_space = CODE_PAD);
+    }
+    match grounds.last_mut().filter(|_| code && after) {
+        Some(g) => g.end = at + n,
+        None if code => grounds.push(at..at + n),
+        None => {}
+    }
+    n
+}
+
+/// The round ground under each run of code in a line.
+fn paint_grounds(p: &egui::Painter, galley: &Galley, at: Pos2, size: f32, grounds: &[Range<usize>], fill: Color32) {
+    for g in grounds {
+        let mut from = 0;
+        for row in &galley.rows {
+            let (n, all) = (row.char_count_excluding_newline().0, row.char_count_including_newline().0);
+            let (a, b) = (g.start.max(from), g.end.min(from + n));
+            if a < b {
+                let x = |c: usize| at.x + row.pos.x + row.x_offset(egui::text::CharIndex(c - from));
+                // The place after the last letter has the next piece's room in it.
+                let end = row.glyphs.get(b - from - 1).map_or(x(b), |g| at.x + row.pos.x + g.pos.x + g.advance_width);
+                let middle = at.y + row.rect().center().y;
+                let r = Rect::from_min_max(pos2(x(a).min(end) - CODE_PAD, middle - size * 0.6), pos2(end + CODE_PAD, middle + size * 0.6));
+                p.rect_filled(r, 4.0, fill);
+            }
+            from += all;
+        }
     }
 }
 
@@ -88,6 +129,8 @@ pub struct Read {
     marks: Marks,
     size: f32,
     links: Vec<(Range<usize>, Target)>,
+    grounds: Vec<Range<usize>>,
+    ground: Color32,
 }
 
 /// What a link to a node shows: its name when the link has none of its own, and its icon.
@@ -98,6 +141,7 @@ pub const NO_NAMES: Names<'static> = &|_| (None, None);
 
 impl Read {
     pub fn paint(&self, ui: &Ui, at: Pos2, color: Color32) {
+        paint_grounds(ui.painter(), &self.galley, at, self.size, &self.grounds, self.ground);
         ui.painter().galley(at, self.galley.clone(), color);
         emoji::paint(ui.painter(), &self.galley, at, self.size, &self.marks);
     }
@@ -119,7 +163,7 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, names: Names)
     let list = if look.mono { vec![Piece { text: raw.to_string(), style: Style::default(), link: None }] } else { pieces(raw) };
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
-    let (mut links, mut at) = (vec![], 0);
+    let (mut links, mut grounds, mut at) = (vec![], vec![], 0);
     for p in list {
         // A link with no label, as Emacs lets one be typed, reads as its node.
         let text = match &p.link {
@@ -131,7 +175,7 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, names: Names)
             _ => p.text,
         };
         let n = text.chars().count();
-        run(&mut job, &text, format(t, look, p.style, p.link.is_some()));
+        piece(&mut job, &text, format(t, look, p.style, p.link.is_some()), p.style.code, &mut grounds, at);
         if let Some(target) = p.link {
             links.push((at..at + n, target));
         }
@@ -141,19 +185,26 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, names: Names)
         job.append("", 0.0, format(t, look, Style::default(), false));
     }
     let marks = emoji::hide(&mut job);
-    Read { galley: ui.painter().layout_job(job), marks, size: look.size, links }
+    Read { galley: ui.painter().layout_job(job), marks, size: look.size, links, grounds, ground: t.ink.gamma_multiply(0.07) }
 }
 
 /// The colors of a code block's characters, one each.
 fn code_colors(t: &Theme, code: &str, language: &str) -> Vec<Color32> {
     use crate::code::{Token, tokens};
+    let pick = |light: u32, dark: u32| {
+        let hex = if t.dark { dark } else { light };
+        Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+    };
+    // Aleph's `--code-*`.
     let of = |k: Token| match k {
         Token::Plain => t.ink,
-        Token::Word => t.tag("", Some("purple")),
-        Token::Text => t.tag("", Some("green")),
-        Token::Number => t.tag("", Some("red")),
-        Token::Name => t.tag("", Some("blue")),
-        Token::Comment => t.muted,
+        Token::Word => pick(0xcf222e, 0xff7b72),
+        Token::Text => pick(0x0a3069, 0xa5d6ff),
+        Token::Number => pick(0x0550ae, 0x79c0ff),
+        Token::Name => pick(0x7340d0, 0xd2a8ff),
+        Token::Known => pick(0x953800, 0xffa657),
+        Token::Given => pick(0x116329, 0x7ee787),
+        Token::Comment => pick(0x636c76, 0x8b949e),
     };
     tokens(code, language).into_iter().flat_map(|(text, k)| text.chars().map(move |_| k)).map(of).collect()
 }
@@ -188,7 +239,7 @@ pub fn read_code(ui: &Ui, t: &Theme, code: &str, look: Look, width: f32, languag
         job.append("", 0.0, format(t, look, Style::default(), false));
     }
     let marks = emoji::hide(&mut job);
-    Read { galley: ui.painter().layout_job(job), marks, size: look.size, links: vec![] }
+    Read { galley: ui.painter().layout_job(job), marks, size: look.size, links: vec![], grounds: vec![], ground: Color32::TRANSPARENT }
 }
 
 /// A line laid out with the caret in it.
@@ -198,6 +249,8 @@ pub struct Written {
     size: f32,
     /// The character each atom starts at, and the end.
     starts: Vec<usize>,
+    grounds: Vec<Range<usize>>,
+    ground: Color32,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -205,6 +258,7 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
     let mut starts = vec![];
+    let mut grounds = vec![];
     let mut at = 0;
     let addresses = line.addresses();
     let composing = |job: &mut LayoutJob| {
@@ -218,7 +272,7 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
         starts.push(at);
         let f = format(t, look, atom.style(), atom.is_pill() || addresses.iter().any(|a| a.contains(&i)));
         at += match atom {
-            Atom::Char(c, _) => run(&mut job, c.encode_utf8(&mut [0; 4]), f),
+            Atom::Char(c, style) => piece(&mut job, c.encode_utf8(&mut [0; 4]), f, style.code && !look.mono, &mut grounds, at),
             Atom::Pill { label, target, .. } => {
                 let icon = names(target).1;
                 let label = if label.is_empty() { "…" } else { label };
@@ -238,11 +292,12 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
         job.append("", 0.0, format(t, look, Style::default(), false));
     }
     let marks = emoji::hide(&mut job);
-    Written { galley: ui.painter().layout_job(job), marks, size: look.size, starts }
+    Written { galley: ui.painter().layout_job(job), marks, size: look.size, starts, grounds, ground: t.ink.gamma_multiply(0.07) }
 }
 
 impl Written {
     pub fn paint(&self, ui: &Ui, at: Pos2, color: Color32) {
+        paint_grounds(ui.painter(), &self.galley, at, self.size, &self.grounds, self.ground);
         ui.painter().galley(at, self.galley.clone(), color);
         emoji::paint(ui.painter(), &self.galley, at, self.size, &self.marks);
     }

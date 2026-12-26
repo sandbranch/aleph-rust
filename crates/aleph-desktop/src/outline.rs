@@ -25,7 +25,7 @@ const INDENT: f32 = 24.0;
 pub enum Item {
     Title,
     /// The last says whether a formula, or the node itself, sets it.
-    Field(Key, usize, u64, Field, bool),
+    Field(Key, usize, u64, Field, bool, Ends),
     Row(Row),
     /// Where a new last row starts.
     Add(Option<Key>, u64, usize),
@@ -33,6 +33,14 @@ pub enum Item {
     /// Where a day's first row is made.
     AddDay(NaiveDate),
     Heading(String),
+    /// Over all that names the page's node.
+    References,
+    /// A group that folds, how many it has, and whether it stands open.
+    Fold(String, Option<usize>, u64, bool),
+    /// Where the row under it is.
+    Path(u64, Vec<(String, Page)>, bool),
+    /// A dashed button to add something with.
+    More(&'static str, Act),
     /// The rows after it have this value of the field the list is grouped by.
     Group(String, usize),
     Say(String, usize),
@@ -48,6 +56,10 @@ pub enum Item {
     Year(i32),
     Trashed(Key),
 }
+
+/// Whether a field is the first and the last of its box.
+#[derive(Clone, Copy)]
+pub struct Ends(bool, bool);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Drop {
@@ -66,7 +78,44 @@ struct Build<'a> {
 impl Build<'_> {
     fn fields(&mut self, node: Key, depth: usize, uid: u64) {
         if self.app.has_fields(node) {
-            self.out.extend(self.ws.shown_fields(node).into_iter().map(|(f, set)| Item::Field(node, depth, uid, f, set)));
+            let all = self.ws.shown_fields(node);
+            // A page's own can be folded away, and added to.
+            if depth == 0 && self.app.page_node() == Some(node) && !all.is_empty() {
+                if !self.fold("Properties", None, uid, true) {
+                    return;
+                }
+                self.out.push(Item::More("+ Add field", Act::Ask(Ask::Field(node))));
+            }
+            let n = all.len();
+            self.out.extend(all.into_iter().enumerate().map(|(i, (f, set))| Item::Field(node, depth, uid, f, set, Ends(i == 0, i + 1 == n))));
+        }
+    }
+
+    /// Starts a group that folds, and says whether it stands open.
+    fn fold(&mut self, name: &str, count: Option<usize>, uid: u64, open: bool) -> bool {
+        let mut h = DefaultHasher::new();
+        ("fold", name, uid).hash(&mut h);
+        let id = h.finish();
+        let open = self.app.open.contains(&id) != open;
+        self.out.push(Item::Fold(name.to_string(), count, id, open));
+        open
+    }
+
+    /// Rows found elsewhere, each under the way to it.
+    fn entries(&mut self, name: &str, keys: Vec<Key>, key: Key, up: u64, open: bool, link: bool) {
+        if keys.is_empty() || !self.fold(name, Some(keys.len()), self.app.uid(0, key), open) {
+            return;
+        }
+        for (i, k) in keys.into_iter().take(200).enumerate() {
+            let way: Vec<(String, Page)> = self.ws.path_to(k).into_iter().filter(|p| !self.ws.title(*p).is_empty()).map(|p| (self.app.named(p), self.app.crumb_page(p))).collect();
+            let row = self.line(k, up, 0, true, &View::default());
+            if !way.is_empty() {
+                self.out.push(Item::Path(row.uid, way, i > 0));
+            }
+            self.row(row, &mut vec![]);
+            if link {
+                self.out.push(Item::Chips(vec![("Link".into(), Act::LinkMention(k, key))]));
+            }
         }
     }
 
@@ -218,20 +267,17 @@ impl Build<'_> {
     /// What names the node of a page: by a field, in a text, or with no link yet.
     fn referring(&mut self, key: Key) {
         let (named, mentions) = self.ws.referring(key);
-        for (name, keys) in named {
-            self.found(&name, keys);
-        }
-        self.found("Mentions", mentions);
-        let unlinked = self.app.unlinked(key);
-        if unlinked.is_empty() {
+        let mut unlinked = self.app.unlinked(key);
+        unlinked.truncate(50);
+        if named.is_empty() && mentions.is_empty() && unlinked.is_empty() {
             return;
         }
-        self.out.push(Item::Heading("Unlinked mentions".into()));
-        for k in unlinked.into_iter().take(50) {
-            let row = self.line(k, 5, 0, true, &View::default());
-            self.row(row, &mut vec![]);
-            self.out.push(Item::Chips(vec![("Link".into(), Act::LinkMention(k, key))]));
+        self.out.push(Item::References);
+        for (name, keys) in named {
+            self.entries(&name, keys, key, 3, true, false);
         }
+        self.entries("Mentioned in", mentions, key, 3, true, false);
+        self.entries("Unlinked mentions", unlinked, key, 5, false, true);
     }
 
     /// The ways between two nodes, each a group of rows with what to do with it. `trail` is the kept one asked again.
@@ -528,13 +574,13 @@ impl Aleph {
             let left = full.left() + ((full.width() - width) / 2.0).max(32.0);
             let top = full.top();
             // Room for the first line and the last to stand in the middle.
-            let room = if self.writing { view.height() * 0.45 } else { 40.0 };
-            let under = if self.continuous && self.page == Page::Calendar { view.height() - 60.0 } else { room.max(200.0) };
+            let room = if self.writing { view.height() * 0.45 } else { 20.0 };
+            let under = if self.continuous && self.page == Page::Calendar { view.height() - 60.0 } else { room.max(80.0) };
             let mut y = room;
             for (n, item) in items.iter().enumerate() {
                 let id = (item_id(item, n) ^ u64::from(self.at_side) << 63, width as u32);
                 let guess = match item {
-                    Item::Title => 60.0,
+                    Item::Title => 48.0,
                     Item::DayHead(..) | Item::Heading(_) => 50.0,
                     Item::Cards(..) => 260.0,
                     _ => 27.5,
@@ -702,7 +748,56 @@ impl Aleph {
         match item {
             Item::Title => self.title(ui, at, width, acts),
             Item::Row(row) => self.draw_row(ui, row, at, width, acts),
-            Item::Field(node, depth, uid, field, set) => self.field(ui, *node, *uid, (field, *set), at + vec2(*depth as f32 * INDENT + if *depth > 0 { 0.0 } else { 2.0 }, 1.0), at.x + width, acts),
+            Item::Field(node, depth, uid, field, set, ends) => self.field(ui, *node, *uid, (field, *set), *ends, at + vec2(*depth as f32 * INDENT + 6.0, 0.0), at.x + width + 13.0, acts),
+            Item::References => {
+                ui.painter().line_segment([at + vec2(0.0, 32.0), at + vec2(width + 13.0, 32.0)], Stroke::new(1.0, t.rule));
+                let f = egui::TextFormat { extra_letter_spacing: 0.4, ..egui::TextFormat::simple(theme::semibold(12.0), t.muted) };
+                let g = ui.painter().layout_job(egui::text::LayoutJob::single_section("REFERENCES".into(), f));
+                ui.painter().galley(at + vec2(0.0, 57.0 - g.size().y / 2.0), g, t.muted);
+                77.0
+            }
+            Item::Fold(name, count, uid, open) => {
+                let c = at + vec2(10.0, 17.0);
+                let g = ui.painter().layout_no_wrap(name.clone(), theme::semibold(12.0), t.muted);
+                let n = count.map(|n| ui.painter().layout_no_wrap(format!("({n})"), FontId::proportional(12.0), t.rule_strong));
+                let r = ui.interact(Rect::from_min_size(pos2(at.x, at.y + 5.0), vec2(26.0 + g.size().x + n.as_ref().map_or(0.0, |n| n.size().x + 5.0), 24.0)), Id::new(("fold", uid)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::CollapsingHeader, true, name));
+                let sign = if *open { crate::icons::CHEVRON_DOWN_12 } else { crate::icons::CHEVRON_RIGHT_12 };
+                crate::icons::paint(ui.painter(), sign, c, 12.0, if r.hovered() { t.muted } else { t.faint });
+                let x = at.x + 21.0;
+                let end = x + g.size().x + 5.0;
+                ui.painter().galley(pos2(x, c.y - g.size().y / 2.0), g, t.muted);
+                if let Some(n) = n {
+                    ui.painter().galley(pos2(end, c.y - n.size().y / 2.0), n, t.rule_strong);
+                }
+                if r.clicked() {
+                    acts.toggle = Some(*uid);
+                }
+                31.0
+            }
+            Item::Path(uid, way, gap) => {
+                let top = if *gap { 6.0 } else { 0.0 };
+                self.crumbs(ui, at + vec2(INDENT, top - 3.0), width - INDENT, way.clone(), (*uid, SMALL), acts);
+                top + 18.0
+            }
+            Item::More(name, act) => {
+                let g = ui.painter().layout_no_wrap((*name).into(), FontId::proportional(12.0), t.muted);
+                let rect = Rect::from_min_size(at + vec2(6.5, 0.5), vec2(g.size().x + 22.0, 21.0));
+                let r = ui.interact(rect, Id::new(("more", name, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, *name));
+                let ink = if r.hovered() { t.accent } else { t.muted };
+                // Its outline is a stadium, walked round for the dashes.
+                let (a, b, k) = (rect.left_center() + vec2(10.5, 0.0), rect.right_center() - vec2(10.5, 0.0), 10.5);
+                let arc = |c: Pos2, from: f32| (0..=12).map(move |i| c + k * Vec2::angled(from + i as f32 / 12.0 * std::f32::consts::PI));
+                let mut way: Vec<Pos2> = arc(b, -std::f32::consts::FRAC_PI_2).chain(arc(a, std::f32::consts::FRAC_PI_2)).collect();
+                way.push(way[0]);
+                ui.painter().extend(egui::Shape::dashed_line(&way, Stroke::new(1.0, if r.hovered() { t.accent } else { t.rule_strong }), 3.0, 2.5));
+                ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
+                if r.clicked() {
+                    acts.act = Some((act.clone(), rect.left_bottom()));
+                }
+                30.0
+            }
             Item::Add(parent, up, depth) => {
                 let at = at + vec2(*depth as f32 * INDENT, 0.0);
                 let rect = Rect::from_min_size(at, vec2(width - *depth as f32 * INDENT, 27.5));
@@ -723,18 +818,19 @@ impl Aleph {
             }
             Item::Chips(chips) => self.chips(ui, chips, at + vec2(0.0, 2.0), width, acts) + 10.0,
             Item::FieldLine(key, name, kind) => {
-                let rect = Rect::from_min_size(at, vec2(width, 30.0));
+                let rect = Rect::from_min_size(at, vec2(width, 27.5));
                 let r = ui.interact(rect, Id::new(("field line", key, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, name));
                 if r.hovered() {
                     ui.painter().rect_filled(rect.expand2(vec2(8.0, 0.0)), 5.0, t.hover);
                 }
-                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, name, FontId::proportional(theme::BODY), t.ink);
+                self.field_mark(ui, Some(key), rect.left_center() + vec2(10.0, 0.0));
+                ui.painter().text(rect.left_center() + vec2(INDENT, 0.0), Align2::LEFT_CENTER, name, FontId::proportional(theme::BODY), t.ink);
                 ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, *kind, FontId::proportional(SMALL), t.faint);
                 if r.clicked() {
                     acts.open = Some(*key);
                 }
-                30.0
+                27.5
             }
             Item::Year(y) => {
                 let (h, to) = self.year(ui, *y, at + vec2(0.0, 8.0), width);
@@ -826,9 +922,22 @@ impl Aleph {
                 size.y + 6.0
             }
             Item::TagLine(tag, count) => {
-                let rect = self.pill(ui, tag, at + vec2(0.0, 5.0), acts);
-                ui.painter().text(pos2(rect.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, count.to_string(), FontId::proportional(SMALL), t.faint);
-                32.0
+                let rect = Rect::from_min_size(at, vec2(width, 27.5));
+                let r = ui.interact(rect, Id::new(("tag line", tag, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, format!("#{tag}")));
+                if r.hovered() {
+                    ui.painter().rect_filled(rect.expand2(vec2(8.0, 0.0)), 5.0, t.hover);
+                }
+                let c = rect.left_center() + vec2(10.0, 0.0);
+                let (own, ink) = t.tag_colors(tag, self.ws.tag_color(tag).as_deref());
+                ui.painter().circle_filled(c, 8.0, own.gamma_multiply(0.25));
+                crate::icons::paint(ui.painter(), crate::icons::TAG_16, c, 10.0, ink);
+                ui.painter().text(rect.left_center() + vec2(INDENT, 0.0), Align2::LEFT_CENTER, tag.replace('_', " "), FontId::proportional(theme::BODY), t.ink);
+                ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, count.to_string(), FontId::proportional(SMALL), t.faint);
+                if r.clicked() {
+                    acts.page = Some(Page::Tag(tag.clone()));
+                }
+                27.5
             }
         }
     }
@@ -841,21 +950,24 @@ impl Aleph {
             Page::Node(k) => {
                 if *k != self.ws.home() {
                     let crumbs: Vec<(String, Page)> = self.ws.path_to(*k).into_iter().filter(|p| !self.ws.title(*p).is_empty()).map(|p| (self.named(p), self.crumb_page(p))).collect();
-                    y += self.crumbs(ui, pos2(at.x, y), width, crumbs, acts);
+                    // What lies in the Library alone needs no way to it.
+                    if crumbs.len() > 1 || crumbs.first().is_some_and(|c| c.1 != Page::Library) {
+                        y += self.crumbs(ui, pos2(at.x, y), width, crumbs, (0, 13.0), acts);
+                    }
                     own = Some(*k);
                 }
                 self.ws.title(*k)
             }
             Page::Day(d) => {
-                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Year(d.year())), (d.format("%B").to_string(), Page::Month(d.with_day(1).unwrap_or(*d)))], acts);
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Year(d.year())), (d.format("%B").to_string(), Page::Month(d.with_day(1).unwrap_or(*d)))], (0, 13.0), acts);
                 dates::day_label(*d)
             }
             Page::Month(d) => {
-                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Year(d.year()))], acts);
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Year(d.year()))], (0, 13.0), acts);
                 d.format("%B %Y").to_string()
             }
             Page::Year(d) => {
-                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar)], acts);
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar)], (0, 13.0), acts);
                 d.to_string()
             }
             Page::Calendar => "Calendar".into(),
@@ -863,7 +975,7 @@ impl Aleph {
             Page::Tags => "Tags".into(),
             Page::Tag(tag) => {
                 let tag = tag.replace('_', " ");
-                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Tags".into(), Page::Tags)], acts);
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Tags".into(), Page::Tags)], (0, 13.0), acts);
                 tag
             }
             Page::Fields => "Properties".into(),
@@ -872,7 +984,7 @@ impl Aleph {
             Page::Map => "Map".into(),
             p @ Page::Connect(..) => self.page_name(p),
         };
-        let mut h = 42.0;
+        let mut h = 40.0;
         match own.filter(|k| !self.ws.is_file(*k) && !self.ws.block(*k).is_code()) {
             Some(k) => {
                 let row = self.title_row(k);
@@ -883,23 +995,27 @@ impl Aleph {
                 if let Some(i) = self.ws.setting(k, "ICON") {
                     let r = ui.interact(Rect::from_min_size(pos2(x, y), Vec2::splat(38.0)), Id::new(("icon", self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Icon"));
-                    crate::emoji::one(ui.painter(), &i, r.rect.center() + vec2(-2.0, 1.0), 32.0, t.ink);
+                    crate::emoji::one(ui.painter(), &i, r.rect.center() + vec2(-5.0, 1.0), 30.0, t.ink);
                     if r.clicked() {
                         acts.act = Some((Act::Ask(Ask::Icon(k)), r.rect.left_bottom()));
                     }
-                    x += 44.0;
+                    x += 34.0;
                 }
-                h = self.words(ui, &row, Part::Title, &b.content, Look { size: 29.0, leading: 40.0, serif: true, ..Look::body(&t) }, pos2(x, y), width - (x - at.x), acts).y;
+                let said = self.words(ui, &row, Part::Title, &b.content, Look { size: 29.0, leading: 40.0, serif: true, ..Look::body(&t) }, pos2(x, y), width - (x - at.x), acts);
+                h = said.y;
+                if let Some(n) = self.tasks_done(k).filter(|_| h < 60.0 && x + said.x + 40.0 < at.x + width) {
+                    ui.painter().text(pos2(x + said.x + 7.0, y + 26.0), Align2::LEFT_CENTER, n, FontId::proportional(13.0), t.muted);
+                }
+                if !b.note.is_empty() || self.is_editing(uid, Part::Note) {
+                    h += 8.0 + self.words(ui, &row, Part::Note, &b.note, Look { color: t.muted, ..Look::body(&t) }, pos2(at.x, y + h + 7.0), width, acts).y - 3.0;
+                }
                 let (mut x, mut line) = (at.x, 0.0);
                 for tag in &b.tags {
                     let r = self.pill(ui, tag, pos2(x, y + h + 4.0), acts);
                     x = r.right() + 6.0;
-                    line = 30.0;
+                    line = 25.0;
                 }
                 h += line;
-                if !b.note.is_empty() || self.is_editing(uid, Part::Note) {
-                    h += 4.0 + self.words(ui, &row, Part::Note, &b.note, Look::small(&t), pos2(at.x, y + h + 4.0), width, acts).y;
-                }
             }
             None => {
                 let g = ui.painter().layout(name.clone(), theme::title(29.0), t.ink, width);
@@ -909,35 +1025,66 @@ impl Aleph {
                 let right = pos2(at.x + g.size().x + 12.0, y + 20.0);
                 ui.painter().galley(pos2(at.x, y), g, t.ink);
                 if let Some(steps) = crate::tools::beside(&self.page) {
-                    h += self.day_steps(ui, steps, right, pos2(at.x, y + h + 6.0), acts);
+                    h += self.day_steps(ui, steps, right, pos2(at.x, y + h + 8.0), acts);
                 }
             }
         }
-        y - at.y + h + 16.0
+        self.view_button(ui, Rect::from_min_max(pos2(at.x, y), pos2(at.x + width, y + h.max(40.0))), acts);
+        y - at.y + h + 9.0
+    }
+
+    /// The list's View, at the title's right end: while the pointer is on the title, and while the list has one.
+    fn view_button(&mut self, ui: &Ui, title: Rect, acts: &mut Acts) {
+        let Some(key) = self.page_node() else { return };
+        let c = pos2(title.right() - 16.0, title.top() + 20.0);
+        let set = self.ws.view(key) != View::default();
+        if !set && !ui.rect_contains_pointer(title) {
+            return;
+        }
+        if crate::chrome::tool(ui, &self.theme, c, crate::icons::OPTIONS_20, 20.0, "View", true) {
+            acts.act = Some((Act::Ask(Ask::View(key)), c + vec2(-16.0, 16.0)));
+        }
+        if set {
+            ui.painter().circle_filled(c + vec2(9.0, -9.0), 3.0, self.theme.accent);
+        }
     }
 
     fn day_steps(&self, ui: &mut Ui, steps: [(&'static str, Page); 3], beside: Pos2, at: Pos2, acts: &mut Acts) -> f32 {
         let t = &self.theme;
         if self.page == Page::Day(dates::today()) {
-            let g = ui.painter().layout_no_wrap("Today".into(), FontId::proportional(SMALL), t.accent);
-            let r = Rect::from_min_size(beside - vec2(0.0, 9.0), g.size() + vec2(12.0, 4.0));
-            ui.painter().rect_stroke(r, 4.0, Stroke::new(1.0, t.accent), StrokeKind::Inside);
-            ui.painter().galley(r.min + vec2(6.0, 2.0), g, t.accent);
+            let g = ui.painter().layout_no_wrap("Today".into(), theme::medium(SMALL), t.accent);
+            let r = Rect::from_min_size(beside - vec2(4.0, 8.5), vec2(g.size().x + 14.0, 19.0));
+            ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0, t.accent), StrokeKind::Inside);
+            ui.painter().galley(r.center() - g.size() / 2.0, g, t.accent);
         }
         let mut x = at.x;
         for (name, to) in steps {
-            let g = ui.painter().layout_no_wrap(name.into(), FontId::proportional(13.0), t.ink);
-            let rect = Rect::from_min_size(pos2(x, at.y), g.size() + vec2(24.0, 12.0));
+            // Where you are already is nowhere to go.
+            let can = to != self.page;
+            let ink = if can { t.ink } else { t.ghost };
+            let g = ui.painter().layout_no_wrap(name.into(), theme::medium(SMALL), ink);
+            let rect = Rect::from_min_size(pos2(x, at.y), vec2(g.size().x + 26.0, 28.0));
             let r = ui.interact(rect, Id::new(("step", name, self.at_side)), Sense::click());
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
-            ui.painter().rect(rect, 6.0, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
-            ui.painter().galley(rect.min + vec2(12.0, 6.0), g, t.ink);
-            if r.clicked() {
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, can, name));
+            ui.painter().rect(rect, 6.0, if can && r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+            ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
+            if r.clicked() && can {
                 acts.page = Some(to);
             }
             x = rect.right() + 8.0;
         }
-        42.0
+        // The month, to pick another day from.
+        if let Page::Day(d) = &self.page {
+            let rect = Rect::from_min_size(pos2(x, at.y), vec2(41.0, 28.0));
+            let r = ui.interact(rect, Id::new(("month of the day", self.at_side)), Sense::click());
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Month"));
+            ui.painter().rect(rect, 6.0, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+            crate::icons::paint(ui.painter(), crate::icons::CALENDAR_LTR_16, rect.center(), 16.0, t.ink);
+            if r.on_hover_text("The whole month").clicked() {
+                acts.page = Some(Page::Month(d.with_day(1).unwrap_or(*d)));
+            }
+        }
+        43.0
     }
 
     pub fn crumb(&self, key: Key) -> String {
@@ -949,7 +1096,7 @@ impl Aleph {
         }
     }
 
-    fn crumb_page(&self, key: Key) -> Page {
+    pub(crate) fn crumb_page(&self, key: Key) -> Page {
         match self.crumb(key).as_str() {
             "Library" if self.ws.is_file(key) => Page::Library,
             "Calendar" if self.ws.is_file(key) => Page::Calendar,
@@ -959,47 +1106,51 @@ impl Aleph {
         }
     }
 
-    fn crumbs(&self, ui: &mut Ui, at: Pos2, width: f32, list: Vec<(String, Page)>, acts: &mut Acts) -> f32 {
+    fn crumbs(&self, ui: &mut Ui, at: Pos2, width: f32, list: Vec<(String, Page)>, (whose, small): (u64, f32), acts: &mut Acts) -> f32 {
         let t = &self.theme;
         let mut x = at.x;
         let n = list.len();
         for (i, (name, page)) in list.into_iter().enumerate() {
             let short: String = if name.chars().count() > 28 { name.chars().take(27).chain(['…']).collect() } else { name };
-            let g = Label::new(ui.painter(), &short, FontId::proportional(13.0), t.muted, f32::INFINITY);
+            let g = Label::new(ui.painter(), &short, FontId::proportional(small), t.muted, f32::INFINITY);
             if x + g.size().x > at.x + width {
                 break;
             }
-            let r = ui.interact(Rect::from_min_size(pos2(x, at.y), g.size()), Id::new(("crumb", i, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-            x += g.size().x;
-            g.paint(ui.painter(), r.rect.min);
+            // The Calendar and the Notebook are known by their icons here.
+            let sign = match &page {
+                Page::Calendar if i == 0 => Some(crate::icons::CALENDAR_LTR_16),
+                Page::Node(k) if i == 0 && *k == self.ws.home() => Some(crate::icons::NOTEBOOK_16),
+                _ => None,
+            };
+            let size = if sign.is_some() { vec2(16.0, 16.0) } else { g.size() };
+            let r = ui.interact(Rect::from_min_size(pos2(x, at.y + 14.0 - size.y / 2.0), size), Id::new(("crumb", i, whose, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, &short));
+            x += size.x;
+            match sign {
+                Some(sign) => crate::icons::paint(ui.painter(), sign, r.rect.center(), 15.0, t.muted),
+                None => g.paint(ui.painter(), r.rect.min),
+            }
             if r.clicked() {
                 acts.page = Some(page);
             }
             if i + 1 < n {
-                let c = pos2(x + 10.0, r.rect.center().y);
-                let s = Stroke::new(1.2, t.faint);
-                ui.painter().line_segment([c + vec2(-2.0, -3.5), c + vec2(1.5, 0.0)], s);
-                ui.painter().line_segment([c + vec2(1.5, 0.0), c + vec2(-2.0, 3.5)], s);
-                x += 20.0;
+                crate::icons::paint(ui.painter(), crate::icons::CHEVRON_RIGHT_12, pos2(x + 12.0, r.rect.center().y), 12.0, t.muted);
+                x += 24.0;
             }
         }
-        26.0
+        28.0
     }
 
     /// A tag, drawn as Aleph draws one: its color's wash, its ink, and the label's shape.
     fn pill(&self, ui: &mut Ui, tag: &str, at: Pos2, acts: &mut Acts) -> Rect {
         let t = &self.theme;
-        let ink = t.tag(tag, self.ws.tag_color(tag).as_deref());
-        let g = ui.painter().layout_no_wrap(tag.replace('_', " "), FontId::proportional(12.0), ink);
+        let (own, ink) = t.tag_colors(tag, self.ws.tag_color(tag).as_deref());
+        let g = ui.painter().layout_no_wrap(tag.replace('_', " "), theme::medium(12.0), ink);
         let rect = Rect::from_min_size(at, vec2(g.size().x + 26.0, 19.0));
         let r = ui.interact(rect, Id::new(("tag", tag, at.x as i32, at.y as i32)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, format!("#{tag}")));
-        ui.painter().rect_filled(rect, 4.0, ink.gamma_multiply(if r.hovered() { 0.18 } else { 0.10 }));
-        let c = rect.left_center() + vec2(11.0, 0.0);
-        let s = Stroke::new(1.1, ink);
-        let shape = [vec2(0.0, -5.0), vec2(4.5, -4.5), vec2(5.0, 0.0), vec2(-0.5, 5.0), vec2(-5.0, 0.5)].map(|v| c + v).to_vec();
-        ui.painter().add(egui::Shape::closed_line(shape, s));
-        ui.painter().circle_filled(c + vec2(2.2, -2.2), 0.9, ink);
+        ui.painter().rect_filled(rect, 5.0, own.gamma_multiply(if r.hovered() { 0.18 } else if t.dark { 0.14 } else { 0.10 }));
+        crate::icons::paint(ui.painter(), crate::icons::TAG_16, rect.left_center() + vec2(11.0, 0.0), 13.0, ink);
         let y = rect.center().y - g.size().y / 2.0;
         ui.painter().galley(pos2(rect.left() + 20.0, y), g, ink);
         if r.clicked() {
@@ -1028,7 +1179,7 @@ impl Aleph {
         let (size, leading) = if heading { [(23.0, 32.0), (19.0, 28.0), (16.5, 25.0)][row.depth.min(2)] } else { (theme::BODY, theme::LEADING) };
         let x = if row.doc { at.x } else { x };
         let mut text_x = if row.doc { x } else { x + INDENT };
-        let line = at.y + if heading { 14.0 } else { 2.5 };
+        let line = at.y + if heading { 14.0 } else if b.is_code() { 0.5 } else { 2.5 };
         let middle = line + leading / 2.0;
         let done = b.task == Some(Task::Done);
         if b.task.is_some() {
@@ -1036,12 +1187,12 @@ impl Aleph {
             let hit = ui.interact(r.expand(3.0), Id::new(("task", row.uid)), Sense::click());
             hit.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, done, self.ws.title(row.node)));
             if done {
-                ui.painter().rect_filled(r, 3.0, t.accent);
-                let s = Stroke::new(1.6, t.accent_on);
+                ui.painter().rect_filled(r, 3.5, t.accent);
+                let s = Stroke::new(1.3, t.accent_on);
                 ui.painter().line_segment([r.center() + vec2(-3.5, 0.2), r.center() + vec2(-1.0, 2.8)], s);
                 ui.painter().line_segment([r.center() + vec2(-1.0, 2.8), r.center() + vec2(3.8, -2.8)], s);
             } else {
-                ui.painter().rect_stroke(r, 3.0, Stroke::new(1.2, if hit.hovered() { t.accent } else { t.muted }), StrokeKind::Inside);
+                ui.painter().rect_stroke(r, 3.5, Stroke::new(1.0, if hit.hovered() { t.accent } else { t.faint }), StrokeKind::Inside);
             }
             if hit.clicked() {
                 acts.tick = Some(row.node);
@@ -1052,7 +1203,15 @@ impl Aleph {
             crate::emoji::one(ui.painter(), &i, pos2(text_x + size * 0.62, middle), size * 1.12, t.ink);
             text_x += size * 1.55;
         }
-        let room = at.x + width - text_x - 34.0;
+        let mut room = at.x + width - text_x - 17.0;
+        let tag_wide = |ui: &Ui, tag: &str| ui.painter().layout_no_wrap(tag.replace('_', " "), theme::medium(12.0), t.ink).size().x + 26.0;
+        // Code leaves its tags room beside it.
+        let whole_room = room;
+        let beside: f32 = b.tags.iter().map(|tag| tag_wide(ui, tag) + 5.0).sum();
+        let tags_beside = b.is_code() && beside > 0.0 && beside < room * 0.4;
+        if tags_beside {
+            room -= beside;
+        }
         let mut look = Look { size, leading, serif: heading, ..Look::body(&t) };
         if done {
             look.color = t.muted;
@@ -1061,22 +1220,28 @@ impl Aleph {
         let mut origin = pos2(text_x, line);
         let mut wide = room;
         if b.is_code() {
-            look = Look { size: 14.5, leading: 21.0, mono: true, ..look };
-            origin += vec2(8.0, 5.0);
+            look = Look { size: 15.0, leading: 20.7, mono: true, ..look };
+            origin += vec2(8.0, 6.0);
             wide -= 16.0;
         } else if b.is_quote() {
-            ui.painter().rect_filled(Rect::from_min_size(pos2(text_x, line), vec2(2.5, 22.0)), 1.0, t.ghost);
             origin.x += 10.0;
             wide -= 10.0;
         }
         let chosen = ui.painter().add(egui::Shape::Noop);
         let under = ui.painter().add(egui::Shape::Noop);
         let size = self.words(ui, row, Part::Text, &b.content, look, origin, wide, acts);
+        // egui rounds a line's height to whole pixels; the lines are set to Aleph's.
+        let lines = (size.y / look.leading).round();
+        let tall = if (lines * look.leading - size.y).abs() <= lines * 0.5 { lines * look.leading } else { size.y };
+        let size = vec2(size.x, tall);
         let mut y = line + size.y;
+        if b.is_quote() && !b.is_code() {
+            ui.painter().set(under, egui::Shape::rect_filled(Rect::from_min_size(pos2(text_x, line), vec2(2.5, size.y)), 1.0, t.ghost));
+        }
         if b.is_code() {
-            let r = Rect::from_min_size(pos2(text_x, line), vec2(room, size.y + 10.0));
-            ui.painter().set(under, egui::Shape::rect_filled(r, 5.0, t.sunken));
-            y += 12.0;
+            let r = Rect::from_min_size(pos2(text_x, line), vec2(room, size.y + 12.0));
+            ui.painter().set(under, egui::Shape::rect_filled(r, 8.0, t.ink.gamma_multiply(0.07)));
+            y += 13.0;
             if ui.rect_contains_pointer(r) {
                 let g = ui.painter().layout_no_wrap("Copy".into(), FontId::proportional(12.0), t.muted);
                 let at = Rect::from_min_size(pos2(r.right() - g.size().x - 18.0, r.top() + 4.0), g.size() + vec2(12.0, 5.0));
@@ -1091,18 +1256,16 @@ impl Aleph {
             }
         }
         // The tags after the words, or under them when the line has no room.
-        let (mut tag_x, mut tag_y) = (origin.x + size.x + 6.0, y - theme::LEADING + 1.75);
+        let (mut tag_x, mut tag_y) = (origin.x + size.x + 4.0, y - theme::LEADING + 1.75);
         if b.is_code() {
-            (tag_x, tag_y) = (text_x, y);
+            (tag_x, tag_y) = if tags_beside { (text_x + room + 5.0, line + 6.0) } else { (text_x, y) };
         }
         // How many of the tasks under it are done.
-        let tasks: Vec<bool> = self.ws.rows(row.node).filter_map(|k| self.ws.block(self.ws.shown(k)).task).map(|t| t == Task::Done).collect();
-        if !tasks.is_empty() && !b.is_code() {
-            let said = format!("{}/{}", tasks.iter().filter(|d| **d).count(), tasks.len());
-            let g = ui.painter().layout_no_wrap(said, FontId::proportional(12.0), t.faint);
-            let end = tag_x + g.size().x + 8.0;
+        if let Some(said) = self.tasks_done(row.node).filter(|_| !b.is_code()) {
+            let g = ui.painter().layout_no_wrap(said, FontId::proportional(12.0), t.muted);
+            let end = tag_x + g.size().x + 7.0;
             if end < text_x + room {
-                ui.painter().galley(pos2(tag_x + 2.0, tag_y + 2.0), g, t.faint);
+                ui.painter().galley(pos2(tag_x + 3.0, tag_y + 9.5 - g.size().y / 2.0), g, t.muted);
                 tag_x = end;
             }
         }
@@ -1134,8 +1297,8 @@ impl Aleph {
             }
         }
         for tag in &b.tags {
-            let w = ui.painter().layout_no_wrap(tag.replace('_', " "), FontId::proportional(12.0), t.ink).size().x + 26.0;
-            if tag_x + w > text_x + room && tag_x > text_x {
+            let w = tag_wide(ui, tag);
+            if tag_x + w > text_x + whole_room && tag_x > text_x && !tags_beside {
                 (tag_x, tag_y) = (text_x, tag_y + 23.0);
             }
             let r = self.pill(ui, tag, pos2(tag_x, tag_y), acts);
@@ -1154,7 +1317,7 @@ impl Aleph {
             }
         }
         if !b.note.is_empty() || self.is_editing(row.uid, Part::Note) {
-            y += self.words(ui, row, Part::Note, &b.note, Look::small(&t), pos2(text_x, y), room, acts).y + 2.0;
+            y += self.words(ui, row, Part::Note, &b.note, Look::small(&t), pos2(text_x, y + 1.5), room, acts).y + 2.0;
         }
         y += self.link_cards(ui, row, &b.content, pos2(text_x, y), room);
         if let Some(tex) = self.picture_in(ui.ctx(), &b.content) {
@@ -1200,9 +1363,16 @@ impl Aleph {
         } else if let Some(k) = self.glow(ui, row.uid) {
             ui.painter().set(chosen, egui::Shape::rect_filled(whole.expand2(vec2(4.0, 0.0)), 4.0, t.accent.gamma_multiply(0.16 * k)));
         }
-        self.bullet(ui, row, if row.doc { pos2(at.x - 14.0, middle) } else { pos2(x + 10.0, middle) }, acts);
+        self.bullet(ui, row, if row.doc { pos2(at.x - 14.0, middle) } else { pos2(x + 10.0, if b.is_code() { middle + 5.0 } else { middle }) }, acts);
         self.dropping(ui, row, Rect::from_min_size(pos2(x, at.y), vec2(at.x + width - x, height)), acts);
         height
+    }
+
+    /// How many of the tasks a node lists are done, as `1/3`.
+    fn tasks_done(&self, node: Key) -> Option<String> {
+        let under: Vec<Key> = if self.ws.block(node).is_search() { self.tree_rows(node) } else { self.ws.rows(node).map(|k| self.ws.shown(k)).collect() };
+        let tasks: Vec<bool> = under.into_iter().filter_map(|k| self.ws.block(k).task).map(|t| t == Task::Done).collect();
+        (!tasks.is_empty()).then(|| format!("{}/{}", tasks.iter().filter(|d| **d).count(), tasks.len()))
     }
 
     fn bullet(&mut self, ui: &mut Ui, row: &Row, c: Pos2, acts: &mut Acts) {
@@ -1211,21 +1381,22 @@ impl Aleph {
         let r = ui.interact(Rect::from_center_size(c, vec2(20.0, 24.0)), Id::new(("bullet", row.uid)), Sense::click_and_drag());
         let name = self.ws.title(row.node);
         r.widget_info(|| WidgetInfo::labeled(WidgetType::CollapsingHeader, true, format!("Bullet of {name}")));
-        let tint = b.tags.first().map(|tag| t.tag(tag, self.ws.tag_color(tag).as_deref()));
-        let dot = tint.map_or(t.faint, |c| c.gamma_multiply(0.75));
+        let tint = b.tags.first().map(|tag| t.tag_colors(tag, self.ws.tag_color(tag).as_deref()).0);
+        let formula = self.is_formula(row.node);
+        let dot = t.bullet(tint, b.is_search() || formula);
         let has = self.has_rows(row.node);
         let open = self.open.contains(&row.uid) != row.doc;
         let quiet = row.doc && !r.hovered();
         if has && !open {
-            ui.painter().circle_filled(c, 8.0, tint.map_or(t.rule, |c| c.gamma_multiply(0.18)));
+            ui.painter().circle_filled(c, 8.0, t.bullet(tint, false).gamma_multiply(0.3));
         } else if r.hovered() {
             ui.painter().circle_filled(c, 8.0, t.hover);
         }
         if quiet {
         } else if b.is_search() {
-            let s = Stroke::new(1.3, t.muted);
-            ui.painter().circle_stroke(c - Vec2::splat(0.8), 3.2, s);
-            ui.painter().line_segment([c + Vec2::splat(1.6), c + Vec2::splat(4.0)], s);
+            crate::icons::paint(ui.painter(), crate::icons::SEARCH_16, c, 11.0, dot);
+        } else if formula {
+            ui.painter().text(c, Align2::CENTER_CENTER, "fx", theme::italic(10.0), dot);
         } else if self.ws.in_many_places(row.node) {
             let d = [vec2(0.0, -4.2), vec2(4.2, 0.0), vec2(0.0, 4.2), vec2(-4.2, 0.0)].map(|v| c + v).to_vec();
             ui.painter().add(egui::Shape::convex_polygon(d, dot, Stroke::NONE));
@@ -1584,64 +1755,90 @@ impl Aleph {
         y - at.y + 23.0
     }
 
-    /// One field of a node: its name, and its values to follow or to change.
+    /// What stands for a field, by what it holds.
+    fn field_mark(&self, ui: &Ui, def: Option<&Key>, c: Pos2) {
+        let t = &self.theme;
+        let kind = def.and_then(|k| self.ws.id(*k)).and_then(|id| self.ws.definition(id)).map(|d| d.kind);
+        ui.painter().circle_filled(c, 8.0, t.ghost.gamma_multiply(0.35));
+        match kind.as_deref() {
+            Some("number") => {
+                ui.painter().text(c, Align2::CENTER_CENTER, "#", theme::medium(11.0), t.muted);
+            }
+            Some("date") => crate::icons::paint(ui.painter(), crate::icons::CALENDAR_LTR_16, c, 10.0, t.muted),
+            _ => crate::icons::paint(ui.painter(), crate::icons::SQUARE_MULTIPLE_16, c, 10.0, t.muted),
+        }
+    }
+
+    /// One field of a node: its name, and its values to follow or to change. A row of the box its node's fields share.
     #[allow(clippy::too_many_arguments)]
-    fn field(&self, ui: &Ui, node: Key, uid: u64, (field, set): (&Field, bool), at: Pos2, right: f32, acts: &mut Acts) -> f32 {
+    fn field(&self, ui: &Ui, node: Key, uid: u64, (field, set): (&Field, bool), ends: Ends, at: Pos2, right: f32, acts: &mut Acts) -> f32 {
         let t = &self.theme;
         let id = field.def.clone().unwrap_or_else(|| field.name.clone());
-        let mut job = egui::text::LayoutJob::simple_singleline(field.name.clone(), FontId::proportional(13.0), t.faint);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(122.0);
+        let top = at.y + if ends.0 { 4.0 } else { 0.0 };
+        let wide = ((right - at.x) * 0.4).min(240.0);
+        let line = top + 4.0;
+        let middle = line + 14.5;
+        let mut job = egui::text::LayoutJob::simple_singleline(field.name.clone(), FontId::proportional(theme::BODY), t.ink);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(wide - 36.0);
         let name = ui.painter().layout_job(job);
-        let head = ui.interact(Rect::from_min_size(at, vec2(124.0, 22.0)), Id::new(("field name", uid, &id)), Sense::click());
-        ui.painter().galley(at + vec2(0.0, 2.0), name, t.faint);
+        let head = ui.interact(Rect::from_min_size(pos2(at.x, line), vec2(wide - 4.0, 29.0)), Id::new(("field name", uid, &id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let def_key = field.def.as_ref().and_then(|d| self.ws.find(d));
+        self.field_mark(ui, def_key.as_ref(), pos2(at.x + 14.0, middle));
+        ui.painter().galley(pos2(at.x + 28.0, middle - name.size().y / 2.0), name, t.ink);
         if head.clicked() {
-            acts.open = field.def.as_ref().and_then(|d| self.ws.find(d));
+            acts.open = def_key;
         }
-        let x = at.x + 130.0;
-        let area = ui.interact(Rect::from_min_max(pos2(x, at.y), pos2(right, at.y + 22.0)), Id::new(("field", uid, &id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let x = at.x + wide + 28.0;
+        let room = right - x - 8.0;
+        let area = ui.interact(Rect::from_min_max(pos2(x - 24.0, line), pos2(right - 4.0, line + 29.0)), Id::new(("field", uid, &id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         area.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Value of {}", field.name)));
         if area.hovered() {
-            ui.painter().rect_filled(area.rect.expand2(vec2(5.0, 0.0)), 4.0, t.hover);
+            ui.painter().rect_filled(area.rect, 5.0, t.hover);
         }
         let def = field.def.as_ref().and_then(|d| self.ws.definition(d));
         let options = def.as_ref().is_some_and(|d| d.values == ValuesMode::Fixed);
         let date = def.is_some_and(|d| d.kind == "date");
-        let mut y = at.y;
-        let look = Look { color: t.ink, ..Look::small(t) };
+        let mut y = line;
+        let look = Look::body(t);
         for v in field.values.iter().filter(|v| !v.is_empty()) {
             // A date reads as a day, a link as the name its node has now.
             let label = self.ws.value_label(v);
             let link = inline::node_ids(v).next().filter(|_| !options);
             let read = match &link {
-                Some(id) => text::read(ui, t, &inline::node_link(id, &label), look, right - x, text::NO_NAMES),
-                None if dates::read_org_date(v).is_some() || options => text::read(ui, t, &label.replace("[[", "[ ["), look, right - x, text::NO_NAMES),
-                None => text::read(ui, t, v, look, right - x, text::NO_NAMES),
+                Some(id) => text::read(ui, t, &inline::node_link(id, &label), look, room, text::NO_NAMES),
+                None if dates::read_org_date(v).is_some() || options => text::read(ui, t, &label.replace("[[", "[ ["), look, room, text::NO_NAMES),
+                None => text::read(ui, t, v, look, room, text::NO_NAMES),
             };
-            let origin = pos2(x, y + 2.0);
+            let origin = pos2(x, y + 4.5);
+            ui.painter().circle_filled(pos2(x - 14.0, y + 14.5), 3.0, t.bullet(None, false));
             let r = ui.interact(Rect::from_min_size(origin, read.galley.size()), Id::new(("value", uid, &id, v)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             if r.clicked() {
                 match r.interact_pointer_pos().and_then(|p| read.link_at(p - origin)) {
                     Some(target) => acts.follow = Some(target.clone()),
                     None if set => {}
-                    None if date => acts.act = Some((Act::Date(node, id.clone(), v.clone()), origin + vec2(0.0, 20.0))),
-                    None => acts.act = Some((Act::Ask(Ask::Value(node, id.clone())), origin + vec2(0.0, 20.0))),
+                    None if date => acts.act = Some((Act::Date(node, id.clone(), v.clone()), origin + vec2(0.0, 24.0))),
+                    None => acts.act = Some((Act::Ask(Ask::Value(node, id.clone())), origin + vec2(0.0, 24.0))),
                 }
             }
             if let Some(r) = When::read(v).and_then(|(_, cookies)| Repeat::of(&cookies)) {
-                let at = origin + vec2(read.galley.size().x + 8.0, 1.0);
-                ui.painter().text(at, Align2::LEFT_TOP, r.words(), FontId::proportional(SMALL), t.faint);
+                let at = origin + vec2(read.galley.size().x + 8.0, 11.5);
+                ui.painter().text(at, Align2::LEFT_CENTER, r.words(), FontId::proportional(SMALL), t.faint);
             }
-            y += read.galley.size().y.max(19.0) + 3.0;
+            y += read.galley.size().y.max(22.5) + 6.0;
             read.paint(ui, origin, t.ink);
         }
-        if y == at.y {
-            ui.painter().text(pos2(x, y + 2.0), Align2::LEFT_TOP, if set { "Nothing yet" } else { "Empty" }, FontId::proportional(13.0), t.ghost);
-            y += 22.0;
+        if y == line {
+            ui.painter().text(pos2(x, middle), Align2::LEFT_CENTER, if set { "Nothing yet" } else { "Empty" }, FontId::proportional(theme::BODY), t.ghost);
+            y += 28.5;
         }
         if area.clicked() && !set {
             acts.act = Some((Act::Ask(Ask::Value(node, id)), pos2(x, y)));
         }
-        y - at.y + 2.0
+        let end = (y + 4.0).max(top + 37.0);
+        let round = egui::CornerRadius { nw: if ends.0 { 12 } else { 0 }, ne: if ends.0 { 12 } else { 0 }, sw: if ends.1 { 12 } else { 0 }, se: if ends.1 { 12 } else { 0 } };
+        // Each row's line below is the next one's above.
+        ui.painter().rect_stroke(Rect::from_min_max(pos2(at.x, top), pos2(right, end + if ends.1 { 0.0 } else { 1.0 })), round, Stroke::new(1.0, t.rule), StrokeKind::Inside);
+        end - at.y + if ends.1 { 4.0 } else { 0.0 }
     }
 
     /// Rows as cards: what each says, its picture, and the first of what is under it.
@@ -1764,7 +1961,9 @@ impl Aleph {
 fn item_id(item: &Item, n: usize) -> u64 {
     match item {
         Item::Row(r) => r.uid,
-        Item::Field(_, _, uid, f, _) => {
+        Item::Fold(_, _, uid, _) => *uid ^ 1,
+        Item::Path(uid, ..) => *uid ^ 2,
+        Item::Field(_, _, uid, f, ..) => {
             let mut h = DefaultHasher::new();
             (uid, &f.name, f.values.len()).hash(&mut h);
             h.finish()

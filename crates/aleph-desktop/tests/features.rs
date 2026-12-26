@@ -467,11 +467,11 @@ fn a_node_opens_to_the_side_and_each_pane_keeps_its_own_way() {
     assert_eq!(a.rows(), ["Pears", "\tConference at sea", "Apples", "Figs", "Quinces"]);
     assert_eq!(a.h.query_all_by_label("Conference at sea").count(), 2);
     // The sidebar changes the main view, and the pane stays.
-    a.click("Library");
+    a.click("Library, Tags, Properties and Trash").click("Library");
     assert_eq!(*a.page(), Page::Library);
     assert!(a.h.state().has_side());
     // A page that goes takes the pane with it, and undo is safe with it open.
-    a.click("Notebook").at("Pears").run("Delete block");
+    a.run("Notebook").at("Pears").run("Delete block");
     assert!(!a.h.state().has_side());
     a.key(CTRL, K::Z);
     a.at("Pears").run("Open to the side").key(CTRL, K::W);
@@ -840,7 +840,7 @@ fn a_page_offers_links_for_what_says_its_name_and_a_tag_is_replaced() {
     let quinces = a.h.state().rows.iter().find(|r| a.h.state().ws.title(r.node) == "Quinces").unwrap().node;
     a.h.state_mut().go(Page::Node(quinces));
     a.h.run_steps(3);
-    a.click("Link");
+    a.click("Unlinked mentions").click("Link");
     a.h.run_steps(3);
     assert!(a.h.query_by_label("Link").is_none() && a.h.state().ws.mentions(quinces).len() == 1);
     assert!(a.file("home.org").contains("][quinces]] at the market"));

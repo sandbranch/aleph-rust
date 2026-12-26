@@ -121,7 +121,8 @@ impl Aleph {
 
     pub fn side_pane(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), crate::shell::BAND), Sense::hover());
+        let rect = rect.with_max_x(rect.right() - crate::shell::buttons_width(ui.ctx()));
         let mut act = None;
         let button = |ui: &Ui, x: f32, name: &str, can: bool| {
             let r = ui.interact(Rect::from_center_size(rect.left_center() + vec2(x, 0.0), Vec2::splat(28.0)), Id::new(("side", name)), Sense::click());

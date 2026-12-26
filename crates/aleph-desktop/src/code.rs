@@ -9,7 +9,13 @@ pub enum Token {
     Number,
     Comment,
     Name,
+    /// What the language itself brings, called by name.
+    Known,
+    /// What a function is given, where it is made.
+    Given,
 }
+
+const PYTHON_BRINGS: &str = "abs all any bool bytes dict dir divmod enumerate filter float format frozenset getattr hasattr hash hex id input int isinstance iter len list map max min next object open ord pow print range repr reversed round set setattr slice sorted str sum super tuple type vars zip";
 
 struct Rules {
     line: &'static [&'static str],
@@ -51,6 +57,9 @@ pub fn tokens<'a>(code: &'a str, language: &str) -> Vec<(&'a str, Token)> {
     let Some(r) = rules(language) else { return vec![(code, Token::Plain)] };
     let sql = language.to_lowercase().contains("sql");
     let mut out: Vec<(&str, Token)> = vec![];
+    let python = language.to_lowercase().starts_with("py");
+    // In Python: after `def`, and how deep in what the function is given.
+    let (mut making, mut depth) = (false, 0usize);
     let mut at = 0;
     while let Some(c) = code[at..].chars().next() {
         let rest = &code[at..];
@@ -68,9 +77,29 @@ pub fn tokens<'a>(code: &'a str, language: &str) -> Vec<(&'a str, Token)> {
             let n = rest.find(|c: char| !c.is_alphanumeric() && c != '_' && !(c == '-' && language.contains("lisp"))).unwrap_or(rest.len());
             let word = &rest[..n];
             let known = r.words.split(' ').any(|w| if sql { w.eq_ignore_ascii_case(word) } else { w == word });
-            (n, if known { Token::Word } else if rest[n..].starts_with('(') { Token::Name } else { Token::Plain })
+            let token = if known {
+                Token::Word
+            } else if depth > 0 {
+                Token::Given
+            } else if !rest[n..].starts_with('(') {
+                Token::Plain
+            } else if !python || making {
+                Token::Name
+            } else if PYTHON_BRINGS.split(' ').any(|w| w == word) {
+                Token::Known
+            } else {
+                Token::Plain
+            };
+            making = python && (word == "def" || (making && token == Token::Name));
+            (n, token)
         } else {
-            (c.len_utf8(), Token::Plain)
+            match c {
+                '(' if making || depth > 0 => (making, depth) = (false, depth + 1),
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let inside = depth > 0 && !matches!(c, '(' | ')');
+            (c.len_utf8(), if inside { Token::Given } else { Token::Plain })
         };
         match out.last_mut() {
             Some((text, t)) if *t == token => {
