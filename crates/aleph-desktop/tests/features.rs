@@ -1028,3 +1028,35 @@ fn a_pin_opens_its_rows_in_place_drags_and_has_its_own_menu() {
     a.click("Pinned");
     assert!(a.h.query_by_label("Fold Pears in the sidebar").is_none());
 }
+
+#[test]
+fn a_name_and_two_colons_make_a_field() {
+    let mut a = App::new();
+    let fields = |a: &App, id: &str| -> Vec<(String, Vec<String>)> {
+        let ws = &a.h.state().ws;
+        ws.own_fields(ws.find(id).unwrap()).into_iter().map(|f| (f.name, f.values)).collect()
+    };
+    // Alone in its row: the row goes, and the field asks for its value.
+    a.at("Pears").key(CTRL, K::ArrowDown);
+    a.at("Conference").press(K::Enter);
+    for c in ["o", "r", "i", "g", "i", "n", ":", ":"] {
+        a.text(c);
+    }
+    assert_eq!(a.rows(), ["Pears", "\tConference", "Apples", "Figs", "Quinces"]);
+    a.text("Tuscany").press(K::Enter).press(K::Escape);
+    assert_eq!(fields(&a, "p"), [("origin".into(), vec!["Tuscany".to_string()])]);
+    // With text after it, the row is the value, and keeps its id.
+    a.at("Conference").press(K::Home).text("kind:").text(":");
+    assert_eq!(a.rows(), ["Pears", "Apples", "Figs", "Quinces"]);
+    assert!(fields(&a, "p").contains(&("kind".into(), vec!["Conference".to_string()])));
+    let home = a.file("home.org");
+    assert!(home.contains(":ID: c\n") && home.contains("][kind]]\n"), "{home}");
+    a.key(CTRL, K::Z);
+    assert_eq!(a.rows()[1], "\tkind::Conference");
+    a.key(CTRL, K::Z);
+    // A field with a value already, and a row of the Notebook itself, stay text.
+    a.at("Conference").press(K::Home).text("origin:").text(":");
+    assert_eq!(a.rows()[1], "\torigin::Conference");
+    a.at("Figs").text(":").text(":");
+    assert!(a.rows().contains(&"Figs::".to_string()));
+}

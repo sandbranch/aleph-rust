@@ -393,6 +393,40 @@ impl Workspace {
         }
     }
 
+    /// The name in `name::` typed first in a row, and what stands after it.
+    pub fn field_prefix(raw: &str) -> Option<(&str, &str)> {
+        let (name, rest) = raw.split_once("::")?;
+        // Longer than this it is a sentence; a link or markup is no name.
+        let plain = !name.contains([':', '[', ']']) && inline::plain(name) == name;
+        (plain && !name.trim().is_empty() && name.trim().chars().count() <= 64).then_some((name.trim(), rest.trim()))
+    }
+
+    /// Makes a row the first value of its parent's field, with the rows and the
+    /// note it has. False when the field takes no text, or has a value there.
+    pub fn row_into_field(&mut self, row: Key, field: &str, text: &str) -> bool {
+        let Some((parent, _)) = self.place(row) else { return false };
+        let defs = self.definitions();
+        let takes = defs.iter().find(|d| d.id == field).is_none_or(|d| match d.values {
+            ValuesMode::Nodes => true,
+            ValuesMode::Freeform => matches!(d.kind.as_str(), "free" | "number"),
+            ValuesMode::Fixed => false,
+        });
+        let filled = self.own_fields_in(parent, &defs).iter().any(|f| f.def.as_deref() == Some(field) && f.values.iter().any(|v| !v.is_empty()));
+        if !takes || filled || self.is_file(parent) {
+            return false;
+        }
+        // A line of its own holds the field's place until the row is there.
+        self.write_field(parent, field, &["value".into()]);
+        let heading = self.held(parent, "properties").and_then(|o| self.node(o).children.iter().copied().find(|p| self.heading_field(*p, &defs).0.as_deref() == Some(field)));
+        let Some(heading) = heading else { return false };
+        self.set_text(row, text);
+        self.move_to(row, heading, 0);
+        for k in self.node(heading).children.iter().copied().filter(|k| *k != row).collect::<Vec<_>>() {
+            self.remove(k);
+        }
+        true
+    }
+
     /// The field a name means, made as a plain one when no definition has it.
     pub fn ensure_field(&mut self, name: &str, kind: &str) -> String {
         let name = name.trim();

@@ -20,6 +20,8 @@ pub(crate) const IN_TREE: u64 = 2;
 /// What a row's text or place on a page is needed for.
 const ON_A_PAGE: [&str; 2] = ["row.note", "row.new-child"];
 
+type Found = (Option<f64>, Vec<Key>);
+
 #[derive(Default)]
 pub struct Tree {
     /// The rows open and the lists folded, each by the ids down to it.
@@ -29,7 +31,7 @@ pub struct Tree {
     /// When a drag last ended, for the rows still on their way.
     let_go: f64,
     /// The rows a search finds, and the change they were found after.
-    found: RefCell<HashMap<Key, (Option<f64>, Vec<Key>)>>,
+    found: RefCell<HashMap<Key, Found>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

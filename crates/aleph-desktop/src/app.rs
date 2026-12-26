@@ -991,6 +991,11 @@ impl Aleph {
             self.done(None);
             return self.refresh();
         }
+        // `name::` typed first makes the row a field of the row above it.
+        if plain && !self.capturing && e.part == Part::Text && self.typed_field(&raw, &before.content) {
+            return;
+        }
+        let Some(e) = &mut self.edit else { return };
         // `[] ` at the start of a line makes it a task, as `TODO ` does in the file.
         if plain && before.task.is_none() && (raw.starts_with("[] ") || raw.starts_with("TODO ")) {
             let n = if raw.starts_with('[') { 3 } else { 5 };
@@ -1022,6 +1027,50 @@ impl Aleph {
             e.line.place(caret, false);
         }
         self.done(Some(node));
+    }
+
+    /// The second colon of `name::`: a bare row goes and its field asks for a
+    /// value; one with more to it becomes the value. False leaves the text.
+    fn typed_field(&mut self, raw: &str, before: &str) -> bool {
+        let Some((name, rest)) = Workspace::field_prefix(raw) else { return false };
+        // Typed now, by one key: a paste, or a line that had it, stays as it is.
+        let Some(at) = raw.find("::") else { return false };
+        let Some(e) = &self.edit else { return false };
+        if e.line.caret != raw[..at].chars().count() + 2 || format!("{}{}", &raw[..=at], &raw[at + 2..]).trim_end() != before.trim_end() {
+            return false;
+        }
+        let row = e.row.clone();
+        let Some((parent, _)) = self.ws.place(row.key).filter(|p| !row.found && row.key == row.node && !self.ws.is_file(p.0)) else { return false };
+        let (name, rest) = (name.to_string(), rest.to_string());
+        let above = self.rows.iter().position(|r| r.uid == row.uid).and_then(|i| self.rows.get(i.checked_sub(1)?)).map(|r| r.uid);
+        // Undo gives the text back as it was typed.
+        self.ws.set_text(row.node, raw);
+        self.done(Some(row.node));
+        let bare = rest.is_empty() && self.ws.rows(row.node).next().is_none() && self.ws.block(row.node).note.is_empty();
+        self.ws.end_typing();
+        let known = self.ws.definitions().iter().any(|d| d.name.eq_ignore_ascii_case(&name));
+        let field = self.ws.ensure_field(&name, "free");
+        if !known && let Some(k) = self.ws.find(&field) {
+            self.ws.set_setting(k, "MULTI", None);
+        }
+        if bare {
+            self.ws.delete(row.key);
+        } else if !self.ws.row_into_field(row.node, &field, &rest) {
+            self.say(&format!("“{name}” can't take this row as its value."));
+            return false;
+        }
+        self.done(None);
+        match above {
+            Some(uid) => self.edit_new(uid, usize::MAX),
+            None => {
+                self.edit = None;
+                self.refresh();
+            }
+        }
+        if bare {
+            self.ask(crate::ask::Ask::Value(parent, field));
+        }
+        true
     }
 
     pub fn offers(&self) -> Option<(usize, Vec<Offer>)> {
