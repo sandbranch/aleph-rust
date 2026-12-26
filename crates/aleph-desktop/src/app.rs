@@ -25,6 +25,9 @@ pub enum Page {
     Node(Key),
     Calendar,
     Day(NaiveDate),
+    /// By its first day.
+    Month(NaiveDate),
+    Year(i32),
     Library,
     Tags,
     Tag(String),
@@ -91,6 +94,10 @@ pub struct Edit {
     /// What the last change was, and when: a step of undo ends where it turns.
     pub deleting: bool,
     pub last: f64,
+    /// The words were chosen with the mouse, so the small bar of styles stands over them.
+    pub tools: bool,
+    /// The button that began the edit is still down, so the words it passes are chosen.
+    pub dragging: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -159,6 +166,10 @@ pub struct Aleph {
     pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
+    /// The picture looked at by itself.
+    pub viewing: Option<crate::viewer::Viewer>,
+    /// The link the open menu was asked on: its place in the row's text.
+    pub on_link: Option<usize>,
     /// The date picker, when it is open.
     pub picking: Option<crate::date::Picker>,
     /// The Settings window, when it is open.
@@ -265,6 +276,8 @@ impl Aleph {
             sidebar_shut: false,
             images: HashMap::new(),
             settings: None,
+            viewing: None,
+            on_link: None,
             picking: None,
             pane: None,
             mode: if dark { crate::settings::Mode::Dark } else { crate::settings::Mode::Light },
@@ -360,7 +373,10 @@ impl Aleph {
         match dates::read_day(&self.ws.block(key).content) {
             Some(d) if self.ws.day(d) == Some(key) => Page::Day(d),
             _ if self.ws.root("tags.org").is_some_and(|r| self.ws.node(key).parent == Some(r)) => Page::Tag(self.ws.block(key).content.clone()),
-            _ => Page::Node(key),
+            _ => match self.ws.path_of(key).and_then(|p| p.strip_prefix("calendar/")).and_then(|p| NaiveDate::parse_from_str(&format!("{}-01", p.trim_end_matches(".org")), "%Y-%m-%d").ok()) {
+                Some(d) => Page::Month(d),
+                None => Page::Node(key),
+            },
         }
     }
 
@@ -810,6 +826,8 @@ impl Aleph {
             since: self.now,
             deleting: false,
             last: self.now,
+            tools: false,
+            dragging: false,
         });
     }
 

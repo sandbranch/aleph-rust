@@ -3,6 +3,7 @@
 
 use crate::app::{Aleph, Offer, Page, Part, Row, Side};
 use crate::ask::{Act, Ask, kind_name, rules, say_rule};
+use crate::emoji::Label;
 use crate::text::{self, Look};
 use crate::theme::{self, SMALL};
 use aleph_core::inline::Target;
@@ -37,6 +38,8 @@ pub enum Item {
     Chips(Vec<(String, Act)>),
     Tabs(u64, usize, Vec<(u64, String)>, u64),
     Cards(usize, Vec<Row>),
+    /// The twelve months of a year.
+    Year(i32),
     Trashed(Key),
 }
 
@@ -332,6 +335,17 @@ pub fn items(app: &Aleph) -> Vec<Item> {
                 }
             }
         }
+        Page::Month(m) => {
+            for (date, key) in ws.days().into_iter().rev().filter(|(d, _)| (d.year(), d.month()) == (m.year(), m.month())) {
+                b.out.push(Item::DayHead(date, Some(key)));
+                b.fields(key, 0, app.uid(0, key));
+                b.list(key, app.uid(0, key), 0, &mut vec![key]);
+            }
+            if b.out.len() == 1 {
+                b.out.push(Item::Say("No day of this month holds anything yet.".into(), 0));
+            }
+        }
+        Page::Year(y) => b.out.push(Item::Year(*y)),
         Page::Library => b.flat(ws.library(), 1),
         Page::Tags => b.out.extend(app.all_tags().into_iter().map(|t| Item::TagLine(t.clone(), ws.tagged(&t).len()))),
         Page::Tag(tag) => b.tag_page(tag),
@@ -364,9 +378,14 @@ struct Acts {
     day: Option<NaiveDate>,
     act: Option<(Act, Pos2)>,
     menu: Option<(Row, Pos2)>,
+    /// The link the menu was asked on.
+    on_link: Option<usize>,
+    picture: Option<std::path::PathBuf>,
     choose: Option<(u64, bool)>,
     tab: Option<(u64, u64)>,
     in_editor: bool,
+    dragging: bool,
+    style: Option<&'static str>,
 }
 
 impl Aleph {
@@ -462,6 +481,7 @@ impl Aleph {
             self.edit_row(&row, part, caret);
             if let Some(e) = &mut self.edit {
                 e.upstream = upstream.then_some(e.line.caret);
+                e.dragging = acts.dragging;
             }
         } else if pressed && !acts.in_editor && self.offers().is_none() && self.asking.is_none() {
             self.end_edit();
@@ -480,6 +500,9 @@ impl Aleph {
                 (self.anchor, self.head) = (Some(uid), Some(uid));
             }
         }
+        if let Some(id) = acts.style {
+            self.run(id, ui.ctx());
+        }
         if let Some((list, uid)) = acts.tab {
             self.chosen.insert(list, uid);
         }
@@ -488,12 +511,16 @@ impl Aleph {
             self.menu = (!self.selected.contains(&row.uid)).then_some(row);
             self.asking_at = Some(at);
             self.asked_now = true;
+            self.on_link = acts.on_link;
             self.ask(Ask::Menu);
         }
         if let Some((act, at)) = acts.act {
             self.asking_at = Some(at);
             self.asked_now = matches!(act, Act::Ask(_));
             self.act_on(act, ui.ctx());
+        }
+        if let Some(path) = acts.picture {
+            self.view_picture(ui.ctx(), path);
         }
         if let Some(uid) = acts.toggle {
             self.toggle(uid);
@@ -583,6 +610,11 @@ impl Aleph {
                 }
                 30.0
             }
+            Item::Year(y) => {
+                let (h, to) = self.year(ui, *y, at + vec2(0.0, 8.0), width);
+                acts.page = to.or(acts.page.take());
+                h
+            }
             Item::Tabs(list, depth, tabs, on) => {
                 let (left, mut x, mut y) = (at.x + *depth as f32 * INDENT, at.x + *depth as f32 * INDENT, at.y + 2.0);
                 for (uid, name) in tabs {
@@ -664,15 +696,23 @@ impl Aleph {
         let name = match &self.page {
             Page::Node(k) => {
                 if *k != self.ws.home() {
-                    let crumbs: Vec<(String, Page)> = self.ws.path_to(*k).into_iter().filter(|p| !self.ws.title(*p).is_empty()).map(|p| (self.crumb(p), self.crumb_page(p))).collect();
+                    let crumbs: Vec<(String, Page)> = self.ws.path_to(*k).into_iter().filter(|p| !self.ws.title(*p).is_empty()).map(|p| (self.named(p), self.crumb_page(p))).collect();
                     y += self.crumbs(ui, pos2(at.x, y), width, crumbs, acts);
                     own = Some(*k);
                 }
                 self.ws.title(*k)
             }
             Page::Day(d) => {
-                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Calendar)], acts);
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Year(d.year())), (d.format("%B").to_string(), Page::Month(d.with_day(1).unwrap_or(*d)))], acts);
                 dates::day_label(*d)
+            }
+            Page::Month(d) => {
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar), (d.year().to_string(), Page::Year(d.year()))], acts);
+                d.format("%B %Y").to_string()
+            }
+            Page::Year(d) => {
+                y += self.crumbs(ui, pos2(at.x, y), width, vec![("Calendar".into(), Page::Calendar)], acts);
+                d.to_string()
             }
             Page::Calendar => "Calendar".into(),
             Page::Library => "Library".into(),
@@ -694,7 +734,17 @@ impl Aleph {
                 let uid = row.uid;
                 let at = at + vec2(self.shake(ui, uid), 0.0);
                 let b = self.ws.block(k).clone();
-                h = self.words(ui, &row, Part::Title, &b.content, Look { size: 29.0, leading: 40.0, serif: true, ..Look::body(&t) }, pos2(at.x, y), width, acts).y;
+                let mut x = at.x;
+                if let Some(i) = self.ws.setting(k, "ICON") {
+                    let r = ui.interact(Rect::from_min_size(pos2(x, y), Vec2::splat(38.0)), Id::new(("icon", self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Icon"));
+                    crate::emoji::one(ui.painter(), &i, r.rect.center() + vec2(-2.0, 1.0), 32.0, t.ink);
+                    if r.clicked() {
+                        acts.act = Some((Act::Ask(Ask::Icon(k)), r.rect.left_bottom()));
+                    }
+                    x += 44.0;
+                }
+                h = self.words(ui, &row, Part::Title, &b.content, Look { size: 29.0, leading: 40.0, serif: true, ..Look::body(&t) }, pos2(x, y), width - (x - at.x), acts).y;
                 let (mut x, mut line) = (at.x, 0.0);
                 for tag in &b.tags {
                     let r = self.pill(ui, tag, pos2(x, y + h + 4.0), acts);
@@ -713,24 +763,24 @@ impl Aleph {
                 r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
                 let right = pos2(at.x + g.size().x + 12.0, y + 20.0);
                 ui.painter().galley(pos2(at.x, y), g, t.ink);
-                if let Page::Day(d) = self.page {
-                    h += self.day_steps(ui, d, right, pos2(at.x, y + h + 6.0), acts);
+                if let Some(steps) = crate::tools::beside(&self.page) {
+                    h += self.day_steps(ui, steps, right, pos2(at.x, y + h + 6.0), acts);
                 }
             }
         }
         y - at.y + h + 16.0
     }
 
-    fn day_steps(&self, ui: &mut Ui, d: NaiveDate, beside: Pos2, at: Pos2, acts: &mut Acts) -> f32 {
+    fn day_steps(&self, ui: &mut Ui, steps: [(&'static str, Page); 3], beside: Pos2, at: Pos2, acts: &mut Acts) -> f32 {
         let t = &self.theme;
-        if d == dates::today() {
+        if self.page == Page::Day(dates::today()) {
             let g = ui.painter().layout_no_wrap("Today".into(), FontId::proportional(SMALL), t.accent);
             let r = Rect::from_min_size(beside - vec2(0.0, 9.0), g.size() + vec2(12.0, 4.0));
             ui.painter().rect_stroke(r, 4.0, Stroke::new(1.0, t.accent), StrokeKind::Inside);
             ui.painter().galley(r.min + vec2(6.0, 2.0), g, t.accent);
         }
         let mut x = at.x;
-        for (name, day) in [("Previous day", d.pred_opt()), ("Today", Some(dates::today())), ("Next day", d.succ_opt())] {
+        for (name, to) in steps {
             let g = ui.painter().layout_no_wrap(name.into(), FontId::proportional(13.0), t.ink);
             let rect = Rect::from_min_size(pos2(x, at.y), g.size() + vec2(24.0, 12.0));
             let r = ui.interact(rect, Id::new(("step", name, self.at_side)), Sense::click());
@@ -738,7 +788,7 @@ impl Aleph {
             ui.painter().rect(rect, 6.0, if r.hovered() { t.hover } else { t.surface }, Stroke::new(1.0, t.rule), StrokeKind::Inside);
             ui.painter().galley(rect.min + vec2(12.0, 6.0), g, t.ink);
             if r.clicked() {
-                acts.page = day.map(Page::Day);
+                acts.page = Some(to);
             }
             x = rect.right() + 8.0;
         }
@@ -770,13 +820,13 @@ impl Aleph {
         let n = list.len();
         for (i, (name, page)) in list.into_iter().enumerate() {
             let short: String = if name.chars().count() > 28 { name.chars().take(27).chain(['…']).collect() } else { name };
-            let g = ui.painter().layout_no_wrap(short, FontId::proportional(13.0), t.muted);
+            let g = Label::new(ui.painter(), &short, FontId::proportional(13.0), t.muted, f32::INFINITY);
             if x + g.size().x > at.x + width {
                 break;
             }
             let r = ui.interact(Rect::from_min_size(pos2(x, at.y), g.size()), Id::new(("crumb", i, self.at_side)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             x += g.size().x;
-            ui.painter().galley(r.rect.min, g, t.muted);
+            g.paint(ui.painter(), r.rect.min);
             if r.clicked() {
                 acts.page = Some(page);
             }
@@ -852,6 +902,10 @@ impl Aleph {
                 acts.tick = Some(row.node);
             }
             text_x += 22.0;
+        }
+        if let Some(i) = self.ws.setting(row.node, "ICON").filter(|_| !b.is_code()) {
+            crate::emoji::one(ui.painter(), &i, pos2(text_x + size * 0.62, middle), size * 1.12, t.ink);
+            text_x += size * 1.55;
         }
         let room = at.x + width - text_x - 34.0;
         let mut look = Look { size, leading, serif: heading, ..Look::body(&t) };
@@ -931,20 +985,30 @@ impl Aleph {
             tag_x = r.right() + 5.0;
             y = y.max(r.bottom() + 1.75);
         }
-        if !b.note.is_empty() || self.is_editing(row.uid, Part::Note) {
-            y += self.words(ui, row, Part::Note, &b.note, Look::small(&t), pos2(text_x, y), room, acts).y + 2.0;
-        }
+        // What its list shows of it, at the row's end, or under it where that has no room.
         if !row.beside.is_empty() {
             let g = ui.painter().layout(row.beside.clone(), FontId::proportional(13.0), t.muted, room);
-            let h = g.size().y;
-            ui.painter().galley(pos2(text_x, y), g, t.muted);
-            y += h + 2.0;
+            if tag_x + 10.0 + g.size().x <= text_x + room {
+                ui.painter().galley(pos2(text_x + room - g.size().x, tag_y + 9.5 - g.size().y / 2.0), g, t.muted);
+            } else {
+                let h = g.size().y;
+                ui.painter().galley(pos2(text_x, y), g, t.muted);
+                y += h + 2.0;
+            }
+        }
+        if !b.note.is_empty() || self.is_editing(row.uid, Part::Note) {
+            y += self.words(ui, row, Part::Note, &b.note, Look::small(&t), pos2(text_x, y), room, acts).y + 2.0;
         }
         if let Some(tex) = self.picture_in(ui.ctx(), &b.content) {
             let size = tex.size_vec2();
             let size = size * (room / size.x).min(420.0 / size.y).min(1.0);
             let rect = Rect::from_min_size(pos2(text_x, y + 4.0), size);
             egui::Image::new(&tex).corner_radius(5.0).paint_at(ui, rect);
+            let r = ui.interact(rect, Id::new(("picture", row.uid)), Sense::click()).on_hover_cursor(CursorIcon::ZoomIn);
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, format!("Picture of {}", self.ws.title(row.node))));
+            if r.clicked() {
+                acts.picture = self.picture_path(&b.content);
+            }
             y = rect.bottom() + 6.0;
         }
         let count = self.ws.mentions(row.node).len();
@@ -1031,6 +1095,17 @@ impl Aleph {
         }
     }
 
+    fn link_names(&self, id: &str) -> (Option<String>, Option<String>) {
+        let k = self.ws.find(id);
+        (k.map(|k| self.ws.title(k)), k.and_then(|k| self.ws.setting(k, "ICON")))
+    }
+
+    /// A node's name with its icon before it, for the window's own lines.
+    pub fn named(&self, key: Key) -> String {
+        let name = self.crumb(key);
+        self.ws.setting(self.ws.shown(key), "ICON").map_or(name.clone(), |i| format!("{i} {name}"))
+    }
+
     /// A node's words: read, or with the caret in them. Returns their size.
     #[allow(clippy::too_many_arguments)]
     fn words(&mut self, ui: &mut Ui, row: &Row, part: Part, raw: &str, look: Look, at: Pos2, width: f32, acts: &mut Acts) -> Vec2 {
@@ -1043,15 +1118,18 @@ impl Aleph {
         let shown = if matches!(part, Part::Text | Part::Title) && language.is_none() && !self.ws.is_file(row.node) { self.ws.shown_text(row.node).into_owned() } else { raw.to_string() };
         let read = match &language {
             Some(l) => text::read_code(ui, &t, raw, look, width, l),
-            None => text::read(ui, &t, &shown, look, width, &|id| self.ws.find(id).map(|k| self.ws.title(k))),
+            None => text::read(ui, &t, &shown, look, width, &|id| self.link_names(id)),
         };
         let size = read.galley.size();
         let id = Id::new(("words", row.uid, part as u8));
         let rect = Rect::from_min_size(at, vec2(width, size.y));
-        let r = ui.interact(rect, id, Sense::click());
+        let r = ui.interact(rect, id, Sense::click_and_drag());
         r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, read.galley.text()));
         if r.secondary_clicked() && part == Part::Text {
             acts.menu = r.interact_pointer_pos().map(|p| (row.clone(), p));
+            let line = self.line_of(row.node, part);
+            let laid = text::write(ui, &t, &line, "", look, width, None, &|id| self.link_names(id));
+            acts.on_link = r.interact_pointer_pos().and_then(|p| laid.over(p - at)).filter(|i| line.atoms().get(*i).is_some_and(|a| a.is_pill()));
         }
         // A link's own text opens it; the words around it take the caret.
         let on_link = r.hover_pos().and_then(|p| read.link_at(p - at)).is_some();
@@ -1060,17 +1138,25 @@ impl Aleph {
         } else if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
+        // Drawn over words, the pointer chooses them, from where it was pressed.
+        if r.drag_started()
+            && let Some(p) = ui.input(|i| i.pointer.press_origin())
+        {
+            let laid = text::write(ui, &t, &self.line_of(row.node, part), "", look, width, None, &|id| self.link_names(id));
+            acts.edit = Some((row.clone(), part, laid.atom_at(p - at)));
+            acts.dragging = true;
+        }
         if r.clicked()
             && let Some(p) = r.interact_pointer_pos()
         {
             if let Some(target) = read.link_at(p - at) {
                 acts.follow = Some(target.clone());
             } else {
-                let laid = text::write(ui, &t, &self.line_of(row.node, part), "", look, width, None);
+                let laid = text::write(ui, &t, &self.line_of(row.node, part), "", look, width, None, &|id| self.link_names(id));
                 acts.edit = Some((row.clone(), part, laid.atom_at(p - at)));
             }
         }
-        ui.painter().galley(at, read.galley, look.color);
+        read.paint(ui, at, look.color);
         size
     }
 
@@ -1078,10 +1164,13 @@ impl Aleph {
         let t = self.theme.clone();
         let id = Id::new("editor");
         let language = self.edit.as_ref().and_then(|e| self.language(e.row.node)).filter(|_| look.mono);
+        let Some(e) = &self.edit else { return Vec2::ZERO };
+        let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, language.as_deref(), &|id| self.link_names(id));
         let Some(e) = &mut self.edit else { return Vec2::ZERO };
-        let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, language.as_deref());
         if r_secondary(ui, Rect::from_min_size(at, vec2(width, laid.galley.size().y))) && e.part == Part::Text {
-            acts.menu = ui.input(|i| i.pointer.interact_pos()).map(|p| (e.row.clone(), p));
+            let p = ui.input(|i| i.pointer.interact_pos());
+            acts.menu = p.map(|p| (e.row.clone(), p));
+            acts.on_link = p.and_then(|p| laid.over(p - at)).filter(|i| e.line.atoms().get(*i).is_some_and(|a| a.is_pill()));
         }
         if let Some(side) = e.enter.take() {
             let y = if side == Side::Top { 2.0 } else { laid.galley.size().y - 2.0 };
@@ -1112,11 +1201,26 @@ impl Aleph {
             e.goal = None;
             e.since = ui.input(|i| i.time);
         }
+        let mut let_go = false;
+        if e.dragging {
+            if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
+                let (atom, upstream) = laid.atom_at(p - at);
+                e.line.place(atom, true);
+                e.upstream = upstream.then_some(atom);
+            }
+            let_go = !ui.input(|i| i.pointer.primary_down());
+            e.dragging = !let_go;
+        }
+        if let_go || r.drag_stopped() || r.double_clicked() || r.triple_clicked() {
+            e.tools = !e.line.selection().is_empty() && e.line.kind() == aleph_core::line::Kind::Rich;
+        } else if ui.input(|i| i.pointer.primary_pressed()) && r.is_pointer_button_down_on() {
+            e.tools = false;
+        }
         acts.in_editor |= ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| rect.contains(p));
         for band in laid.bands(e.line.selection()) {
             ui.painter().rect_filled(band.translate(at.to_vec2()), 0.0, t.selection);
         }
-        ui.painter().galley(at, laid.galley.clone(), look.color);
+        laid.paint(ui, at, look.color);
         let caret = laid.caret(e.line.caret, e.is_upstream()).translate(at.to_vec2());
         // The composed text is drawn before the caret it belongs to.
         let time = ui.input(|i| i.time) - e.since;
@@ -1141,8 +1245,17 @@ impl Aleph {
             let held = self.writing.then_some(egui::Align::Center);
             ui.scroll_to_rect(caret.expand2(vec2(0.0, 40.0)), held);
         }
+        let over = laid.bands(e.line.selection()).first().map(|b| b.translate(at.to_vec2()).center_top());
+        let tools = e.tools && !e.line.selection().is_empty();
+        e.tools = tools;
+        let title = e.part == Part::Title;
         e.laid = Some(laid);
         self.caret_at = Some(caret.left_bottom());
+        if let (true, None, Some(over), Some(e)) = (tools, &self.asking, over, &self.edit) {
+            let (pressed, rect) = self.toolbar(ui, &e.line, title, over);
+            acts.in_editor |= ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| rect.contains(p));
+            acts.style = pressed;
+        }
         size
     }
 
@@ -1164,7 +1277,7 @@ impl Aleph {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, offer) in list.iter().enumerate() {
                     let (name, hint) = match offer {
-                        Offer::Node(k) => (self.ws.title(*k), self.ws.node(*k).parent.map_or(String::new(), |p| self.crumb(p))),
+                        Offer::Node(k) => (self.named(*k), self.ws.node(*k).parent.map_or(String::new(), |p| self.crumb(p))),
                         Offer::Day(d) => (dates::day_label(*d), "Day".into()),
                         Offer::NewPage(name) => (format!("New node “{name}”"), String::new()),
                         Offer::Field(k) => (self.ws.title(*k), "Property".into()),
@@ -1262,9 +1375,9 @@ impl Aleph {
             let label = self.ws.value_label(v);
             let link = inline::node_ids(v).next().filter(|_| !options);
             let read = match &link {
-                Some(id) => text::read(ui, t, &inline::node_link(id, &label), look, right - x, &|_| None),
-                None if dates::read_org_date(v).is_some() || options => text::read(ui, t, &label.replace("[[", "[ ["), look, right - x, &|_| None),
-                None => text::read(ui, t, v, look, right - x, &|_| None),
+                Some(id) => text::read(ui, t, &inline::node_link(id, &label), look, right - x, text::NO_NAMES),
+                None if dates::read_org_date(v).is_some() || options => text::read(ui, t, &label.replace("[[", "[ ["), look, right - x, text::NO_NAMES),
+                None => text::read(ui, t, v, look, right - x, text::NO_NAMES),
             };
             let origin = pos2(x, y + 2.0);
             let r = ui.interact(Rect::from_min_size(origin, read.galley.size()), Id::new(("value", uid, &id, v)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
@@ -1281,7 +1394,7 @@ impl Aleph {
                 ui.painter().text(at, Align2::LEFT_TOP, r.words(), FontId::proportional(SMALL), t.faint);
             }
             y += read.galley.size().y.max(19.0) + 3.0;
-            ui.painter().galley(origin, read.galley, t.ink);
+            read.paint(ui, origin, t.ink);
         }
         if y == at.y {
             ui.painter().text(pos2(x, y + 2.0), Align2::LEFT_TOP, if set { "Nothing yet" } else { "Empty" }, FontId::proportional(13.0), t.ghost);
@@ -1354,14 +1467,16 @@ impl Aleph {
         texts.iter().find_map(|c| self.picture_in(ctx, c))
     }
 
-    /// The picture a text links to in the workspace, read once and kept small enough to draw.
-    fn picture_in(&mut self, ctx: &egui::Context, text: &str) -> Option<egui::TextureHandle> {
+    fn picture_path(&self, text: &str) -> Option<std::path::PathBuf> {
         let path = text.split("[[file:").nth(1)?.split([']', '[']).next()?;
         let ext = path.rsplit('.').next()?.to_lowercase();
-        if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp") {
-            return None;
-        }
-        let at = self.ws.dir.join(path);
+        matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp").then(|| self.ws.dir.join(path))
+    }
+
+    /// The picture a text links to in the workspace, read once and kept small enough to draw.
+    fn picture_in(&mut self, ctx: &egui::Context, text: &str) -> Option<egui::TextureHandle> {
+        let at = self.picture_path(text)?;
+        let path = at.display().to_string();
         if let Some(known) = self.images.get(&at) {
             return known.clone();
         }

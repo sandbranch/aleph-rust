@@ -3,11 +3,11 @@
 
 use crate::app::{Aleph, Page};
 use crate::ask::Ask;
+use crate::emoji::Label;
 use crate::theme::{self, Theme};
 use aleph_core::{Key, dates};
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 
-#[derive(Clone, Copy)]
 enum Icon {
     Calendar,
     Notebook,
@@ -18,6 +18,8 @@ enum Icon {
     Fields,
     Trash,
     Dot,
+    /// A node's own, an emoji.
+    Own(String),
 }
 
 fn icon(ui: &Ui, i: Icon, c: Pos2, color: Color32) {
@@ -76,6 +78,7 @@ fn icon(ui: &Ui, i: Icon, c: Pos2, color: Color32) {
         Icon::Dot => {
             p.circle_filled(c, 2.5, color);
         }
+        Icon::Own(e) => crate::emoji::one(p, &e, c, 16.0, color),
     }
 }
 
@@ -97,10 +100,9 @@ pub fn choice(ui: &mut Ui, t: &Theme, name: &str, hint: &str, picked: bool) -> R
     }
     let hint = ui.painter().layout_no_wrap(hint.chars().take(24).collect(), FontId::proportional(12.0), t.faint);
     let room = rect.width() - hint.size().x - 28.0;
-    let mut job = egui::text::LayoutJob::simple_singleline(name.to_string(), FontId::proportional(14.0), t.ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-    let g = ui.painter().layout_job(job);
-    ui.painter().galley(pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0), g, t.ink);
+    let g = Label::new(ui.painter(), name, FontId::proportional(14.0), t.ink, room);
+    let y = rect.center().y - g.size().y / 2.0;
+    g.paint(ui.painter(), pos2(rect.left() + 10.0, y));
     ui.painter().galley(pos2(rect.right() - hint.size().x - 10.0, rect.center().y - hint.size().y / 2.0), hint, t.faint);
     r
 }
@@ -146,6 +148,7 @@ impl Aleph {
         self.settings_pane(&ctx);
         self.date_box(&ctx);
         self.ask_box(&ctx);
+        self.viewer(&ctx);
         if let Some((text, until)) = &self.notice {
             let now = ctx.input(|i| i.time);
             ctx.request_repaint_after(std::time::Duration::from_secs_f64((until - now).max(0.1)));
@@ -161,11 +164,13 @@ impl Aleph {
         let name = self.ws.settings.name().or_else(|| Some(self.ws.dir.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
         let name = self.ws.settings.emoji().map_or(name.clone(), |e| format!("{e} {name}"));
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-        ui.painter().text(rect.left_center() + vec2(10.0, -1.0), Align2::LEFT_CENTER, name, theme::semibold(15.0), t.ink);
+        let g = Label::new(ui.painter(), &name, theme::semibold(15.0), t.ink, rect.width() - 16.0);
+        let y = rect.center().y - 1.0 - g.size().y / 2.0;
+        g.paint(ui.painter(), pos2(rect.left() + 10.0, y));
         r.on_hover_text(self.ws.dir.display().to_string());
         ui.add_space(6.0);
         let home = Page::Node(self.ws.home());
-        let on_day = matches!(self.page, Page::Day(_));
+        let on_day = matches!(self.page, Page::Day(_) | Page::Month(_) | Page::Year(_));
         let on_tag = matches!(self.page, Page::Tag(_));
         for (i, name, page) in [
             (Icon::Calendar, "Calendar", Page::Calendar),
@@ -205,7 +210,8 @@ impl Aleph {
             ui.painter().text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, name, theme::semibold(12.0), t.faint);
             for key in keys {
                 let page = self.page_of(key);
-                if entry(ui, &t, Icon::Dot, &self.ws.title(key), self.page == page).clicked() {
+                let i = self.ws.setting(key, "ICON").map_or(Icon::Dot, Icon::Own);
+                if entry(ui, &t, i, &self.ws.title(key), self.page == page).clicked() {
                     self.go(page);
                 }
             }
@@ -242,10 +248,9 @@ impl Aleph {
             if on || hit.hovered() {
                 ui.painter().rect_filled(r, 6.0, if on { t.surface } else { t.hover });
             }
-            let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::proportional(13.0), if on { t.ink } else { t.muted });
-            job.wrap = egui::text::TextWrapping::truncate_at_width(wide - 40.0);
-            let g = ui.painter().layout_job(job);
-            ui.painter().galley(pos2(r.left() + 10.0, r.center().y - g.size().y / 2.0), g, t.ink);
+            let g = Label::new(ui.painter(), &name, FontId::proportional(13.0), if on { t.ink } else { t.muted }, wide - 40.0);
+            let y = r.center().y - g.size().y / 2.0;
+            g.paint(ui.painter(), pos2(r.left() + 10.0, y));
             let c = r.right_center() - vec2(14.0, 0.0);
             let shut = ui.interact(Rect::from_center_size(c, Vec2::splat(18.0)), Id::new(("shut tab", i)), Sense::click());
             shut.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Close tab"));
@@ -268,8 +273,10 @@ impl Aleph {
     pub fn page_name(&self, page: &Page) -> String {
         match page {
             Page::Node(k) if self.ws.get(*k).is_none() => "Gone".into(),
-            Page::Node(k) => self.crumb(*k),
+            Page::Node(k) => self.named(*k),
             Page::Day(d) => dates::day_label(*d),
+            Page::Month(d) => d.format("%B %Y").to_string(),
+            Page::Year(y) => y.to_string(),
             Page::Tag(t) => format!("#{t}"),
             Page::Calendar => "Calendar".into(),
             Page::Library => "Library".into(),
@@ -344,9 +351,8 @@ fn entry(ui: &mut Ui, t: &Theme, i: Icon, name: &str, on: bool) -> Response {
     }
     icon(ui, i, rect.left_center() + vec2(18.0, 0.0), t.accent);
     let font = if on { theme::semibold(15.0) } else { FontId::proportional(15.0) };
-    let mut job = egui::text::LayoutJob::simple_singleline(name.to_string(), font, t.ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 46.0);
-    let g = ui.painter().layout_job(job);
-    ui.painter().galley(pos2(rect.left() + 37.0, rect.center().y - g.size().y / 2.0), g, t.ink);
+    let g = Label::new(ui.painter(), name, font, t.ink, rect.width() - 46.0);
+    let y = rect.center().y - g.size().y / 2.0;
+    g.paint(ui.painter(), pos2(rect.left() + 37.0, y));
     r.on_hover_cursor(CursorIcon::PointingHand)
 }

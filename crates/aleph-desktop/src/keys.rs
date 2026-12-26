@@ -57,7 +57,7 @@ impl Aleph {
     }
 
     /// Reads the edited line again for what its node has become.
-    fn read_line(&mut self) {
+    pub(crate) fn read_line(&mut self) {
         let Some(e) = &self.edit else { return };
         let mut line = self.line_of(e.row.node, e.part);
         line.place(e.line.caret, false);
@@ -132,7 +132,7 @@ impl Aleph {
     // --- events -----------------------------------------------------------------------
 
     pub fn keys(&mut self, ctx: &egui::Context) {
-        if self.asking.is_some() || self.picking.is_some() || self.settings_take(ctx) {
+        if self.asking.is_some() || self.picking.is_some() || self.viewing.is_some() || self.settings_take(ctx) {
             return;
         }
         let (events, held) = ctx.input(|i| (i.events.clone(), i.modifiers));
@@ -179,6 +179,9 @@ impl Aleph {
     fn edit_event(&mut self, event: &Event, held: Modifiers, ctx: &egui::Context) {
         let offers = self.offers();
         let Some(e) = &mut self.edit else { return };
+        if matches!(event, Event::Text(_) | Event::Paste(_) | Event::Cut | Event::Key { pressed: true, .. }) && std::mem::take(&mut e.tools) && matches!(event, Event::Key { key: K::Escape, .. }) {
+            return;
+        }
         match event {
             Event::Text(t) if !t.chars().all(char::is_control) => {
                 e.shut &= !t.contains(['@', '#', '/']) && e.line.kind() != Kind::Plain;

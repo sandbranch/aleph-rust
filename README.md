@@ -70,7 +70,7 @@ The frame times are egui's own work and leave out the GPU's.
 
 ## What is here, and what isn't
 
-Here: the Notebook, the Calendar and its days, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
+Here: the Notebook, the Calendar with its days, months and years, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, icons and emoji in color, link labels and addresses to edit, a bar of styles over chosen words, a viewer for pictures, a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
 
 Not here: devices in step (and the phone), publishing, trails, embeds and the PDF viewer, the MCP and the API.
 
@@ -82,7 +82,7 @@ Simpler than Aleph's:
 
 Hard parts a real port would meet:
 
-- **Text.** egui 0.35 lays out no right-to-left text and draws emoji in one color. Scripts missing from the fonts it ships show as boxes; egui 0.37 adds fallback to the system's fonts, and needs Rust 1.95.
+- **Text.** egui 0.35 lays out no right-to-left text. It draws emoji in one color, so this app paints them itself from the system's emoji font; Windows's holds no pictures, and there they stay in one color. Scripts missing from the fonts it ships show as boxes; egui 0.37 adds fallback to the system's fonts, and needs Rust 1.95.
 - **Web content.** Embeds, the PDF viewer and the street map are browser parts today and would each need a native one.
 - **Sync.** Aleph merges devices with Loro, which is written in Rust, so this may be the easier part. It hasn't been tried here.
 

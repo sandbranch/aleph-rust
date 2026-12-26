@@ -10,7 +10,7 @@ mod words;
 use half::f16;
 use memmap2::Mmap;
 use ort::session::Session;
-use ort::session::builder::GraphOptimizationLevel;
+use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel};
 use ort::value::Tensor;
 use serde_json::Value;
 use std::io;
@@ -158,6 +158,8 @@ impl Model {
 fn session(graph: &[u8], threads: usize) -> ort::Result<Session> {
     let env = ort::init().with_name("aleph").with_telemetry(false).build()?;
     Session::builder(&env)?
+        // Left to itself it takes CoreML on a Mac, which fails on this model.
+        .with_auto_device(AutoDevicePolicy::PreferCPU)?
         // What the memory of one run is kept for the next one is given back instead.
         .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])?
         .with_memory_pattern(false)?

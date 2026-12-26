@@ -1,5 +1,6 @@
 //! A line laid out: as it reads, or as it is while the caret is in it.
 
+use crate::emoji::{self, Marks};
 use crate::theme::{BODY, LEADING, Theme, italic, semibold, title};
 use aleph_core::inline::{Piece, Style, Target, pieces};
 use aleph_core::line::{Atom, Line};
@@ -81,10 +82,23 @@ fn run(job: &mut LayoutJob, text: &str, f: TextFormat) -> usize {
 
 pub struct Read {
     pub galley: Arc<Galley>,
+    marks: Marks,
+    size: f32,
     links: Vec<(Range<usize>, Target)>,
 }
 
+/// What a link to a node shows: its name when the link has none of its own, and its icon.
+pub type Names<'a> = &'a dyn Fn(&str) -> (Option<String>, Option<String>);
+
+/// For a text whose links say all there is.
+pub const NO_NAMES: Names<'static> = &|_| (None, None);
+
 impl Read {
+    pub fn paint(&self, ui: &Ui, at: Pos2, color: Color32) {
+        ui.painter().galley(at, self.galley.clone(), color);
+        emoji::paint(ui.painter(), &self.galley, at, self.size, &self.marks);
+    }
+
     pub fn link_at(&self, at: Vec2) -> Option<&Target> {
         if !Rect::from_min_size(Pos2::ZERO, self.galley.size()).contains(at.to_pos2()) {
             return None;
@@ -98,7 +112,7 @@ impl Read {
 }
 
 /// `raw` as it reads, its markers gone.
-pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, name: &dyn Fn(&str) -> Option<String>) -> Read {
+pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, names: Names) -> Read {
     let list = if look.mono { vec![Piece { text: raw.to_string(), style: Style::default(), link: None }] } else { pieces(raw) };
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
@@ -106,7 +120,11 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, name: &dyn Fn
     for p in list {
         // A link with no label, as Emacs lets one be typed, reads as its node.
         let text = match &p.link {
-            Some(Target::Node(id)) if p.text.is_empty() => name(id).unwrap_or_else(|| "…".into()),
+            Some(Target::Node(id)) => {
+                let (name, icon) = names(id);
+                let text = if p.text.is_empty() { name.unwrap_or_else(|| "…".into()) } else { p.text };
+                icon.map_or(text.clone(), |i| format!("{i}\u{a0}{text}"))
+            }
             _ => p.text,
         };
         let n = text.chars().count();
@@ -119,7 +137,8 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, name: &dyn Fn
     if at == 0 {
         job.append("", 0.0, format(t, look, Style::default(), false));
     }
-    Read { galley: ui.painter().layout_job(job), links }
+    let marks = emoji::hide(&mut job);
+    Read { galley: ui.painter().layout_job(job), marks, size: look.size, links }
 }
 
 /// The colors of a code block's characters, one each.
@@ -165,18 +184,21 @@ pub fn read_code(ui: &Ui, t: &Theme, code: &str, look: Look, width: f32, languag
     if code.is_empty() {
         job.append("", 0.0, format(t, look, Style::default(), false));
     }
-    Read { galley: ui.painter().layout_job(job), links: vec![] }
+    let marks = emoji::hide(&mut job);
+    Read { galley: ui.painter().layout_job(job), marks, size: look.size, links: vec![] }
 }
 
 /// A line laid out with the caret in it.
 pub struct Written {
     pub galley: Arc<Galley>,
+    marks: Marks,
+    size: f32,
     /// The character each atom starts at, and the end.
     starts: Vec<usize>,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: f32, language: Option<&str>) -> Written {
+pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: f32, language: Option<&str>, names: Names) -> Written {
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
     let mut starts = vec![];
@@ -194,7 +216,11 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
         let f = format(t, look, atom.style(), atom.is_pill() || addresses.iter().any(|a| a.contains(&i)));
         at += match atom {
             Atom::Char(c, _) => run(&mut job, c.encode_utf8(&mut [0; 4]), f),
-            Atom::Pill { label, .. } => run(&mut job, if label.is_empty() { "…" } else { label }, f),
+            Atom::Pill { label, target, .. } => {
+                let icon = if let Target::Node(id) = target { names(id).1 } else { None };
+                let label = if label.is_empty() { "…" } else { label };
+                run(&mut job, &icon.map_or(label.to_string(), |i| format!("{i}\u{a0}{label}")), f)
+            }
         };
     }
     if line.caret == line.len() {
@@ -208,10 +234,22 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
     if at == 0 {
         job.append("", 0.0, format(t, look, Style::default(), false));
     }
-    Written { galley: ui.painter().layout_job(job), starts }
+    let marks = emoji::hide(&mut job);
+    Written { galley: ui.painter().layout_job(job), marks, size: look.size, starts }
 }
 
 impl Written {
+    pub fn paint(&self, ui: &Ui, at: Pos2, color: Color32) {
+        ui.painter().galley(at, self.galley.clone(), color);
+        emoji::paint(ui.painter(), &self.galley, at, self.size, &self.marks);
+    }
+
+    /// The atom under a point.
+    pub fn over(&self, at: Vec2) -> Option<usize> {
+        let c: usize = self.galley.cursor_from_pos(at).index.into();
+        self.starts.windows(2).position(|w| (w[0]..w[1]).contains(&c))
+    }
+
     /// The row on screen a character's place is in, and how far along it. A
     /// place where a row wrapped is the start of the next one, or with
     /// `upstream` the end of the one before.

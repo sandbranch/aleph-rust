@@ -570,6 +570,18 @@ impl Line {
         true
     }
 
+    /// Gives the link at `at` another label or another address, whichever is said.
+    pub fn relink(&mut self, at: usize, label: Option<&str>, address: Option<&str>) {
+        let Some(Atom::Pill { raw, label: had, target, .. }) = self.atoms.get_mut(at) else { return };
+        let was = raw.trim_start_matches('[').split(']').next().unwrap_or("").to_string();
+        let to = address.map_or(was, |a| a.trim().replace(['[', ']'], ""));
+        *had = label.unwrap_or(had).to_string();
+        *raw = format!("[[{to}][{}]]", inline::escape_label(had));
+        if address.is_some() {
+            *target = Target::Web(to);
+        }
+    }
+
     // --- what is typed for a list ----------------------------------------------------
 
     /// What is typed after the last `trigger` before the caret, when a word

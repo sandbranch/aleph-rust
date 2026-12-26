@@ -1,6 +1,7 @@
 * Boat restoration  :project:
 :PROPERTIES:
 :ID: 01a283ec-6f40-7000-a000-00000000000e
+:ICON: ⛵
 :status: In progress
 :started: [[id:00000000-0000-0000-0003-000020261201][2026-12-01 Tuesday]]
 :END:

@@ -5,6 +5,8 @@ use crate::app::{Aleph, Page, Part, Row};
 use crate::ask::Ask;
 use aleph_core::Key;
 use aleph_core::dates;
+use aleph_core::inline::Target;
+use aleph_core::line::Atom;
 use aleph_core::org::Task;
 use eframe::egui::{self, Key as K, Modifiers};
 
@@ -53,6 +55,9 @@ pub const ACTIONS: &[Action] = &[
     row("row.bring-back", "Bring back on…", ""),
     row("row.repeat", "Repeat the last action", "Ctrl+Shift+Y"),
     row("row.duplicate", "Duplicate", "Ctrl+D"),
+    row("row.icon", "Icon…", ""),
+    row("row.link-label", "Edit link label…", ""),
+    row("row.link-address", "Edit link address…", ""),
     row("row.other-names", "Other names…", ""),
     row("row.attach-file", "Attach file…", ""),
     row("row.pin", "Pin to sidebar", ""),
@@ -92,6 +97,7 @@ pub const ACTIONS: &[Action] = &[
     any("text.clear", "Clear formatting", ""),
     any("text.link", "Link to a node…", ""),
     any("text.search", "Search for the selection", ""),
+    any("page.icon", "Icon of this page…", ""),
     any("page.view", "View of this page…", ""),
     any("page.history", "History of this page", ""),
     any("page.markdown", "Copy the page as Markdown", ""),
@@ -421,12 +427,34 @@ impl Aleph {
             "row.open-to-side" => !self.at_side,
             "row.open-in-main-view" => self.at_side,
             "row.repeat" => self.last.is_some(),
+            "row.icon" => self.takes_icon(r.node),
+            "row.link-label" => self.link_here(r).is_some(),
+            "row.link-address" => self.link_here(r).is_some_and(|(_, _, t)| matches!(t, Target::Web(_))),
             "row.move-to" | "row.duplicate" | "row.wrap" | "row.indent" | "row.outdent" | "row.move-up" | "row.move-down" => !r.found,
             "row.delete-instance" => !r.found && r.key != r.node,
             "row.unwrap" => !r.found && ws.rows(r.node).next().is_some(),
             _ => true,
         };
         ACTIONS.iter().filter(|a| a.row && fits(a.id)).collect()
+    }
+
+    /// A tag, a day, a file and a picture have none of their own.
+    pub fn takes_icon(&self, k: Key) -> bool {
+        matches!(self.page_of(k), Page::Node(_)) && !self.ws.is_file(k) && !self.ws.block(k).content.starts_with("[[file:")
+    }
+
+    /// The link the menu was opened on, or the one the caret stands beside: its place, label and target.
+    pub fn link_here(&self, r: &Row) -> Option<(usize, String, Target)> {
+        let line = self.line_of(r.node, Part::Text);
+        let at = self.on_link.or_else(|| {
+            let e = self.edit.as_ref().filter(|e| e.row.uid == r.uid && e.part == Part::Text)?;
+            let near = [e.line.selection().start, e.line.caret, e.line.caret.wrapping_sub(1)];
+            near.into_iter().find(|i| line.atoms().get(*i).is_some_and(Atom::is_pill))
+        })?;
+        match line.atoms().get(at) {
+            Some(Atom::Pill { label, target, .. }) => Some((at, label.clone(), target.clone())),
+            _ => None,
+        }
     }
 
     /// Puts nodes last on a day, those that aren't there yet; how many.
@@ -560,6 +588,20 @@ impl Aleph {
                 self.done(None);
                 if let Some((up, new)) = last {
                     if self.edit.is_some() { self.edit_new(self.uid(up, new), usize::MAX) } else { self.refresh() }
+                }
+            }
+            ("row.icon", Some(r)) => self.ask(Ask::Icon(r.node)),
+            ("page.icon", _) => match self.page_node().filter(|k| self.takes_icon(*k)) {
+                Some(k) => self.ask(Ask::Icon(k)),
+                None => self.say("This page has no icon."),
+            },
+            ("row.link-label" | "row.link-address", Some(r)) => {
+                if let Some((at, label, target)) = self.link_here(&r) {
+                    let address = id == "row.link-address";
+                    self.ask(Ask::Relink(r.node, at, address));
+                    if let (Some(a), Some(text)) = (&mut self.asking, if address { if let Target::Web(w) = target { Some(w) } else { None } } else { Some(label) }) {
+                        a.query = text;
+                    }
                 }
             }
             ("row.other-names", Some(r)) => self.ask(Ask::Names(r.node)),
@@ -756,5 +798,6 @@ impl Aleph {
             _ => {}
         }
         self.menu = None;
+        self.on_link = None;
     }
 }

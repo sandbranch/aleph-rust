@@ -578,3 +578,114 @@ fn a_date_is_picked_on_a_calendar_in_words_and_with_a_repeat() {
     a.click("Value of when").click("Clear");
     assert_eq!(value(&a, "n"), None);
 }
+
+#[test]
+fn an_icon_stands_before_a_name_and_undo_takes_it_away() {
+    let mut a = App::new();
+    let home = a.h.state().ws.home();
+    let row = a.h.state().ws.rows(home).next().unwrap();
+    let name = a.h.state().ws.title(row);
+    a.click(&format!("Bullet of {name}"));
+    a.h.state_mut().ask(aleph_desktop::ask::Ask::Icon(row));
+    a.h.run_steps(3);
+    a.text("compass").press(K::Enter);
+    assert_eq!(a.h.state().ws.setting(row, "ICON").as_deref(), Some("🧭"));
+    assert_eq!(a.h.state().named(row), format!("🧭 {name}"));
+    assert_eq!(a.h.state().ws.title(row), name, "the icon is no part of the name");
+    a.key(CTRL, K::Z);
+    assert_eq!(a.h.state().ws.setting(row, "ICON"), None);
+}
+
+#[test]
+fn a_links_label_and_address_are_edited() {
+    let mut a = App::new();
+    std::fs::write(a.dir.path().join("home.org"), "#+title: Home\n* Read [[id:d][Dune]] at [[https://a.example][the site]]\n:PROPERTIES:\n:ID: r\n:END:\n* Dune\n:PROPERTIES:\n:ID: d\n:END:\n").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2300));
+    a.h.run_steps(4);
+    let said = |a: &App| a.h.state().ws.block(a.h.state().ws.find("r").unwrap()).content.clone();
+    let r = a.h.state().ws.find("r").unwrap();
+    let row = a.h.state().rows.iter().find(|x| x.node == r).unwrap().clone();
+    a.h.state_mut().edit_row(&row, aleph_desktop::app::Part::Text, 6);
+    a.run("Edit link label").key(CTRL, K::A).text("the [old] book").press(K::Enter);
+    assert_eq!(said(&a), "Read [[id:d][the [old] book]] at [[https://a.example][the site]]");
+    a.run("Edit link label").key(CTRL, K::A).press(K::Backspace).press(K::Enter);
+    assert_eq!(said(&a), "Read [[id:d][Dune]] at [[https://a.example][the site]]");
+    let row = a.h.state().rows.iter().find(|x| x.node == r).unwrap().clone();
+    a.h.state_mut().edit_row(&row, aleph_desktop::app::Part::Text, usize::MAX);
+    a.run("Edit link address").key(CTRL, K::A).text("https://b.example").press(K::Enter);
+    assert_eq!(said(&a), "Read [[id:d][Dune]] at [[https://b.example][the site]]");
+}
+
+#[test]
+fn words_chosen_with_the_mouse_bring_a_bar_of_styles() {
+    let mut a = App::new();
+    a.at("Figs").press(K::Enter).text("one two");
+    let at = a.h.state().caret_at.unwrap() - egui::vec2(8.0, 10.0);
+    let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let from = at + egui::vec2(40.0, 0.0);
+    let to = at - egui::vec2(17.0, 0.0);
+    for e in [Event::PointerMoved(from), button(from, true), Event::PointerMoved(at), Event::PointerMoved(to), button(to, false)] {
+        a.h.event(e);
+        a.h.run_steps(1);
+    }
+    a.h.run_steps(2);
+    a.click("Make Highlight");
+    let said = |a: &App| a.h.state().edit.as_ref().map(|e| e.line.raw()).unwrap_or_default();
+    assert_eq!(said(&a), "one ==two==");
+    a.click("Make Highlight").press(K::Escape);
+    assert_eq!(said(&a), "one two");
+    assert!(a.h.query_by_label("Make Bold").is_none(), "Esc takes the bar away and leaves the row open");
+}
+
+#[test]
+fn words_are_chosen_by_drawing_over_a_row_not_being_edited() {
+    let mut a = App::new();
+    let r = a.h.get_by_label("Quinces").rect();
+    let button = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let (from, to) = (r.left_center() + egui::vec2(1.0, 0.0), r.left_center() + egui::vec2(300.0, 0.0));
+    for e in [Event::PointerMoved(from), button(from, true), Event::PointerMoved(from + egui::vec2(15.0, 0.0)), Event::PointerMoved(to), button(to, false)] {
+        a.h.event(e);
+        a.h.run_steps(1);
+    }
+    a.h.run_steps(2);
+    let e = a.h.state().edit.as_ref().unwrap();
+    assert_eq!((e.line.selected_text().as_str(), e.tools), ("Quinces", true));
+    a.click("Make Bold");
+    assert_eq!(a.h.state().edit.as_ref().unwrap().line.raw(), "*Quinces*");
+}
+
+#[test]
+fn the_year_and_the_month_lead_to_their_days() {
+    let mut a = App::new();
+    let d = chrono::NaiveDate::from_ymd_opt(2025, 3, 14).unwrap();
+    let day = a.h.state_mut().ws.ensure_day(d);
+    a.h.state_mut().ws.insert(day, 0, "Pie");
+    a.h.state_mut().go(Page::Year(2026));
+    a.h.run_steps(3);
+    a.click("Previous year").click("March 2025");
+    assert_eq!(a.h.state().page, Page::Month(chrono::NaiveDate::from_ymd_opt(2025, 3, 1).unwrap()));
+    assert!(a.h.query_by_label("Pie").is_some());
+    a.click("Previous month");
+    assert_eq!(a.h.state().page, Page::Month(chrono::NaiveDate::from_ymd_opt(2025, 2, 1).unwrap()));
+    a.h.state_mut().go(Page::Year(2025));
+    a.h.run_steps(3);
+    a.click("2025-03-14");
+    assert_eq!(a.h.state().page, Page::Day(d));
+}
+
+#[test]
+fn a_picture_opens_by_itself() {
+    let mut a = App::new();
+    std::fs::create_dir_all(a.dir.path().join("assets")).unwrap();
+    image::RgbaImage::from_pixel(300, 200, image::Rgba([200, 30, 30, 255])).save(a.dir.path().join("assets/red.png")).unwrap();
+    a.at("Figs").press(K::Enter).text("x");
+    let k = a.h.state().edit.as_ref().unwrap().row.node;
+    a.h.state_mut().ws.set_text(k, "[[file:assets/red.png][red.png]]");
+    a.press(K::Escape);
+    a.h.state_mut().refresh();
+    a.h.run_steps(3);
+    a.click("Picture of red.png");
+    assert!(a.h.state().viewing.is_some());
+    a.click("Larger picture").key(CTRL, K::Num0).press(K::Escape);
+    assert!(a.h.state().viewing.is_none());
+}

@@ -5,6 +5,8 @@ use crate::actions::{ACTIONS, Last};
 use crate::app::{Aleph, Page};
 use crate::chrome::{card, choice};
 use aleph_core::fields::ValuesMode;
+use aleph_core::inline::Target;
+use aleph_core::line::Atom;
 use aleph_core::search::fold;
 use aleph_core::shape::{COLORS, LANGUAGES};
 use aleph_core::view::{Layout, SortBy, View};
@@ -29,6 +31,10 @@ pub enum Ask {
     Value(Key, String),
     Language(Key),
     Names(Key),
+    /// An emoji to stand before its name.
+    Icon(Key),
+    /// The label of a link in a row, or its address.
+    Relink(Key, usize, bool),
     View(Key),
     Sort(Key),
     Group(Key),
@@ -72,6 +78,7 @@ pub enum Act {
     Date(Key, String, String),
     Value { node: Key, field: String, value: Typed, on: bool },
     Language(Key, String),
+    Relink(Key, usize, bool, String),
     Name(Key, String, bool),
     View(Key, View),
     Filter(Key, Value),
@@ -208,7 +215,7 @@ impl Aleph {
         let marked = |c: Choice, on: bool| Choice { on, ..c };
         match what {
             Ask::Find => {
-                out.extend(search::find(ws, typed, 9).into_iter().map(|k| choose(ws.title(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Node(k))));
+                out.extend(search::find(ws, typed, 9).into_iter().map(|k| choose(self.named(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Node(k))));
                 if let Some(d) = dates::read_typed(typed) {
                     out.push(choose(dates::day_label(d), "Day", Act::Go(Page::Day(d))));
                 }
@@ -234,7 +241,7 @@ impl Aleph {
             }
             Ask::Link => {
                 let near = if typed.is_empty() { ws.library().into_iter().take(8).collect() } else { search::find(ws, typed, 12) };
-                out.extend(near.into_iter().filter(|k| !ws.is_file(*k)).map(|k| choose(ws.title(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Link(k))));
+                out.extend(near.into_iter().filter(|k| !ws.is_file(*k)).map(|k| choose(self.named(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Link(k))));
                 if !typed.is_empty() {
                     out.push(choose(format!("New node “{typed}”"), "", Act::LinkNew(typed.into())));
                 }
@@ -252,7 +259,7 @@ impl Aleph {
                     out.push(choose("Today", dates::day_label(today), put(d)));
                 }
                 let near = if typed.is_empty() { ws.library().into_iter().take(8).collect() } else { search::find(ws, typed, 12) };
-                out.extend(near.into_iter().filter(|k| !keys.iter().any(|m| ws.shown(*m) == *k)).map(|k| choose(ws.title(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), put(k))));
+                out.extend(near.into_iter().filter(|k| !keys.iter().any(|m| ws.shown(*m) == *k)).map(|k| choose(self.named(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), put(k))));
             }
             Ask::Tag(keys) => {
                 let has = |t: &str| keys.iter().all(|k| ws.block(*k).tags.iter().any(|x| x == t));
@@ -315,7 +322,7 @@ impl Aleph {
                         if let Some(d) = date {
                             out.push(choose(dates::day_label(d), "Day", act(Typed::Day(d), true)));
                         }
-                        out.extend(search::find(ws, typed, 6).into_iter().map(|k| choose(ws.title(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), act(Typed::Node(k), true))));
+                        out.extend(search::find(ws, typed, 6).into_iter().map(|k| choose(self.named(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), act(Typed::Node(k), true))));
                         out.push(choose(format!("New node “{typed}”"), "", act(Typed::NewNode(typed.into()), true)));
                     }
                     _ => {}
@@ -327,6 +334,30 @@ impl Aleph {
                 if out.is_empty() && !typed.contains(char::is_whitespace) {
                     out.push(choose(typed, "", Act::Language(*k, typed.into())));
                 }
+            }
+            Ask::Icon(k) => {
+                let now = ws.setting(*k, "ICON");
+                let icon = |e: &str| Act::Setting(*k, "ICON", Some(e.into()));
+                if now.is_some() && typed.is_empty() {
+                    out.push(choose("Remove", "", Act::Setting(*k, "ICON", None)));
+                }
+                // One typed or pasted is itself.
+                if let Some(e) = emojis::get(typed) {
+                    out.push(choose(e.name(), e.as_str(), icon(e.as_str())));
+                }
+                let fits = |e: &emojis::Emoji| low.split_whitespace().all(|w| e.name().contains(w) || e.shortcodes().any(|s| s.contains(w)));
+                let mut all: Vec<&emojis::Emoji> = emojis::iter().filter(|e| fits(e) && crate::emoji::is_drawn(e.as_str())).collect();
+                all.sort_by_key(|e| !low.is_empty() && !e.name().starts_with(&low));
+                out.extend(all.into_iter().map(|e| marked(choose(e.name(), e.as_str(), icon(e.as_str())), now.as_deref() == Some(e.as_str()))));
+            }
+            Ask::Relink(k, at, address) => {
+                let say = match (typed, address) {
+                    ("", true) => return out,
+                    ("", false) => "Show what it leads to".to_string(),
+                    (t, true) => format!("Lead to {t}"),
+                    (t, false) => format!("Show “{t}”"),
+                };
+                out.push(choose(say, "", Act::Relink(*k, *at, *address, typed.into())));
             }
             Ask::Versions => out = narrow(self.versions_to_pick().into_iter().map(|(name, hint, on, act)| Choice { name, hint, on, act }).collect()),
             Ask::Names(k) => {
@@ -524,7 +555,12 @@ impl Aleph {
             let mut hit = |k: K| i.consume_key(egui::Modifiers::NONE, k);
             (hit(K::ArrowUp), hit(K::ArrowDown), hit(K::Enter), hit(K::Escape))
         });
-        if !list.is_empty() {
+        let icons = matches!(a.what, Ask::Icon(_));
+        if icons && !list.is_empty() {
+            let (left, right) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, K::ArrowLeft), i.consume_key(egui::Modifiers::NONE, K::ArrowRight)));
+            let by = (usize::from(down) * ACROSS + usize::from(right)) as isize - (usize::from(up) * ACROSS + usize::from(left)) as isize;
+            a.pick = a.pick.checked_add_signed(by).filter(|p| *p < list.len()).unwrap_or(a.pick.min(list.len() - 1));
+        } else if !list.is_empty() {
             a.pick = (a.pick.min(list.len() - 1) + list.len() + usize::from(down) - usize::from(up)) % list.len();
         }
         let mut chosen = enter.then(|| list.get(a.pick).map(|c| c.act.clone())).flatten();
@@ -540,6 +576,9 @@ impl Aleph {
             Ask::Value(..) => ("Value", 320.0),
             Ask::Language(_) => ("Language", 240.0),
             Ask::Names(_) => ("Another name", 300.0),
+            Ask::Icon(_) => ("Find an icon", 326.0),
+            Ask::Relink(_, _, false) => ("What the link shows", 340.0),
+            Ask::Relink(..) => ("Where the link leads", 420.0),
             Ask::Versions => ("Every version", 460.0),
             Ask::View(_) => ("View", 300.0),
             Ask::Sort(_) => ("Sort by", 280.0),
@@ -572,6 +611,12 @@ impl Aleph {
                 r.request_focus();
                 if r.changed() {
                     a.pick = 0;
+                }
+                if icons {
+                    if let Some(i) = icon_grid(ui, &t, &list, a.pick, up || down) {
+                        chosen = Some(list[i].act.clone());
+                    }
+                    return;
                 }
                 egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                     for (i, c) in list.iter().enumerate() {
@@ -669,6 +714,21 @@ impl Aleph {
                 return self.pick_date(node, &field, Some(old), at);
             }
             Act::Language(k, l) => self.ws.set_language(k, &l),
+            Act::Relink(k, at, address, text) => {
+                let mut line = self.line_of(k, crate::app::Part::Text);
+                let own = match line.atoms().get(at) {
+                    Some(Atom::Pill { target: Target::Node(id), .. }) => self.ws.find(id).map(|k| self.ws.title(k)),
+                    Some(Atom::Pill { target: Target::Web(w), .. }) => Some(w.clone()),
+                    _ => None,
+                };
+                if address {
+                    line.relink(at, None, Some(&text));
+                } else {
+                    line.relink(at, Some(if text.is_empty() { own.as_deref().unwrap_or("") } else { &text }), None);
+                }
+                self.ws.set_text(k, &line.raw());
+                self.read_line();
+            }
             Act::Name(k, name, on) => {
                 let mut names = self.ws.other_names(k);
                 names.retain(|n| *n != name);
@@ -761,6 +821,46 @@ impl Aleph {
         self.ws.set_field(node, field, &held);
         self.last = (!held.is_empty()).then(|| Last::Field(field.to_string(), held));
     }
+}
+
+/// Icons in a row of the picker.
+const ACROSS: usize = 9;
+
+/// The icons to pick from; the one pressed.
+fn icon_grid(ui: &mut egui::Ui, t: &crate::theme::Theme, list: &[Choice], pick: usize, moved: bool) -> Option<usize> {
+    let mut pressed = None;
+    let side = 34.0;
+    let mut area = egui::ScrollArea::vertical().max_height(side * 8.0);
+    if moved {
+        area = area.vertical_scroll_offset(((pick / ACROSS) as f32 - 4.0).max(0.0) * side);
+    }
+    area.show_rows(ui, side, list.len().div_ceil(ACROSS), |ui, rows| {
+        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        for row in rows {
+            ui.horizontal(|ui| {
+                for (i, c) in list.iter().enumerate().skip(row * ACROSS).take(ACROSS) {
+                    let (rect, r) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Icon {}", c.name)));
+                    if i == pick || c.on || r.hovered() {
+                        ui.painter().rect_filled(rect.shrink(1.0), 6.0, if i == pick { t.accent.gamma_multiply(0.16) } else { t.hover });
+                    }
+                    if c.hint.is_empty() {
+                        // Takes the icon away.
+                        let s = egui::Stroke::new(1.4, t.muted);
+                        ui.painter().circle_stroke(rect.center(), 8.0, s);
+                        ui.painter().line_segment([rect.center() + vec2(-5.6, 5.6), rect.center() + vec2(5.6, -5.6)], s);
+                    } else {
+                        crate::emoji::one(ui.painter(), &c.hint, rect.center(), 22.0, t.ink);
+                    }
+                    if r.clicked() {
+                        pressed = Some(i);
+                    }
+                    r.on_hover_text(&c.name);
+                }
+            });
+        }
+    });
+    pressed
 }
 
 pub fn kind_name(kind: &str, mode: ValuesMode) -> &'static str {

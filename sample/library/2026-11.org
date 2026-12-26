@@ -1,6 +1,7 @@
 * Lena Varga  :person:
 :PROPERTIES:
 :ID: 01a1ca82-0100-7000-a000-000000000008
+:ICON: 🧵
 :role: Sailmaker
 :met: [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
 :END:
@@ -23,6 +24,7 @@ Closed on Mondays.
 * Tide tables
 :PROPERTIES:
 :ID: 01a1df1f-1a80-7000-a000-00000000000c
+:ICON: 🌊
 :END:
 ** High water runs about 50 minutes later each day
 :PROPERTIES:
