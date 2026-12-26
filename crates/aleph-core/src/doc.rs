@@ -568,7 +568,9 @@ impl Workspace {
                 self.read_node(*key);
                 self.index(*key, true);
                 let root = self.root_of(*key);
-                self.dirty.insert(root);
+                if !self.is_loose(root) {
+                    self.dirty.insert(root);
+                }
             }
         }
     }
@@ -622,6 +624,40 @@ impl Workspace {
         let row = self.changed_row(&back);
         self.undo.push(back);
         row
+    }
+
+    /// A node of its own that no file holds.
+    pub(crate) fn add_loose(&mut self) -> Key {
+        self.add(Node { head: String::new(), body: String::new(), gap: 0, parent: None, children: vec![], block: Rc::default(), trashed: true })
+    }
+
+    /// Whether a node is in no file.
+    pub fn is_loose(&self, key: Key) -> bool {
+        self.path_of(self.root_of(key)).is_none()
+    }
+
+    /// Whether the next undo, or redo, is about a row.
+    pub fn steps_on(&self, key: Key, forward: bool) -> bool {
+        (!forward && self.step.before.contains_key(&key)) || (if forward { &self.redo } else { &self.undo }).last().is_some_and(|s| s.before.contains_key(&key))
+    }
+
+    /// Takes a loose node's rows out of every step.
+    pub(crate) fn forget_steps(&mut self, holder: Key) {
+        let gone = self.subtree(holder);
+        for steps in [&mut self.undo, &mut self.redo] {
+            for s in steps.iter_mut() {
+                gone.iter().for_each(|k| drop(s.before.remove(k)));
+            }
+            steps.retain(|s| !s.before.is_empty());
+        }
+    }
+
+    pub fn drop_loose(&mut self, holder: Key) {
+        self.commit(None);
+        self.forget_steps(holder);
+        for k in self.subtree(holder) {
+            self.nodes[k.0 as usize] = None;
+        }
     }
 
     fn changed_row(&self, step: &Step) -> Option<Key> {
@@ -833,10 +869,10 @@ impl Workspace {
     pub fn split(&mut self, row: Key, node: Key, left: &str, right: &str, inside: bool) -> Key {
         self.set_text(node, left);
         if inside {
-            return self.insert(node, 0, right);
+            return self.new_row(node, 0, right);
         }
         let (parent, index) = self.place(row).unwrap_or((node, 0));
-        self.insert(parent, index + 1, right)
+        self.new_row(parent, index + 1, right)
     }
 
     /// Whether `key` can join the end of `into`: both plain rows, and nothing

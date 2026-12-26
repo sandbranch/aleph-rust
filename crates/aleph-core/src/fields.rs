@@ -482,6 +482,11 @@ impl Workspace {
         if tag.is_empty() || tags.contains(&tag) || self.is_file(key) {
             return;
         }
+        // A draft only names it: what the tag brings comes when the row lands.
+        if self.is_loose(key) {
+            tags.push(tag);
+            return self.set_tags(key, &tags);
+        }
         self.ensure_tag(&tag);
         let boxed = self.tag_task(&tags).is_some();
         let had: Vec<String> = tags.iter().flat_map(|t| self.lineage(t)).collect();

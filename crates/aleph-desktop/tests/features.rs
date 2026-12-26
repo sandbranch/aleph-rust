@@ -879,3 +879,82 @@ fn a_node_is_connected_to_another_and_the_way_is_kept() {
     a.key(CTRL, K::Z);
     assert!(!a.h.state().ws.texts().into_values().any(|t| t.contains(":KIND: trail")));
 }
+
+const CAPTURE: Modifiers = if cfg!(target_os = "macos") { Modifiers { alt: true, ctrl: true, shift: false, mac_cmd: false, command: false } } else { Modifiers { alt: true, ..CTRL } };
+
+impl App {
+    fn today(&self) -> Vec<String> {
+        let ws = &self.h.state().ws;
+        ws.day(aleph_core::dates::today()).map_or(vec![], |d| ws.rows(d).map(|k| ws.title(k)).collect())
+    }
+
+    fn files(&self) -> String {
+        aleph_core::Workspace::open(self.dir.path()).unwrap().roots().iter().map(|(p, _)| std::fs::read_to_string(self.dir.path().join(p)).unwrap()).collect()
+    }
+}
+
+#[test]
+fn a_capture_lands_in_today_and_until_then_is_nowhere() {
+    let mut a = App::new();
+    let page = a.h.state().page.clone();
+    a.key(CAPTURE, K::Space).text("Ring the harbor #fru").press(K::Enter).text("about paint");
+    a.h.state_mut().save();
+    assert_eq!(a.today(), Vec::<String>::new());
+    assert!(!a.files().contains("harbor") && a.h.state().ws.tagged("fruit").is_empty());
+    // One row: these make no other and move nothing.
+    a.press(K::Tab).key(Modifiers::SHIFT, K::Enter).text("!");
+    a.key(CTRL, K::Enter).key(Modifiers::ALT, K::Enter).text("before noon").press(K::Enter);
+    assert!(a.h.state().capture.is_none());
+    assert_eq!(a.today(), ["Ring the harbor about paint!"]);
+    let app = a.h.state();
+    let ws = &app.ws;
+    let k = ws.tagged("fruit")[0];
+    assert_eq!((ws.block(k).note.as_str(), ws.block(k).task), ("before noon", Some(aleph_core::org::Task::Todo)));
+    // The main window is as it was, and one undo takes the capture back.
+    assert!(app.page == page && !app.capturing);
+    a.key(CTRL, K::Z);
+    assert_eq!(a.today(), Vec::<String>::new());
+}
+
+#[test]
+fn a_capture_put_away_comes_back_and_a_deleted_one_does_not() {
+    let mut a = App::new();
+    a.at("Apples").text(" and more");
+    a.key(CAPTURE, K::Space).text("half a tho").press(K::Escape);
+    assert!(a.h.state().capture.is_none() && a.today().is_empty());
+    // An undo in the outline is about the outline.
+    a.key(CTRL, K::Z);
+    assert!(a.rows().contains(&"Apples".to_string()));
+    a.key(CAPTURE, K::Space).text("ught").key(CTRL, K::Z).key(CTRL, K::Z).key(CTRL, K::Z);
+    assert!(a.h.state().capture.is_some());
+    a.text("ught").press(K::Escape).key(CAPTURE, K::Space);
+    let line = a.h.state().capture.as_ref().map(|_| a.h.state().drafts.values().next().unwrap()["content"].clone());
+    assert_eq!(line.unwrap(), "half a thought");
+    a.text(" /del").press(K::Enter);
+    assert!(a.h.state().capture.is_none() && a.h.state().drafts.is_empty() && a.today().is_empty());
+    // A blank one lands nothing.
+    a.key(CAPTURE, K::Space).press(K::Backspace).press(K::Enter);
+    assert!(a.h.state().capture.is_none() && a.today().is_empty());
+}
+
+#[test]
+fn a_row_takes_the_tag_its_parents_tag_gives_children() {
+    let mut a = App::new();
+    let app = a.h.state_mut();
+    let (fruit, pears) = (app.ws.tag_node("fruit").unwrap(), app.ws.find("p").unwrap());
+    app.ws.ensure_tag("seed");
+    app.ws.set_setting(fruit, "CHILDREN", Some("seed"));
+    app.ws.add_tag(pears, "fruit");
+    app.done(None);
+    app.go_node(pears);
+    a.h.run_steps(3);
+    a.at("Conference").press(K::Enter).text("Pips");
+    assert_eq!(a.h.state().ws.tagged("seed").len(), 1);
+    // Left empty it goes, tag and all.
+    a.press(K::Enter).press(K::Escape);
+    assert_eq!(a.h.state().ws.tagged("seed").len(), 1);
+    a.at("Pips").press(K::Enter).press(K::Backspace);
+    assert_eq!(a.h.state().ws.tagged("seed").len(), 1);
+    assert_eq!(a.rows(), ["Conference", "Pips"]);
+    assert!(a.h.state().ws.trash().is_empty());
+}

@@ -170,6 +170,12 @@ pub struct Aleph {
     pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
+    /// The quick capture, while its window is open, and whether what is live now is it.
+    pub capture: Option<crate::capture::Capture>,
+    pub capturing: bool,
+    /// The drafts put away, by folder.
+    pub drafts: serde_json::Map<String, serde_json::Value>,
+    pub hotkey: Option<crate::capture::Hotkey>,
     pub web: crate::web::Web,
     /// The unlinked mentions of the page last asked for, and when a change made them old.
     unlinked: std::cell::RefCell<Option<(Key, Vec<Key>)>>,
@@ -292,6 +298,10 @@ impl Aleph {
             sidebar_shut: false,
             images: HashMap::new(),
             settings: None,
+            capture: None,
+            capturing: false,
+            drafts: Default::default(),
+            hotkey: None,
             web: Default::default(),
             unlinked: Default::default(),
             unlinked_old: None,
@@ -337,6 +347,10 @@ impl Aleph {
             watch,
             outside,
         }
+    }
+
+    pub(crate) fn ctx(&self) -> &egui::Context {
+        &self.ctx
     }
 
     pub fn uid(&self, up: u64, key: Key) -> u64 {
@@ -472,7 +486,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "recent": self.recent }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "recent": self.recent, "drafts": self.drafts }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -586,6 +600,8 @@ impl Aleph {
         let other = self.other_id();
         let row = self.edit.as_ref().map(|e| (e.row.uid, e.part, e.line.clone()));
         self.keep_version("aleph");
+        let captured = self.capture.is_some();
+        self.end_capture(crate::capture::End::Away);
         match Workspace::open(&dir) {
             Ok(ws) => self.ws = ws,
             Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
@@ -616,12 +632,16 @@ impl Aleph {
         {
             self.edit_row(&row, part, line.caret);
         }
+        if captured {
+            self.open_capture();
+        }
         if let Ok(mut w) = self.watch.lock() {
             *w = self.ws.watch();
         }
     }
 
     pub fn open_folder(&mut self, dir: &Path, ctx: &egui::Context) {
+        self.end_capture(crate::capture::End::Away);
         self.close_side();
         self.save();
         self.keep_version("aleph");
@@ -755,6 +775,7 @@ impl Aleph {
         }
         self.tick_index(ctx);
         self.tick_trail();
+        self.tick_hotkey();
         self.tick_history(self.now);
         if self.unkept.is_some() {
             ctx.request_repaint_after(Duration::from_secs(31));
@@ -865,7 +886,7 @@ impl Aleph {
         if self.edit.as_ref().is_some_and(|e| e.row.uid != row.uid || e.part != part) {
             self.end_edit();
         }
-        if self.ws.get(row.node).is_none() || self.ws.is_trashed(row.node) {
+        if self.ws.get(row.node).is_none() || (self.ws.is_trashed(row.node) && !self.capturing) {
             return;
         }
         self.selected.clear();
@@ -901,7 +922,7 @@ impl Aleph {
         self.ws.end_typing();
         if e.part == Part::Text && self.ws.get(e.row.node).is_some() {
             let now = self.text_now(e.row.node, e.part);
-            if now != e.was {
+            if now != e.was && !self.capturing {
                 self.preview_new(&e.was, &now, &self.ctx.clone());
             }
         }
@@ -909,7 +930,12 @@ impl Aleph {
             return;
         }
         if !self.ws.take_back(e.row.key) {
-            self.ws.delete(e.row.key);
+            if e.row.key != e.row.node {
+                self.ws.remove(e.row.node);
+                self.ws.remove(e.row.key);
+            } else {
+                self.ws.delete(e.row.key);
+            }
         }
         self.done(None);
         self.rows = self.rows_of_page();
@@ -952,7 +978,7 @@ impl Aleph {
             "```" => Some("code"),
             _ => None,
         };
-        if becomes.is_some() && plain && before.task.is_none() && e.part == Part::Text {
+        if becomes.is_some() && !self.capturing && plain && before.task.is_none() && e.part == Part::Text {
             self.ws.end_typing();
             self.ws.set_text(node, "");
             self.ws.turn_into(node, becomes);
@@ -972,7 +998,7 @@ impl Aleph {
         }
         // `=` typed first, or after a name, begins a formula; without its `=` it is text again.
         let formula = before.kind.as_deref() == Some("formula");
-        if (plain && before.task.is_none() && formula::begins(&raw)) || (formula && (!raw.contains('=') || raw.starts_with("=="))) {
+        if (plain && !self.capturing && before.task.is_none() && formula::begins(&raw)) || (formula && (!raw.contains('=') || raw.starts_with("=="))) {
             self.ws.set_setting(node, "KIND", (!formula).then_some("formula"));
             let kind = if formula { Kind::Rich } else { Kind::Plain };
             let (caret, text) = (e.line.caret, raw.replace(inline::ZWSP, ""));
@@ -1188,6 +1214,10 @@ impl Aleph {
                 Err(e) => self.say(&format!("{name} couldn't be copied: {e}")),
             }
         }
+        if self.capturing {
+            // The draft is one row, so a file goes into its words.
+            return self.put_words(&links.join(" "), true);
+        }
         let place = match at {
             Some(r) if !r.found => self.ws.place(r.key).map(|(p, i)| (p, i + 1)),
             Some(r) => Some((r.node, usize::MAX)),
@@ -1203,6 +1233,9 @@ impl Aleph {
     }
 
     pub fn undo(&mut self, forward: bool) {
+        if self.capturing && !self.edit.as_ref().is_some_and(|e| self.ws.steps_on(e.row.node, forward)) {
+            return;
+        }
         let kept = self.edit.as_ref().map(|e| (e.row.uid, e.part));
         let row = if forward { self.ws.redo() } else { self.ws.undo() };
         self.changed_at = Some(self.now);
@@ -1278,11 +1311,20 @@ impl Aleph {
 }
 
 impl eframe::App for Aleph {
+    /// Runs with the window hidden too, where the capture still has to open and draw.
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if ctx.input(|i| i.viewport().visible()) == Some(false) {
+            self.tick(ctx);
+            self.capture_window(ctx);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.show(ui);
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.end_capture(crate::capture::End::Away);
         if self.ws.is_dirty() {
             self.save();
         }

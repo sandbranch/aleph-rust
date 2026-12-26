@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod app;
 pub mod ask;
+pub mod capture;
 pub mod chrome;
 pub mod code;
 pub mod date;

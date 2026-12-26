@@ -43,6 +43,7 @@ pub enum Ask {
     Rule(Key),
     TagColor(String),
     TagExtends(String),
+    TagChildren(String),
     TagField(String),
     TagName(String),
     /// The tag to put in its place.
@@ -465,6 +466,13 @@ impl Aleph {
                 out.extend(self.all_tags().into_iter().filter(|x| !under.contains(x)).map(|x| marked(choose(format!("#{x}"), "", Act::Setting(k, "EXTENDS", Some(x.clone()))), now.as_ref() == Some(&x))));
                 out = narrow(out);
             }
+            Ask::TagChildren(t) => {
+                let Some(k) = ws.tag_node(t) else { return out };
+                let now = ws.setting(k, "CHILDREN");
+                out.push(marked(choose("None", "", Act::Setting(k, "CHILDREN", None)), now.is_none()));
+                out.extend(self.all_tags().into_iter().map(|x| marked(choose(format!("#{x}"), "", Act::Setting(k, "CHILDREN", Some(x.clone()))), now.as_ref() == Some(&x))));
+                out = narrow(out);
+            }
             Ask::TagField(t) => {
                 let own = ws.own_tag_fields(t);
                 let defs = ws.definitions();
@@ -627,6 +635,7 @@ impl Aleph {
             Ask::Rule(_) => ("Rule, or words it says", 360.0),
             Ask::TagColor(_) => ("Color", 220.0),
             Ask::TagExtends(_) => ("Extends", 260.0),
+            Ask::TagChildren(_) => ("Tag its nodes’ children take", 280.0),
             Ask::DayTag => ("Tag for every day", 260.0),
             Ask::TagField(_) => ("Field", 300.0),
             Ask::TagName(_) => ("New name", 300.0),

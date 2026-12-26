@@ -111,7 +111,10 @@ impl Aleph {
     pub fn show(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.tick(&ctx);
-        self.keys(&ctx);
+        // The capture has the keys while it is open.
+        if self.capture.is_none() {
+            self.keys(&ctx);
+        }
         let t = self.theme.clone();
         let side = egui::Frame::new().fill(t.surface).inner_margin(egui::Margin::symmetric(8, 12));
         let writing = self.writing && !matches!(self.page, Page::Graph | Page::Map) && self.past.is_none();
@@ -149,6 +152,7 @@ impl Aleph {
         self.date_box(&ctx);
         self.ask_box(&ctx);
         self.viewer(&ctx);
+        self.capture_window(&ctx);
         if let Some((text, until)) = &self.notice {
             let now = ctx.input(|i| i.time);
             ctx.request_repaint_after(std::time::Duration::from_secs_f64((until - now).max(0.1)));

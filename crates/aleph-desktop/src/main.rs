@@ -84,7 +84,9 @@ fn main() -> eframe::Result {
         (app.mode, app.zoom) = (mode, zoom);
         app.shown = (kept["graph"] != false, kept["map"] != false);
         app.recent = kept["recent"].as_object().cloned().unwrap_or_default();
+        app.drafts = kept["drafts"].as_object().cloned().unwrap_or_default();
         app.apply_look(&cc.egui_ctx);
+        app.hotkey = aleph_desktop::capture::Hotkey::new(&cc.egui_ctx);
         app.settings = Some(settings);
         let data = own_folder("XDG_DATA_HOME", ".local/share");
         app.start_index(&data, &cc.egui_ctx);

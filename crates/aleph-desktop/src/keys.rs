@@ -103,20 +103,24 @@ impl Aleph {
 
     /// Whether a row holds nothing, so leaving it takes it away.
     pub fn is_spent(&self, row: &Row) -> bool {
-        let Some(n) = self.ws.get(row.key) else { return false };
+        let Some(line) = self.ws.get(row.key) else { return false };
+        // The tags its place gave it are nothing of its own, though they filed it in the Library.
+        let given = line.parent.map_or(vec![], |p| self.ws.child_tags(p));
+        let n = self.ws.node(row.node);
         let b = &n.block;
-        row.key == row.node
+        let places = usize::from(row.key != row.node);
+        (row.key == row.node || !given.is_empty())
             && !row.found
             && b.content.trim().is_empty()
             && b.note.is_empty()
-            && b.tags.is_empty()
+            && (b.tags.is_empty() || b.tags == given)
             && b.kind.is_none()
             && b.properties.is_empty()
             && n.children.is_empty()
-            && !self.ws.is_file(row.key)
-            && !self.ws.is_trashed(row.key)
-            && self.ws.mentions(row.key).is_empty()
-            && self.ws.places(row.key).is_empty()
+            && !self.ws.is_file(row.node)
+            && !self.ws.is_trashed(row.node)
+            && self.ws.mentions(row.node).is_empty()
+            && self.ws.places(row.node).len() == places
     }
 
     /// A step of undo ends where typing turns to deleting, and at a pause.
@@ -417,7 +421,7 @@ impl Aleph {
     // --- Enter and Backspace ------------------------------------------------------------
 
     fn first_row(&mut self, node: Key, up: u64) {
-        let new = self.ws.insert(node, 0, "");
+        let new = self.ws.new_row(node, 0, "");
         self.done(None);
         self.edit_new(self.uid(up, new), 0);
     }
@@ -457,7 +461,7 @@ impl Aleph {
                 self.ws.set_text(row.node, &line.raw());
             }
             if let Some((parent, at)) = self.ws.place(row.key) {
-                let new = self.ws.insert(parent, at, "");
+                let new = self.ws.new_row(parent, at, "");
                 self.ws.set_task(new, task);
                 self.done(None);
                 self.edit_new(self.uid(row.up, new), 0);
@@ -480,7 +484,7 @@ impl Aleph {
         }
         let Some((parent, at)) = self.ws.place(row.key).filter(|_| !row.found) else { return self.end_edit() };
         self.ws.end_typing();
-        let new = self.ws.insert(parent, at + 1, "");
+        let new = self.ws.new_row(parent, at + 1, "");
         self.done(None);
         self.edit_new(self.uid(row.up, new), 0);
     }
@@ -537,6 +541,9 @@ impl Aleph {
     fn remove_row(&mut self, row: &Row, forward: bool) {
         let (above, below) = (self.beside(row.uid, -1), self.beside(row.uid, 1));
         self.ws.remove(row.key);
+        if row.key != row.node {
+            self.ws.remove(row.node);
+        }
         self.done(None);
         self.edit = None;
         self.rows = self.rows_of_page();
@@ -700,7 +707,7 @@ impl Aleph {
     }
 
     /// Words at the caret: Org's own, or text to be read for its links.
-    fn put_words(&mut self, text: &str, org: bool) {
+    pub(crate) fn put_words(&mut self, text: &str, org: bool) {
         let live = org || inline::pieces(text).iter().any(|p| p.link.is_some());
         if let Some(e) = &mut self.edit {
             if live { e.line.insert(text) } else { e.line.paste(text) }
@@ -730,7 +737,7 @@ impl Aleph {
             if i + 1 == lines.len() {
                 line = Line::new(&Line::joined(&line.raw(), &tail.raw()));
             }
-            let new = self.ws.insert(parent, at + i, &line.raw());
+            let new = self.ws.new_row(parent, at + i, &line.raw());
             last = (self.uid(row.up, new), end);
         }
         if lines.len() == 1 {

@@ -328,6 +328,7 @@ impl Build<'_> {
             self.out.push(Item::Chips(vec![
                 (format!("Color: {}", ws.tag_color(tag).unwrap_or_else(|| "by its name".into())), Act::Ask(Ask::TagColor(tag.into()))),
                 (extends, Act::Ask(Ask::TagExtends(tag.into()))),
+                (ws.setting(k, "CHILDREN").map_or("Children take no tag".into(), |c| format!("Children take #{c}")), Act::Ask(Ask::TagChildren(tag.into()))),
                 (if tasks { "Makes tasks" } else { "Makes no tasks" }.into(), Act::TagTask(tag.into())),
                 ("Template".into(), Act::Template(tag.into())),
                 (if ws.setting(k, "TEXT_BY").as_deref() == Some("formula") { "Text: by a formula" } else { "Text: as typed" }.into(), Act::TagText(tag.into())),
@@ -498,6 +499,16 @@ struct Acts {
 }
 
 impl Aleph {
+    /// The draft's one row, as any row is drawn, with what leads elsewhere left out. Its height.
+    pub fn draft_row(&mut self, ui: &mut Ui, row: &Row, at: Pos2, width: f32) -> f32 {
+        let mut acts = Acts::default();
+        let h = self.draw_row(ui, row, at, width, &mut acts);
+        let acts = Acts { open: None, page: None, follow: None, picture: None, toggle: None, drop: None, choose: None, ..acts };
+        self.act(ui, acts, false);
+        self.drag = None;
+        h
+    }
+
     pub fn outline(&mut self, ui: &mut Ui) {
         let items = items(self);
         self.rows = items.iter().filter_map(|i| if let Item::Row(r) = i { Some(r.clone()) } else { None }).collect();
@@ -647,7 +658,7 @@ impl Aleph {
                 }
                 _ => return,
             };
-            let new = self.ws.insert(parent, usize::MAX, "");
+            let new = self.ws.new_row(parent, usize::MAX, "");
             self.done(None);
             let up = if up == 0 || acts.day.is_some() { self.uid(0, parent) } else { up };
             let uid = self.uid(up, new);

@@ -40,6 +40,9 @@ const fn any(id: &'static str, name: &'static str, keys: &'static str) -> Action
     Action { id, name, keys, row: false }
 }
 
+/// Control itself on a Mac, where Cmd+Option+Space is the Finder's.
+const CAPTURE: &str = if cfg!(target_os = "macos") { "Control+Alt+Space" } else { "Ctrl+Alt+Space" };
+
 pub const ACTIONS: &[Action] = &[
     row("row.open", "Open the row", "Ctrl+."),
     row("row.open-in-new-tab", "Open in new tab", ""),
@@ -129,6 +132,7 @@ pub const ACTIONS: &[Action] = &[
     any("app.reopen-tab", "Reopen closed tab", "Ctrl+Alt+T"),
     any("app.next-tab", "Next tab", "Ctrl+Tab"),
     any("app.previous-tab", "Previous tab", "Ctrl+Shift+Tab"),
+    any("app.capture", "Quick capture", CAPTURE),
     any("app.new-window", "New window", "Ctrl+Shift+N"),
     any("app.select-all", "Select all", "Ctrl+A"),
     // The keys themselves come as a paste.
@@ -156,7 +160,7 @@ fn is_pressed(keys: &str, key: K, physical: Option<K>, m: Modifiers) -> bool {
     let Some(want) = K::from_name(name) else { return false };
     let has = |s: &str| mods.split('+').any(|w| w == s);
     // A digit or a sign with Shift comes as its symbol, another on each keyboard.
-    (key == want || (physical == Some(want) && !want.name().chars().all(char::is_alphabetic))) && m.command == has("Ctrl") && m.shift == has("Shift") && m.alt == has("Alt")
+    (key == want || (physical == Some(want) && !want.name().chars().all(char::is_alphabetic))) && m.command == has("Ctrl") && (!cfg!(target_os = "macos") || m.ctrl == has("Control")) && m.shift == has("Shift") && m.alt == has("Alt")
 }
 
 impl Aleph {
@@ -340,6 +344,10 @@ impl Aleph {
 
     /// A page whose node went to the Trash isn't stayed on.
     pub fn leave_gone(&mut self) {
+        // The draft's own page is in no file, and stays.
+        if self.capturing {
+            return;
+        }
         self.leave_gone_beside();
         if matches!(self.page, Page::Node(k) if self.ws.get(k).is_none() || self.ws.is_trashed(k)) {
             self.page = Page::Node(self.ws.home());
@@ -457,7 +465,7 @@ impl Aleph {
             "row.unwrap" => !r.found && ws.rows(r.node).next().is_some(),
             _ => true,
         };
-        ACTIONS.iter().filter(|a| a.row && fits(a.id)).collect()
+        ACTIONS.iter().filter(|a| a.row && fits(a.id) && (!self.capturing || crate::capture::OFFERS.contains(&a.id))).collect()
     }
 
     /// A tag, a day, a file and a picture have none of their own.
@@ -560,6 +568,9 @@ impl Aleph {
     }
 
     pub fn run(&mut self, id: &str, ctx: &egui::Context) {
+        if self.capturing && !self.capture_runs(id) {
+            return;
+        }
         let rows = self.targets();
         let one = rows.first().cloned();
         self.ws.end_typing();
@@ -835,6 +846,7 @@ impl Aleph {
                 self.keep_settings();
             }
             ("app.open", _) => self.choose_folder(ctx),
+            ("app.capture", _) => self.open_capture(),
             ("app.save", _) => self.save(),
             ("app.undo", _) => self.undo(false),
             ("app.redo", _) => self.undo(true),

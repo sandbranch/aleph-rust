@@ -23,6 +23,10 @@
 :ID: 01a2558a-f5e0-7000-a000-000000000005
 :END:
 Like this one. Esc goes back to the row.
+** ~Ctrl+Alt+Space~ takes a quick note, from any program: it lands in today
+:PROPERTIES:
+:ID: 01a25ab1-b7a0-7000-a000-000000000024
+:END:
 ** ~Ctrl+K~ finds anything, ~Ctrl+Z~ undoes anything
 :PROPERTIES:
 :ID: 01a25ab2-3c40-7000-a000-000000000006

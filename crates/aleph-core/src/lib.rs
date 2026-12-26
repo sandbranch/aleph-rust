@@ -6,6 +6,7 @@ pub mod clip;
 pub mod code;
 pub mod dates;
 pub mod doc;
+pub mod capture;
 pub mod export;
 pub mod fields;
 pub mod formula;
