@@ -7,8 +7,11 @@ use crate::doc::{Key, Workspace};
 use crate::{dates, inline};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+/// How near is near. Aleph's number is 0.88, for its own model; at 0.55 this
+/// one lets as many strangers through, and more of what belongs together
+/// (`models/README.md` has how that was measured).
+pub const NEAR: f32 = 0.55;
 /// Aleph's numbers (`packages/shared/src/types/related.ts`).
-const NEAR: f32 = 0.88;
 const LISTED: usize = 5;
 const LEAST: usize = 12;
 

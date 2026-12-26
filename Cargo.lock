@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "aleph-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "chrono",
  "fancy-regex",
@@ -167,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "aleph-desktop"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "aleph-core",
  "aleph-meaning",
@@ -202,9 +202,8 @@ dependencies = [
 
 [[package]]
 name = "aleph-meaning"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
- "fancy-regex",
  "half",
  "memmap2",
  "ort",

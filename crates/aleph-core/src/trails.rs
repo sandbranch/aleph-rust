@@ -51,7 +51,10 @@ pub struct Near {
     pub scale: f64,
 }
 
-pub const NEAR: Near = Near { side: 300, least: 0.88, each: 3, scale: 10.0 };
+/// Aleph's rule, for a model that calls other things near: two nodes only just
+/// near are as far apart as in Aleph, 1.2 more than two that say the same.
+pub const NEAR: Near = Near { side: 300, least: LEAST, each: 3, scale: 10.0 * (1.0 - 0.88) / (1.0 - LEAST) };
+const LEAST: f64 = crate::meaning::NEAR as f64;
 
 #[derive(Clone, Debug)]
 pub struct Edge {

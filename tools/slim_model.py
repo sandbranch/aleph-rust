@@ -3,17 +3,17 @@
 
     slim_model.py MODEL.onnx TOKENIZER.json OUT
 
-MODEL.onnx is IBM's granite-embedding-97m-multilingual-r2 in 32-bit floats, its
-word table cut to the words of TOKENIZER.json, as Aleph ships both. Nothing is
-trained; it is rounded:
+MODEL.onnx is hotchpotch's bekko-embedding-v1-a25m in 32-bit floats, and
+TOKENIZER.json the one beside it. Nothing is trained; it is rounded:
 
 - The word table leaves the graph, which then takes the words' vectors as its
   input. Each word's row is scaled to one size and cut in pieces, and each piece
   is written as the number of the nearest of 256 that stand for all of them
   there (product quantization). The first words, the commonest, are cut finer.
 - The network's weights are 4-bit, 32 of them to a scale.
-- The tokenizer's 25 MB of JSON become its merges as sorted numbers, and the few
-  whole words the merges alone wouldn't give.
+- The tokenizer's 34 MB of JSON become its words in the order of their bytes.
+  Its list of which two pieces join isn't needed: any two do whose text is a
+  word, the word with the lowest id first. `tokenizer_parts` checks that.
 
 The file: `ALEPHEMB`, a u32 for the header's length, a JSON header naming each
 part's place, then the parts, each starting at a multiple of 64.
@@ -29,19 +29,7 @@ from onnx import TensorProto, helper, numpy_helper
 from onnxruntime.quantization.matmul_nbits_quantizer import DefaultWeightOnlyQuantConfig, MatMulNBitsQuantizer
 
 # How many words, and the numbers in a piece of their rows; the last is for the rest.
-TIERS = [(40_000, 2), (None, 4)]
-
-
-def byte_letters():
-    """The letter GPT-2's byte-level alphabet writes for each byte."""
-    plain = [*range(33, 127), *range(161, 173), *range(174, 256)]
-    out = {b: chr(b) for b in plain}
-    n = 0
-    for b in range(256):
-        if b not in out:
-            out[b] = chr(256 + n)
-            n += 1
-    return out
+TIERS = [(60_000, 3), (None, 6)]
 
 
 def split_graph(path):
@@ -103,51 +91,34 @@ def pack_table(table):
     return b"".join(codes), b"".join(books), sizes.astype("<f2").tobytes(), tiers
 
 
-def merged(word, ranks):
-    """The ids a word's letters merge to: the lowest-ranked pair first, leftmost first."""
-    while len(word) > 1:
-        best = min(range(len(word) - 1), key=lambda i: (ranks.get((word[i], word[i + 1]), (1 << 30, 0))[0], i))
-        hit = ranks.get((word[best], word[best + 1]))
-        if hit is None:
-            break
-        word[best : best + 2] = [hit[1]]
-    return word
-
-
 def tokenizer_parts(path):
     t = json.load(open(path, encoding="utf-8"))
     vocab = t["model"]["vocab"]
-    ranks = {}
-    for rank, (a, b) in enumerate(t["model"]["merges"]):
-        ranks[vocab[a], vocab[b]] = (rank, vocab[a + b])
-    letters = byte_letters()
-    by_letter = {c: b for b, c in letters.items()}
-    # A byte with no word of its own is left out of a text, as the tokenizer does.
-    first = [vocab.get(letters[b], -1) for b in range(256)]
-    # `ignore_merges`: a word that is whole in the vocabulary is taken as it is.
-    whole = []
-    for word, i in vocab.items():
-        if all(c in by_letter and c in vocab for c in word) and merged([vocab[c] for c in word], ranks) != [i]:
-            whole.append([bytes(by_letter[c] for c in word).hex(), i])
-    rows = sorted((a, b, rank, i) for (a, b), (rank, i) in ranks.items())
-    a, b, rank, i = (np.array(c, np.uint64) for c in zip(*rows))
-    keys = (a << np.uint64(18) | b).astype("<u8")
-    split = next(p["pattern"]["Regex"] for p in t["pre_tokenizer"]["pretokenizers"] if p["type"] == "Split")
+    # A mark, as a run of new lines, is taken out of a text before anything joins.
+    marks = {x["content"]: x for x in t["added_tokens"]}
+    merges = [(a, b) for a, b in t["model"]["merges"] if a + b not in marks]
+    made = [vocab[a + b] for a, b in merges]
+    assert made == sorted(made), "a pair joins before one whose word has a lower id"
+    kept = {w for w in vocab if len(w) == 1 and w not in marks} | {a + b for a, b in merges}
+    known = set(merges)
+    for w in kept:
+        for i in range(1, len(w)):
+            assert not (w[:i] in kept and w[i:] in kept) or (w[:i], w[i:]) in known, f"{w[:i]!r} and {w[i:]!r} don't join"
+    words = sorted((w.encode(), vocab[w]) for w in kept)
+    three = lambda v: np.asarray(v, "<u4").view(np.uint8).reshape(-1, 4)[:, :3].tobytes()
+    parts = {"words": b"".join(w for w, _ in words), "starts": three(np.cumsum([0] + [len(w) for w, _ in words])), "ids": three([i for _, i in words])}
     ends = [t["post_processor"]["special_tokens"][s["SpecialToken"]["id"]]["ids"][0] for s in t["post_processor"]["single"] if "SpecialToken" in s]
-    special = [[x["content"], x["id"]] for x in t["added_tokens"]]
-    packed = (keys, (rank << np.uint64(18) | i).astype("<u8"))
-    meta = {"split": split, "bytes": first, "whole": whole, "ends": ends, "special": special}
-    return packed, meta
+    assert not any(m["rstrip"] or m["single_word"] or m["normalized"] for m in marks.values())
+    meta = {"bytes": [vocab[f"<0x{b:02X}>"] if f"<0x{b:02X}>" in vocab else vocab[chr(b)] for b in range(256)], "ends": ends, "marks": [[w, m["id"], m["lstrip"]] for w, m in marks.items()]}
+    return parts, meta
 
 
 def main(model, tokenizer, out):
+    words, meta = tokenizer_parts(tokenizer)
     graph, table = split_graph(model)
     codes, books, sizes, tiers = pack_table(table)
-    (keys, values), meta = tokenizer_parts(tokenizer)
-    # Both numbers are under 2^40: five bytes each.
-    five = lambda v: v.view(np.uint8).reshape(-1, 8)[:, :5].tobytes()
-    parts = {"graph": graph, "table": codes, "books": books, "scales": sizes, "pairs": five(keys), "merged": five(values)}
-    header = {"model": "granite-embedding-97m-multilingual-r2", "license": "Apache-2.0", "width": table.shape[1], "tiers": tiers, "pairs": len(keys), "tokenizer": meta, "parts": {}}
+    parts = {"graph": graph, "table": codes, "books": books, "scales": sizes, **words}
+    header = {"model": "bekko-embedding-v1-a25m", "license": "MIT", "width": table.shape[1], "tiers": tiers, "tokenizer": meta, "parts": {}}
     # The places depend on the header's length, so it is padded to a fixed one.
     room = len(json.dumps(header, ensure_ascii=False).encode()) + 600
     at = -(-(12 + room) // 64) * 64
@@ -160,7 +131,7 @@ def main(model, tokenizer, out):
         for name, data in parts.items():
             f.seek(header["parts"][name][0])
             f.write(data)
-    print({k: f"{len(v) / 1e6:.1f} MB" for k, v in parts.items()}, len(meta["whole"]), "whole words")
+    print({k: f"{len(v) / 1e6:.1f} MB" for k, v in parts.items()})
 
 
 if __name__ == "__main__":

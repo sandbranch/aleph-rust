@@ -1,11 +1,44 @@
-granite-embedding-97m-multilingual-r2
-Copyright IBM Corp. Released by IBM under the Apache License, Version 2.0:
-https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2
+bekko-a25m-w4.emb is a modified copy of bekko-embedding-v1-a25m, by Yuichi
+Tateno (hotchpotch), released under the MIT License:
+https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m
 
-granite-97m-w4c.emb is a modified copy. It is made from onnx-community's ONNX
-build of IBM's model. README.md says what was changed.
-The tokenizer is pruned from the GPT-OSS tokenizer, which OpenAI released
-under the Apache License 2.0.
+bekko was made from mmBERT-small, by JHU-CLSP, released under the MIT License:
+https://huggingface.co/jhu-clsp/mmBERT-small
+
+The list of words both read with is that of Google's Gemma 2 tokenizer, which
+Google released under the Apache License 2.0:
+https://github.com/google/gemma_pytorch
+
+README.md says what was changed. The MIT License comes first below, for the
+two models, then the Apache License 2.0, for the list of words.
+
+--------------------------------------------------------------------------------
+
+MIT License
+
+bekko-embedding-v1-a25m: by Yuichi Tateno (its page names this license and
+gives no copyright line of its own)
+mmBERT: Copyright (c) 2026 JHU-CLSP
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
 
                                  Apache License
                            Version 2.0, January 2004

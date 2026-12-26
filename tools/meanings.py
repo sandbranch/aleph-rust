@@ -31,19 +31,22 @@ TEXTS = [
     "a/b/c https://example.org/x?y=1&z=2 $%^&*",
     "x",
     "",
-    "An <|endoftext|> in a text",
+    "An <eos> in a text, a  <mask> and a <0x41>",
+    "hahahahahaha aaaaaaaaaaa ======== ..........",
+    "Räksmörgås på bryggan\n\n\n\tmed citron",
 ]
 
 
 def main(model, tokenizer, out):
     tok = Tokenizer.from_file(tokenizer)
     tok.no_padding()
+    tok.no_truncation()
     run = ort.InferenceSession(model)
     rows = []
     for text in TEXTS:
         ids = tok.encode(text).ids
         feed = {"input_ids": np.array([ids], np.int64), "attention_mask": np.ones((1, len(ids)), np.int64)}
-        v = run.run(None, feed)[0][0, 0]
+        v = run.run(None, feed)[0][0].mean(0)
         rows.append({"text": text, "ids": ids, "vector": [round(float(x), 5) for x in v / np.linalg.norm(v)]})
     json.dump(rows, open(out, "w"), ensure_ascii=False)
 

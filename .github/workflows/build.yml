@@ -54,10 +54,10 @@ jobs:
       - name: Test
         run: cargo test --locked --workspace --no-fail-fast
       - name: The model, for the tests that need it
-        run: gh release download model-2 -R sandbranch/aleph-rust -p granite-97m-w4c.emb -D "$RUNNER_TEMP"
+        run: gh release download model-3 -R sandbranch/aleph-rust -p bekko-a25m-w4.emb -D "$RUNNER_TEMP"
       - name: Test the model
         run: |
-          export ALEPH_MODEL="$RUNNER_TEMP/granite-97m-w4c.emb"
+          export ALEPH_MODEL="$RUNNER_TEMP/bekko-a25m-w4.emb"
           cargo test --locked -p aleph-meaning -p aleph-desktop --test meanings --test meaning
       - name: Build
         run: |

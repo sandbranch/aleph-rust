@@ -48,14 +48,18 @@ Scripts reach the same tools over HTTP while a window is open, once Settings, Co
 
 ## The model, smaller
 
-Search by meaning and Related use the model Aleph uses, IBM's Granite embedding model, repacked:
+Search by meaning, Related and Trails use [bekko](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m), by Yuichi Tateno. It is packed in one file:
 
-| | Repacked |
+| | aleph-rust's |
 | --- | --- |
-| On disk | 44.5 MB, one file |
-| Memory after one text | 64 MB (Rust) |
+| On disk | 40.9 MB, one file |
+| Memory after one text | 61 MB (Rust) |
+| The right passage for a question, in six languages | 89.4 |
+| The same on harder searches, in English and Swedish | 62.5 |
 
-It is rounded hard: the word table to a byte for every two or four numbers, the network to 4 bits. On questions in six languages it gets 85.4 of 100 (nDCG@10). The word table is read from the file as it is needed, where the runtime would hold a copy of it. How it is done is in `tools/slim_model.py` and `crates/aleph-meaning`. The program fetches the file when you first ask for it, and nothing you write leaves the computer. [More about the model](models/README.md).
+The last two are nDCG@10, out of 100. The file is rounded hard: the word table to a byte for every three or six numbers, the network to 4 bits. The table is read from the file as it is needed, where the runtime would hold a copy of it. How it is done is in `tools/slim_model.py` and `crates/aleph-meaning`.
+
+Another model has its own idea of near, so the limit Aleph set for Related and Trails, 0.88, is 0.55 here. That lets about as many strangers through; still, the two apps won't always list the same nodes. The program fetches the file when you first ask for it, and nothing you write leaves the computer. [More about the model](models/README.md).
 
 ## What is measured
 
@@ -131,7 +135,7 @@ Hard parts a real port would meet:
 
 GPL-3.0-or-later, as Aleph is: see [LICENSE](LICENSE). The file format, the design and its colors, and the rules this code follows are from Aleph, by Miguel Tavares, and so are the test files in `crates/aleph-core/tests/fixtures/corpus` and the formula corpus.
 
-- The model: [granite-embedding-97m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), by IBM, and a tokenizer pruned from OpenAI's GPT-OSS tokenizer, both under the Apache License 2.0. It runs on [ONNX Runtime](https://github.com/microsoft/onnxruntime), by Microsoft, under the MIT License.
+- The model: [bekko-embedding-v1-a25m](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m), by Yuichi Tateno, made from [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small), by JHU-CLSP, both under the MIT License. Its list of words is that of Google's [Gemma 2 tokenizer](https://github.com/google/gemma_pytorch), under the Apache License 2.0. It runs on [ONNX Runtime](https://github.com/microsoft/onnxruntime), by Microsoft, under the MIT License.
 - PDFs: [hayro](https://github.com/LaurenzV/hayro), by the Hayro Authors, under the MIT or Apache-2.0 License.
 - Reading an article: [dom_smoothie](https://github.com/niklak/dom_smoothie), by Mykola Humanov, under the MIT License, after Mozilla's [Readability](https://github.com/mozilla/readability).
 - The Map: made with [Natural Earth](https://www.naturalearthdata.com), which is in the public domain. Its streets: © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright), served by [OpenFreeMap](https://openfreemap.org).

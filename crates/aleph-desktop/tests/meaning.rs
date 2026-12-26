@@ -12,7 +12,11 @@ use std::time::{Duration, Instant};
 const HOME: &str = "#+title: Home\n* The boat needs new varnish before the winter comes\n:PROPERTIES:\n:ID: boat\n:END:\n* Bake the sourdough at 240 degrees for forty minutes\n:PROPERTIES:\n:ID: bread\n:END:\n* Prova o vinho antes de o servires aos convidados\n:PROPERTIES:\n:ID: wine\n:END:\n* Lacquering a wooden hull, coat by coat, and when to sand it\n:PROPERTIES:\n:ID: hull\n:END:\n* Repairs\n:PROPERTIES:\n:ID: s\n:KIND: search\n:QUERY: {\"filter\":{\"kind\":\"meaning\",\"text\":\"båtunderhåll\",\"count\":2},\"limit\":50}\n:END:\n";
 
 fn app(dir: &Path, data: &Path) -> Harness<'static, Aleph> {
-    std::fs::write(dir.join("home.org"), HOME).unwrap();
+    app_with(HOME, dir, data)
+}
+
+fn app_with(home: &str, dir: &Path, data: &Path) -> Harness<'static, Aleph> {
+    std::fs::write(dir.join("home.org"), home).unwrap();
     let ws = Workspace::open(dir).unwrap();
     let data = data.to_path_buf();
     Harness::builder().with_size([1100.0, 800.0]).build_eframe(move |cc| {
@@ -68,9 +72,41 @@ fn without_the_model_it_says_what_it_needs() {
     h.get_by_label("Get the model");
 }
 
+/// Aleph's own case (`e2e/related-blocks.spec.ts`): a page of fish recipes, a
+/// dish written down elsewhere, and three things far from cooking.
+#[test]
+fn a_page_lists_what_is_near_it_and_nothing_else() {
+    if std::env::var_os("ALEPH_MODEL").is_none() {
+        eprintln!("ALEPH_MODEL isn't set, so Related wasn't tested");
+        return;
+    }
+    let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let row = |stars: &str, text: &str, id: &str| format!("{stars} {text}\n:PROPERTIES:\n:ID: {id}\n:END:\n");
+    let home = [
+        row("*", "Receitas de peixe", "page"),
+        row("**", "Bacalhau com natas, no forno", "cod"),
+        row("**", "Sardinhas assadas no carvão", "sardines"),
+        row("*", "Elsewhere", "elsewhere"),
+        row("**", "Mais receitas de peixe: bacalhau com grão e sardinhas fritas", "dishes"),
+        row("**", "Reunião com a Marenor sobre a loja online", "meeting"),
+        row("**", "Estou estoirado, hoje deito-me cedo", "tired"),
+        row("**", "Renovar o seguro do carro antes de março", "car"),
+    ];
+    let mut h = app_with(&format!("#+title: Home\n{}", home.concat()), dir.path(), data.path());
+    let page = h.state().ws.find("page").unwrap();
+    h.state_mut().go(Page::Node(page));
+    let near = |a: &Aleph| a.near.get("page").map(|n| a.ws.related(page, n).into_iter().map(|k| a.ws.id(k).unwrap().to_string()).collect::<Vec<_>>());
+    until(&mut h, "the other dishes", |a| near(a) == Some(vec!["dishes".to_string()]));
+    // Every node is read by now or soon, and nothing else comes in.
+    until(&mut h, "all to be read", |a| a.near.get("page").is_some_and(|n| n.len() >= 6));
+    assert_eq!(near(h.state()).unwrap(), ["dishes"]);
+    h.run_steps(2);
+    h.get_by_label("Bullet of Mais receitas de peixe: bacalhau com grão e sardinhas fritas");
+}
+
 /// Over the network, so only when asked for: `cargo test -p aleph-desktop --test meaning -- --ignored`.
 #[test]
-#[ignore = "fetches 44 MB"]
+#[ignore = "fetches 40 MB"]
 fn the_model_is_fetched_when_asked_for() {
     let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut h = app(dir.path(), data.path());
@@ -90,16 +126,16 @@ fn an_app_searches_by_meaning_with_no_window_open() {
     // With no model it says how to get one.
     let mut none = Aside { model: data.path().join("none.emb"), kept: kept.clone() };
     let why = none.nearest(&Workspace::open(dir.path()).unwrap(), "boats").unwrap_err();
-    assert!(why.contains("needs a model of 44 MB"), "{why}");
+    assert!(why.contains("needs a model of 40 MB"), "{why}");
     let Some(model) = std::env::var_os("ALEPH_MODEL") else { return };
     let to = kept.clone();
     use_meaning(Box::new(move |_| Box::new(Aside { model: model.clone().into(), kept: to.clone() })));
     let mut desk = Desk::open(dir.path()).unwrap();
     let mut ask = |tool: &str, x: serde_json::Value| -> serde_json::Value { serde_json::from_str(&desk.run("Claude", tool, &x).unwrap()).unwrap() };
     let texts = |v: &serde_json::Value| v.as_array().unwrap().iter().map(|r| r["text"].as_str().unwrap().split(' ').take(2).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>();
-    let mut two = texts(&ask("search_by_meaning", serde_json::json!({ "text": "båtunderhåll", "limit": 2 })));
-    two.sort();
-    assert_eq!(two, ["Lacquering a", "The boat"]);
+    let mut three = texts(&ask("search_by_meaning", serde_json::json!({ "text": "båtunderhåll", "limit": 3 })));
+    three.sort();
+    assert_eq!(three, ["Lacquering a", "Repairs", "The boat"]);
     assert!(kept.exists());
     // A row an app adds is found at once, and a search node with a rule by meaning lists.
     ask("add_nodes", serde_json::json!({ "parent": "bread-0001", "nodes": [{ "text": "Rye loaf, slow rise overnight" }] }));

@@ -1,13 +1,12 @@
 [package]
 name = "aleph-meaning"
-description = "Aleph's embedding model in Rust: a text as a vector, read from one packed file"
+description = "The embedding model in Rust: a text as a vector, read from one packed file"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-fancy-regex = "0.17"
 half = "2"
 memmap2 = "0.9"
 ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "download-binaries", "tls-rustls", "api-23"] }

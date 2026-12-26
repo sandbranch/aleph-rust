@@ -1,4 +1,4 @@
-//! Aleph's embedding model: a text in, a vector of 384 numbers out, two texts
+//! The embedding model: a text in, a vector of 384 numbers out, two texts
 //! about the same thing close together in whatever languages they are.
 //!
 //! The model is one file (`tools/slim_model.py` packs it) mapped into memory:
@@ -67,7 +67,7 @@ impl Model {
             (r.end <= map.len()).then_some(r)
         };
         let part = |name: &str| part(name).ok_or_else(short);
-        let words = Words::new(&head["tokenizer"], part("pairs")?, part("merged")?).ok_or_else(|| bad("the model's words can't be read"))?;
+        let words = Words::new(&head["tokenizer"], part("words")?, part("starts")?, part("ids")?).ok_or_else(|| bad("the model's words can't be read"))?;
         let session = session(&map[part("graph")?], threads).map_err(|e| bad(format!("the model can't be started: {e}")))?;
         // The runtime has its own copy of the graph now; the file's pages can go.
         #[cfg(unix)]
@@ -169,12 +169,18 @@ impl Model {
             "vectors" => Tensor::from_array(([batch.len(), long, self.width], vectors))?,
         ])?;
         let (_, data) = out["last_hidden_state"].try_extract_tensor::<f32>()?;
-        // A text's vector is its first word's: the mark it starts with.
-        Ok((0..batch.len())
-            .map(|b| {
-                let v = &data[b * long * self.width..][..self.width];
+        // A text's vector is the mean of its words'.
+        Ok(batch
+            .iter()
+            .enumerate()
+            .map(|(b, words)| {
+                let mut v = vec![0f32; self.width];
+                for word in data[b * long * self.width..].chunks_exact(self.width).take(words.len()) {
+                    v.iter_mut().zip(word).for_each(|(v, x)| *v += x);
+                }
                 let length = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(f32::MIN_POSITIVE);
-                v.iter().map(|x| x / length).collect()
+                v.iter_mut().for_each(|x| *x /= length);
+                v
             })
             .collect())
     }
