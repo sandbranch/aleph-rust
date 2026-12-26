@@ -105,6 +105,8 @@ pub const ACTIONS: &[Action] = &[
     any("page.view", "View of this page…", ""),
     any("page.history", "History of this page", ""),
     any("page.markdown", "Copy the page as Markdown", ""),
+    any("page.export-markdown", "Export page as Markdown…", ""),
+    any("page.export-word", "Export page as Word…", ""),
     any("go.today", "Today", "Ctrl+Shift+1"),
     any("go.calendar", "Calendar", "Ctrl+1"),
     any("go.home", "Notebook", "Ctrl+2"),
@@ -411,6 +413,19 @@ impl Aleph {
         let ends: Vec<u64> = self.rows.iter().filter(|r| chosen.contains(&r.uid)).map(|r| r.uid).collect();
         (self.anchor, self.head) = (ends.first().copied(), ends.last().copied());
         self.selected = ends;
+    }
+
+    /// Writes a node to a file chosen in the system's dialog.
+    fn export(&mut self, key: Key, word: bool) {
+        let doc = self.ws.document(key);
+        let (kind, ext) = if word { ("Word document", "docx") } else { ("Markdown", "md") };
+        let name = format!("{}.{ext}", aleph_core::export::file_name(&doc.title));
+        let Some(to) = rfd::FileDialog::new().set_title(format!("Export as {kind}")).set_file_name(name).add_filter(kind, &[ext]).save_file() else { return };
+        let bytes = if word { doc.word() } else { Ok(doc.markdown().into_bytes()) };
+        match bytes.and_then(|b| std::fs::write(&to, b)) {
+            Ok(()) => self.say(&format!("Exported to {}.", to.display())),
+            Err(e) => self.say(&format!("The page couldn't be exported: {e}")),
+        }
     }
 
     /// What a row can do, for its menu and for `/`.
@@ -746,6 +761,13 @@ impl Aleph {
                 Some(k) => self.ask(Ask::View(k)),
                 None => self.say("This page has no view of its own."),
             },
+            ("page.export-markdown" | "page.export-word", _) => {
+                self.end_edit();
+                match self.page_node() {
+                    Some(k) => self.export(k, id == "page.export-word"),
+                    None => self.say("This page is no node to export."),
+                }
+            }
             ("page.markdown", _) => {
                 if let Some(k) = self.page_node() {
                     ctx.copy_text(self.ws.as_markdown(k));

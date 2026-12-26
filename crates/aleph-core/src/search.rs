@@ -168,7 +168,7 @@ pub fn run(ws: &Workspace, me: Key, query: &str) -> Result<Vec<Key>, String> {
         return Ok(vec![]);
     }
     let mut found: Vec<Key> = ws.keys().filter(|k| *k != me && is_listed(ws, *k) && test.holds(*k)).collect();
-    found.sort_by_cached_key(|k| std::cmp::Reverse(edited(ws, *k)));
+    found.sort_by_cached_key(|k| std::cmp::Reverse((edited(ws, *k), *k)));
     let near = nearness(ws, filter);
     if !near.is_empty() {
         // The nearest in meaning first, and after them what other rules found.
