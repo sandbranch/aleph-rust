@@ -32,3 +32,4 @@ pub mod tree;
 pub mod viewer;
 pub mod web;
 pub mod welcome;
+pub mod whereabouts;

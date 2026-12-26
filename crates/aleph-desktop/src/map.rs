@@ -5,6 +5,7 @@
 
 use crate::app::Aleph;
 use crate::streets::{Spot, Streets, View};
+use crate::whereabouts::Found;
 use crate::theme::{self, Theme};
 use aleph_core::places::Pin;
 use aleph_core::{Key, search};
@@ -138,6 +139,10 @@ enum Chosen {
     Place(Key),
     /// A city of the built-in world, by its place in the list.
     City(usize),
+    /// What the search of the world found.
+    World(Found),
+    /// The row that offers to search it.
+    Ask,
 }
 
 pub struct Map {
@@ -151,11 +156,13 @@ pub struct Map {
     chosen: Option<Chosen>,
     find: String,
     placed: bool,
+    /// Whether the search of the world is being offered.
+    offer: bool,
 }
 
 impl Default for Map {
     fn default() -> Self {
-        Self { mid: Spot { x: 0.5, y: 0.38 }, zoom: 1.6, to: None, streets: Streets::default(), pins: None, chosen: None, find: String::new(), placed: false }
+        Self { mid: Spot { x: 0.5, y: 0.38 }, zoom: 1.6, to: None, streets: Streets::default(), pins: None, chosen: None, find: String::new(), placed: false, offer: false }
     }
 }
 
@@ -230,7 +237,7 @@ impl Aleph {
             m.fit(&pins, rect.size());
         }
         let find = Rect::from_min_size(rect.min + vec2(20.0, 10.0), vec2(260.0, 30.0));
-        let hits = self.map_hits(&m, &pins, w);
+        let hits = self.map_hits(&m, &pins, w, ui);
         let list = Rect::from_min_size(find.left_bottom() + vec2(0.0, 6.0), vec2(300.0, hits.len() as f32 * 32.0 + 12.0));
         let card = Rect::from_min_size(rect.right_top() + vec2(-276.0, 10.0), vec2(256.0, 116.0));
         let covered = |p: &Pos2| find.contains(*p) || (!hits.is_empty() && list.contains(*p)) || (m.chosen.is_some() && card.contains(*p));
@@ -314,16 +321,31 @@ impl Aleph {
             }
         }
         self.map_search(ui, find, list, &t, &mut m, &pins, w, hits);
-        if self.streets.is_none() {
-            self.map_ask(ui, rect, &t);
+        if m.offer {
+            if let Some(yes) = offer(ui, rect, &t, "Search the world for streets and addresses?", crate::whereabouts::SEARCH_SAY, "Search the world", "Keep it offline") {
+                self.world.search = Some(yes);
+                m.offer = false;
+                self.keep_settings();
+            }
+        } else if self.streets.is_none()
+            && let Some(yes) = offer(ui, rect, &t, "Draw streets and detail from the web?", STREETS_SAY, "Draw from the web", "Keep it offline")
+        {
+            self.streets = Some(yes);
+            self.keep_settings();
         }
         let mut stale = false;
         if let Some(c) = m.chosen.clone() {
             match self.map_card(ui, card, &t, &c, &pins, w) {
                 Some(Said::Open(k)) => open = Some(k),
+                Some(Said::Found(f)) => {
+                    if let Some(k) = self.add_found(&f, ui.ctx()) {
+                        m.chosen = Some(Chosen::Place(k));
+                        stale = true;
+                    }
+                }
                 Some(Said::Add(i)) => {
                     let c = &w.cities[i];
-                    let key = self.ws.add_place(&c.name, f64::from(c.lat), f64::from(c.lon), 10_000.0);
+                    let key = self.ws.add_place(&c.name, f64::from(c.lat), f64::from(c.lon), 10_000.0, None);
                     self.done(None);
                     m.chosen = Some(Chosen::Place(key));
                     stale = true;
@@ -409,20 +431,37 @@ impl Aleph {
         }
     }
 
-    fn map_hits(&self, m: &Map, pins: &[Pin], w: &World) -> Vec<(String, &'static str, Chosen)> {
+    fn map_hits(&mut self, m: &Map, pins: &[Pin], w: &World, ui: &Ui) -> Vec<(String, String, Chosen)> {
         let typed = search::fold(m.find.trim());
         if typed.is_empty() {
             return vec![];
         }
-        let mine = pins.iter().map(|p| (self.ws.title(p.key), "Your place", Chosen::Place(p.key))).filter(|(n, ..)| search::fold(n).contains(&typed)).take(4);
+        let mine = pins.iter().map(|p| (self.ws.title(p.key), "Your place".to_string(), Chosen::Place(p.key))).filter(|(n, ..)| search::fold(n).contains(&typed)).take(4);
         // Those that begin with it first, the largest of them on top.
         let named = |begins: bool| w.cities.iter().enumerate().filter(move |(_, c)| c.folded.starts_with(m.find_folded().as_str()) == begins && c.folded.contains(m.find_folded().as_str()));
-        let cities = named(true).chain(named(false)).take(6).map(|(i, c)| (c.name.clone(), "City", Chosen::City(i)));
-        mine.chain(cities).take(8).collect()
+        let cities = named(true).chain(named(false)).take(6).map(|(i, c)| (c.name.clone(), "City".to_string(), Chosen::City(i)));
+        let mut out: Vec<_> = mine.chain(cities).take(8).collect();
+        match self.world.search {
+            Some(true) => {
+                let has = |out: &[(String, String, Chosen)], n: &str| out.iter().any(|(have, ..)| have == n);
+                let now = self.now;
+                let found = self.world.finds(&m.find, unproject(m.mid), now, ui.ctx()).to_vec();
+                // One that is in the list already under its name, as a city, isn't listed twice.
+                let more: Vec<_> = found.into_iter().filter(|f| !(f.what.starts_with("City") && has(&out, &f.name))).map(|f| (f.name.clone(), f.what.clone(), Chosen::World(f))).collect();
+                out.truncate(10 - more.len().min(6));
+                out.extend(more);
+                if self.world.is_away() {
+                    out.push(("The world can't be searched now".into(), "Offline".into(), Chosen::Ask));
+                }
+            }
+            None => out.push(("Search the world\u{2026}".into(), "Streets, addresses".into(), Chosen::Ask)),
+            Some(false) => {}
+        }
+        out
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn map_search(&self, ui: &mut Ui, find: Rect, list: Rect, t: &Theme, m: &mut Map, pins: &[Pin], w: &World, hits: Vec<(String, &'static str, Chosen)>) {
+    fn map_search(&self, ui: &mut Ui, find: Rect, list: Rect, t: &Theme, m: &mut Map, pins: &[Pin], w: &World, hits: Vec<(String, String, Chosen)>) {
         let edit = ui.put(find, egui::TextEdit::singleline(&mut m.find).hint_text("Find a place…").font(FontId::proportional(14.0)).margin(egui::Margin::symmetric(10, 6)));
         if edit.changed() {
             m.chosen = None;
@@ -434,13 +473,24 @@ impl Aleph {
         let first = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         for (i, (name, what, chosen)) in hits.into_iter().enumerate() {
             let row = Rect::from_min_size(list.min + vec2(6.0, 6.0 + i as f32 * 32.0), vec2(list.width() - 12.0, 30.0));
-            let picked = ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| crate::chrome::choice(ui, t, &name, what, false).clicked()).inner;
-            if picked || (first && i == 0) {
+            let picked = ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| crate::chrome::choice(ui, t, &name, &what, false).clicked()).inner;
+            if picked && chosen == Chosen::Ask {
+                m.offer = self.world.search.is_none();
+                continue;
+            }
+            if chosen != Chosen::Ask && (picked || (first && i == 0)) {
                 let at = match &chosen {
                     Chosen::Place(k) => pins.iter().find(|p| p.key == *k).map(|p| spot(p.lat, p.lon)),
                     Chosen::City(c) => Some(spot(f64::from(w.cities[*c].lat), f64::from(w.cities[*c].lon))),
+                    Chosen::World(f) => Some(spot(f.lat, f.lon)),
+                    Chosen::Ask => None,
                 };
-                m.to = at.map(|a| (a, m.zoom.max(if self.streets == Some(true) { 12.0 } else { 5.0 })));
+                let near = match &chosen {
+                    Chosen::World(f) if f.radius <= 150.0 => 16.0,
+                    Chosen::World(f) if f.radius <= 1000.0 => 14.0,
+                    _ => 12.0,
+                };
+                m.to = at.map(|a| (a, m.zoom.max(if self.streets == Some(true) { near } else { 5.0 })));
                 m.chosen = Some(chosen);
                 m.find = name;
             }
@@ -472,31 +522,6 @@ impl Aleph {
         }
     }
 
-    /// Asked once, at the Map's first open: until then nothing about it reaches the web.
-    fn map_ask(&mut self, ui: &mut Ui, rect: Rect, t: &Theme) {
-        let at = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - 100.0), vec2(420.0_f32.min(rect.width() - 24.0), 132.0));
-        ui.painter().rect(at, 10.0, t.surface, Stroke::new(1.0, t.rule), egui::StrokeKind::Inside);
-        // The map under it takes no press of it.
-        ui.interact(at, Id::new("map ask"), Sense::click_and_drag());
-        let answer = ui
-            .scope_builder(egui::UiBuilder::new().max_rect(at.shrink2(vec2(18.0, 14.0))), |ui| {
-                ui.label(egui::RichText::new("Draw streets and detail from the web?").font(theme::semibold(14.0)).color(t.ink));
-                ui.label(egui::RichText::new(format!("{STREETS_SAY} Settings \u{203a} Features changes it later.")).size(12.5).color(t.muted));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
-                    ui.spacing_mut().button_padding = vec2(12.0, 6.0);
-                    let yes = ui.add(egui::Button::new(egui::RichText::new("Draw from the web").color(t.accent_on)).fill(t.accent).corner_radius(6.0));
-                    let no = ui.add(egui::Button::new("Keep it offline").fill(t.surface).corner_radius(6.0));
-                    yes.clicked().then_some(true).or(no.clicked().then_some(false))
-                })
-                .inner
-            })
-            .inner;
-        if answer.is_some() {
-            self.streets = answer;
-            self.keep_settings();
-        }
-    }
-
     /// What is chosen, and what can be done with it.
     fn map_card(&self, ui: &mut Ui, at: Rect, t: &Theme, c: &Chosen, pins: &[Pin], w: &World) -> Option<Said> {
         let (name, said, button, act) = match c {
@@ -513,6 +538,8 @@ impl Aleph {
                 let c = &w.cities[*i];
                 (c.name.clone(), format!("{:.2}, {:.2}", c.lat, c.lon), "Add to your places", Said::Add(*i))
             }
+            Chosen::World(f) => (f.name.clone(), f.what.clone(), if self.world.is_adding() { "Adding\u{2026}" } else { "Add to your places" }, Said::Found(f.clone())),
+            Chosen::Ask => return None,
         };
         let p = ui.painter();
         p.rect(at, 10.0, t.surface, Stroke::new(1.0, t.rule), egui::StrokeKind::Inside);
@@ -530,15 +557,43 @@ impl Aleph {
     }
 }
 
+/// Something the Map would ask the web for, asked first: until a yes nothing reaches it.
+fn offer(ui: &mut Ui, rect: Rect, t: &Theme, ask: &str, say: &str, yes: &str, no: &str) -> Option<bool> {
+    let wide = 420.0_f32.min(rect.width() - 24.0);
+    let said = ui.painter().layout(format!("{say} Settings \u{203a} Places changes it later."), FontId::proportional(12.5), t.muted, wide - 36.0);
+    let tall = said.size().y + 86.0;
+    let at = Rect::from_min_size(pos2(rect.center().x - wide / 2.0, rect.bottom() - 34.0 - tall), vec2(wide, tall));
+    ui.painter().rect(at, 10.0, t.surface, Stroke::new(1.0, t.rule), egui::StrokeKind::Inside);
+    // The map under it takes no press of it.
+    ui.interact(at, Id::new("map ask"), Sense::click_and_drag());
+    ui.scope_builder(egui::UiBuilder::new().max_rect(at.shrink2(vec2(18.0, 14.0))), |ui| {
+        ui.label(egui::RichText::new(ask).font(theme::semibold(14.0)).color(t.ink));
+        ui.label(said);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
+            ui.spacing_mut().button_padding = vec2(12.0, 6.0);
+            let yes = ui.add(egui::Button::new(egui::RichText::new(yes).color(t.accent_on)).fill(t.accent).corner_radius(6.0));
+            let no = ui.add(egui::Button::new(no).fill(t.surface).corner_radius(6.0));
+            yes.clicked().then_some(true).or(no.clicked().then_some(false))
+        })
+        .inner
+    })
+    .inner
+}
+
 /// What drawing the streets sends, and to whom.
 pub const STREETS_SAY: &str = "Each area you look at is fetched from OpenFreeMap, which sees the area and your internet address. It never sees your notes or your places.";
 
 enum Said {
     Open(Key),
     Add(usize),
+    Found(Found),
 }
 
 impl Map {
+    pub(crate) fn choose(&mut self, key: Key) {
+        self.chosen = Some(Chosen::Place(key));
+    }
+
     fn scale(&self) -> f64 {
         f64::from(WORLD) * f64::from(self.zoom).exp2()
     }

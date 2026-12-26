@@ -14,7 +14,7 @@ from fontTools.svgLib.path import parse_path
 
 WANTED = """add:16 apps:16f arrow_left:20 arrow_right:20 calendar_ltr:16f checkmark:16 chevron_down:12 chevron_down:16
 chevron_right:12 chevron_right:16 chevron_up:16 chevron_up_down:16 dark_theme:20f delete:16f dismiss:16 folder_add:24 folder_open:16f
-folder_open:24 info:16f keyboard:16f library:16f link:16f map:16f molecule:16f notebook:16f options:20 panel_left:16f panel_left_contract:20
+folder_open:24 info:16f keyboard:16f library:16f link:16f location:16f map:16f molecule:16f notebook:16f options:20 panel_left:16f panel_left_contract:20
 panel_left_expand:20 search:16 settings:20 square_multiple:16 tag:16f text_field:16f""".split()
 UNITS = 2048
 

@@ -1424,7 +1424,12 @@ impl Aleph {
         if r.drag_started() && !row.found {
             self.drag = Some(row.clone());
         }
-        r.on_hover_cursor(CursorIcon::PointingHand);
+        let r = r.on_hover_cursor(CursorIcon::PointingHand);
+        if r.hovered()
+            && let Some(at) = self.ws.made_in(row.node).first()
+        {
+            r.on_hover_text(format!("Made in {}", self.ws.title(*at)));
+        }
     }
 
     /// The line that shows where a dragged row would land, and the landing.

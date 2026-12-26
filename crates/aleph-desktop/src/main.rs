@@ -81,6 +81,9 @@ impl Window {
         (app.mode, app.zoom) = (self.mode, self.zoom);
         app.shown = (kept["graph"] != false, kept["map"] != false);
         app.streets = kept["streets"].as_bool();
+        app.world.search = kept["search_world"].as_bool();
+        app.world.made = kept["made"] == true;
+        app.world.grain = aleph_desktop::whereabouts::grain_named(kept["made_at"].as_str().unwrap_or(""));
         app.api = kept["api"] == true;
         app.more = kept["more"] == true;
         app.recent = kept["recent"].as_object().cloned().unwrap_or_default();

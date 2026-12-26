@@ -215,6 +215,7 @@ pub struct Aleph {
     pub shown: (bool, bool),
     /// Whether the Map draws streets from the web; not asked yet with none.
     pub streets: Option<bool>,
+    pub world: crate::whereabouts::World,
     /// Whether scripts may connect, what answers them, and why it doesn't.
     pub api: bool,
     pub(crate) answering: Option<aleph_core::tools::http::Api>,
@@ -257,7 +258,7 @@ pub struct Aleph {
     pub caret_at: Option<Pos2>,
     pub notice: Option<(String, f64)>,
     pub scroll_top: bool,
-    changed_at: Option<f64>,
+    pub(crate) changed_at: Option<f64>,
     pub(crate) now: f64,
     pub(crate) watch: Arc<Mutex<Watch>>,
     outside: Arc<AtomicBool>,
@@ -356,6 +357,7 @@ impl Aleph {
             zoom: 1.0,
             shown: (true, true),
             streets: None,
+            world: Default::default(),
             api: false,
             answering: None,
             unanswered: None,
@@ -543,7 +545,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "api": self.api, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open, "more": self.more, "folders": self.folders }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "search_world": self.world.search, "made": self.world.made, "made_at": crate::whereabouts::grain_name(self.world.grain), "api": self.api, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open, "more": self.more, "folders": self.folders }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -880,6 +882,7 @@ impl Aleph {
             self.apply_look(ctx);
         }
         self.tick_index(ctx);
+        self.tick_world(ctx);
         self.tick_trail();
         self.tick_hotkey();
         self.tick_keep();

@@ -89,6 +89,8 @@ pub struct Workspace {
     pub left_out: Vec<String>,
     pub answers: std::cell::RefCell<crate::meaning::Answers>,
     pub(crate) computed: crate::formula::Computed,
+    /// The headings made here since they were last asked for.
+    pub(crate) made: Vec<Key>,
     pub settings: crate::settings::Settings,
     /// The app that writes, when it isn't the person: what it makes and changes says so.
     pub actor: Option<String>,
@@ -202,6 +204,7 @@ impl Workspace {
             left_out: vec![],
             answers: Default::default(),
             computed: Default::default(),
+            made: vec![],
             builds: Default::default(),
             settings: Default::default(),
             actor: None,
@@ -614,6 +617,23 @@ impl Workspace {
         }
     }
 
+    /// What changed since the last step joins it, so that one undo takes both.
+    pub fn commit_with_last(&mut self) {
+        let step = std::mem::take(&mut self.step);
+        if step.before.is_empty() {
+            return;
+        }
+        self.reindex(&step);
+        match self.undo.last_mut() {
+            Some(last) => {
+                for (k, n) in step.before {
+                    last.before.entry(k).or_insert(n);
+                }
+            }
+            None => self.undo.push(step),
+        }
+    }
+
     /// Makes the next typing a step of its own.
     pub fn end_typing(&mut self) {
         if let Some(last) = self.undo.last_mut() {
@@ -900,6 +920,7 @@ impl Workspace {
             trashed,
         });
         self.step.before.insert(key, None);
+        self.made.push(key);
         self.touch(parent);
         let list = &mut self.node_mut(parent).children;
         list.insert(at.min(list.len()), key);

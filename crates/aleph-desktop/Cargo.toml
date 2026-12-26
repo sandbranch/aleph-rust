@@ -39,6 +39,12 @@ base64 = "0.22"
 fancy-regex = "0.17"
 hayro = "0.10"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Devices_Geolocation", "Foundation"] }
+
 [dev-dependencies]
 egui_kittest = { version = "0.35", default-features = false, features = ["eframe"] }
 tempfile = "3"

@@ -17,18 +17,20 @@ pub enum Section {
     Calendar,
     Sidebar,
     Features,
+    Places,
     Shortcuts,
     Storage,
     Connections,
     About,
 }
 
-const SECTIONS: [(Section, &str); 9] = [
+const SECTIONS: [(Section, &str); 10] = [
     (Section::Workspace, "Workspace"),
     (Section::Appearance, "Appearance"),
     (Section::Calendar, "Calendar"),
     (Section::Sidebar, "Sidebar"),
     (Section::Features, "Features"),
+    (Section::Places, "Places"),
     (Section::Shortcuts, "Shortcuts"),
     (Section::Storage, "Storage"),
     (Section::Connections, "Connections"),
@@ -53,6 +55,7 @@ fn sign(s: Section) -> (char, char) {
         Section::Calendar => (CALENDAR_LTR_16, CALENDAR_LTR_16_FILLED),
         Section::Sidebar => (PANEL_LEFT_16, PANEL_LEFT_16_FILLED),
         Section::Features => (APPS_16, APPS_16_FILLED),
+        Section::Places => (LOCATION_16, LOCATION_16_FILLED),
         Section::Shortcuts => (KEYBOARD_16, KEYBOARD_16_FILLED),
         Section::Storage => (FOLDER_OPEN_16, FOLDER_OPEN_16_FILLED),
         Section::Connections => (LINK_16, LINK_16_FILLED),
@@ -464,6 +467,7 @@ impl Aleph {
                             Section::Calendar => self.calendar_settings(ui),
                             Section::Sidebar => self.sidebar_settings(ui),
                             Section::Features => self.features_settings(ui),
+                            Section::Places => self.places_settings(ui),
                             Section::Shortcuts => self.shortcuts_settings(ui),
                             Section::Storage => self.storage_settings(ui),
                             Section::Connections => self.connection_settings(ui),
@@ -663,6 +667,80 @@ impl Aleph {
         }
     }
 
+    fn places_settings(&mut self, ui: &mut Ui) {
+        use crate::whereabouts::{CAN_READ, MADE_SAY, SEARCH_SAY, grain_name, grain_named, here_said};
+        let t = self.theme.clone();
+        let before = (self.world.search, self.world.made, self.world.grain, self.streets);
+        group(ui, &t, "Where notes are made");
+        let on = self.world.made;
+        if CAN_READ {
+            row(ui, &t, "Record where notes are made", MADE_SAY, |ui| {
+                if switch(ui, &t, "Record where notes are made", on) {
+                    self.world.made = !on;
+                    self.world.read_again();
+                }
+            });
+        } else {
+            ui.label(egui::RichText::new("Not on this system yet: notes made elsewhere still say where they were made.").size(13.0).color(t.muted));
+        }
+        if on {
+            let here = self.world.here;
+            row(ui, &t, "Where you are", &here_said(here), |ui| {
+                if button(ui, &t, "Read again") {
+                    self.world.read_again();
+                }
+            });
+            row(ui, &t, "How finely", "An address is about 50 meters across, a neighborhood about 1 kilometer, a city about 10 kilometers.", |ui| {
+                let all = [("address", "Address"), ("neighborhood", "Neighborhood"), ("city", "City")];
+                if let Some(g) = steps(ui, &t, "How finely", &all, grain_name(self.world.grain)) {
+                    self.world.grain = grain_named(&g);
+                }
+            });
+            group(ui, &t, "Your places");
+            for k in self.ws.named_places() {
+                let (name, quiet) = (self.ws.title(k), self.ws.is_quiet(k));
+                row(ui, &t, &name, if quiet { "Nodes made here say nothing of it." } else { "Nodes made here link to it." }, |ui| {
+                    if switch(ui, &t, &format!("Link notes made at {name}"), !quiet) {
+                        self.ws.set_setting(k, "QUIET", (!quiet).then_some("t"));
+                        self.done(None);
+                    }
+                });
+            }
+            row(ui, &t, "Name where you are", "Home, work: a node made there links to it, ahead of the neighborhood around it.", |ui| {
+                let waits = self.world.is_naming();
+                if button(ui, &t, if waits { "Naming\u{2026}" } else { "Name it" }) && !waits {
+                    self.name_here(ui.ctx());
+                }
+                ui.add(egui::TextEdit::singleline(&mut self.world.name).desired_width(130.0).hint_text("Name\u{2026}"));
+            });
+        }
+        if self.shown.1 {
+            group(ui, &t, "Map");
+            let streets = self.streets == Some(true);
+            row(ui, &t, "Streets on the Map", crate::map::STREETS_SAY, |ui| {
+                if switch(ui, &t, "Draw the Map's streets from the web", streets) {
+                    self.streets = Some(!streets);
+                }
+            });
+            let search = self.world.search == Some(true);
+            row(ui, &t, "Search places in the world", SEARCH_SAY, |ui| {
+                if switch(ui, &t, "Search places in the world", search) {
+                    self.world.search = Some(!search);
+                }
+            });
+            row(ui, &t, "Areas seen", "Kept on this computer, so that they are drawn again without the web.", |ui| {
+                if button(ui, &t, "Forget them") {
+                    self.map.streets.forget();
+                }
+            });
+        }
+        if before != (self.world.search, self.world.made, self.world.grain, self.streets) {
+            self.keep_settings();
+        }
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("These are for this computer alone. The places are your workspace's.").size(12.0).color(t.muted));
+    }
+
     fn features_settings(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
         group(ui, &t, "Sections");
@@ -677,20 +755,6 @@ impl Aleph {
                 self.shown.1 = !map;
             }
         });
-        let streets = self.streets == Some(true);
-        if map {
-            row(ui, &t, "Streets on the Map", crate::map::STREETS_SAY, |ui| {
-                if switch(ui, &t, "Draw the Map's streets from the web", streets) {
-                    self.streets = Some(!streets);
-                    self.keep_settings();
-                }
-            });
-            row(ui, &t, "Areas seen", "Kept on this computer, so that they are drawn again without the web.", |ui| {
-                if button(ui, &t, "Forget them") {
-                    self.map.streets.forget();
-                }
-            });
-        }
         ui.add_space(6.0);
         ui.label(egui::RichText::new("These are for this computer alone.").size(12.0).color(t.muted));
         group(ui, &t, "Web links");

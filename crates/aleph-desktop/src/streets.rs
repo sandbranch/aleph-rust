@@ -696,7 +696,7 @@ impl Source {
 }
 
 /// The two letters of the system's language.
-fn language() -> String {
+pub(crate) fn language() -> String {
     let said = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| std::env::var(v).ok()).find(|v| !v.is_empty()).unwrap_or_default();
     let two: String = said.chars().take_while(char::is_ascii_lowercase).collect();
     if two.len() == 2 || two.len() == 3 { two } else { "en".into() }
