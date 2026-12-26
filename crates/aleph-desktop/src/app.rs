@@ -221,6 +221,10 @@ pub struct Aleph {
     pub api: bool,
     pub(crate) answering: Option<aleph_core::tools::http::Api>,
     pub(crate) unanswered: Option<(std::path::PathBuf, String)>,
+    /// The folders the iPhone app reads, and what writes for it and files what it leaves.
+    pub phone_folders: Vec<PathBuf>,
+    pub phone_pace: crate::phone::Pace,
+    pub(crate) phone: Option<crate::phone::Phone>,
     /// How wide a page's text may be.
     pub column: f32,
     pub continuous: bool,
@@ -361,6 +365,9 @@ impl Aleph {
             world: Default::default(),
             spell: Default::default(),
             api: false,
+            phone_folders: vec![],
+            phone_pace: Default::default(),
+            phone: None,
             answering: None,
             unanswered: None,
             column: 660.0,
@@ -547,7 +554,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "spell": self.spell.chosen, "search_world": self.world.search, "made": self.world.made, "made_at": crate::whereabouts::grain_name(self.world.grain), "api": self.api, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open, "more": self.more, "folders": self.folders }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "spell": self.spell.chosen, "search_world": self.world.search, "made": self.world.made, "made_at": crate::whereabouts::grain_name(self.world.grain), "api": self.api, "phone": self.phone_folders, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open, "more": self.more, "folders": self.folders }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -646,6 +653,7 @@ impl Aleph {
         match self.ws.save() {
             Ok(Saved { conflicts, merged, twice, .. }) => {
                 self.saved_at(self.now);
+                self.tell_phone();
                 self.seen.clear();
                 self.sweep = self.index.is_some().then(|| self.ws.keys().collect());
                 if let Ok(mut w) = self.watch.lock() {
@@ -694,6 +702,7 @@ impl Aleph {
             Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
         }
         self.keep_version("outside");
+        self.tell_phone();
         if self.ws.copies().len() > copies {
             self.say("Your sync service left a copy of a file written on two computers at once. Settings \u{203a} Storage merges it.");
         }
@@ -788,13 +797,16 @@ impl Aleph {
         self.tick_web(ctx);
         let Some(index) = &mut self.index else { return };
         let mut between = vec![];
+        let mut news = false;
         for s in index.said() {
             let keys = |v: Vec<(String, f32)>| v.into_iter().filter_map(|(id, s)| Some((self.ws.find(&id)?, s))).collect::<Vec<_>>();
             match s {
                 Said::Between(ends, scores) => between.push((ends, scores)),
                 Said::Found(text, v) => {
                     let v = keys(v);
-                    self.ws.answers.borrow_mut().found.insert(text, v);
+                    let ids = |v: &[(Key, f32)]| v.iter().map(|n| n.0).collect::<Vec<_>>();
+                    let was = self.ws.answers.borrow_mut().found.insert(text, v.clone());
+                    news |= was.map(|w| ids(&w)) != Some(ids(&v));
                 }
                 Said::Near(id, v) => {
                     let v = keys(v);
@@ -817,6 +829,9 @@ impl Aleph {
                 }
                 Said::Failed(why) => self.notice = Some((why, self.now + 8.0)),
             }
+        }
+        if news {
+            self.tell_phone();
         }
         for (ends, scores) in between {
             self.trail_scores(&ends, &scores);
@@ -886,6 +901,7 @@ impl Aleph {
         self.tick_keep();
         self.tick_covers(ctx);
         self.tick_history(self.now);
+        self.tick_phone(ctx);
         if self.unkept.is_some() {
             ctx.request_repaint_after(Duration::from_secs(31));
         }
@@ -1501,5 +1517,6 @@ impl eframe::App for Aleph {
             self.save();
         }
         self.keep_version("aleph");
+        self.end_phone();
     }
 }

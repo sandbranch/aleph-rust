@@ -19,6 +19,7 @@ pub mod outline;
 pub mod outside;
 pub mod past;
 pub mod pdf;
+pub mod phone;
 pub mod reader;
 pub mod settings;
 pub mod shell;

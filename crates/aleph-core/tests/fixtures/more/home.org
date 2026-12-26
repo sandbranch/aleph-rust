@@ -1,0 +1,201 @@
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000008
+:CREATED: [2026-11-01 Sun 08:00]
+:END:
+#+title: Home
+* Garden
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000001
+:CREATED: [2026-11-02 Mon 09:01]
+:SORT: field rating desc
+:GROUP: field stage
+:SHOW: field rating, field stage
+:LAYOUT: cards
+:CARD_PICTURE: cover fit
+:ICON: 🌱
+:END:
+** [[id:01a1c000-0000-7a00-a000-000000000020][Pear]]
+** [[id:01a1c000-0000-7a00-a000-000000000021][Apple]]
+** [[id:01a1c000-0000-7a00-a000-000000000022][Mint]]
+* Reading
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000002
+:CREATED: [2026-11-02 Mon 09:02]
+:LAYOUT: cards
+:CARD_PICTURE: field photo
+:END:
+** Pruning
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000003
+:CREATED: [2026-11-02 Mon 09:03]
+:COVER: assets/shears.jpg
+:END:
+*** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+**** [[id:01a1c000-0000-7a00-a000-000000000107][photo]]
+***** [[file:assets/notes.pdf][notes.pdf]]
+***** [[file:assets/pruning.png][pruning.png]]
+**** [[id:01a1c000-0000-7a00-a000-000000000100][rating]]
+***** 4
+** Compost
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000004
+:CREATED: [2026-11-02 Mon 09:04]
+:END:
+* To do
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000005
+:CREATED: [2026-11-02 Mon 09:05]
+:FILTER: hide-done
+:NUMBERED: t
+:END:
+** TODO Buy twine
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000006
+:CREATED: [2026-11-02 Mon 09:06]
+:END:
+** DONE Sharpen the shears
+CLOSED: [2026-11-03 Tue 10:00]
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000007
+:CREATED: [2026-11-02 Mon 09:07]
+:END:
+** Order seeds
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000008
+:CREATED: [2026-11-02 Mon 09:08]
+:END:
+* Sorted by text
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000009
+:CREATED: [2026-11-02 Mon 09:09]
+:SORT: text desc
+:LAYOUT: tabs
+:NUMBERED: t
+:END:
+** Beans
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000010
+:CREATED: [2026-11-02 Mon 09:10]
+:END:
+** Carrots
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000011
+:CREATED: [2026-11-02 Mon 09:11]
+:END:
+** Artichokes
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000012
+:CREATED: [2026-11-02 Mon 09:12]
+:END:
+* Only what mentions water
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000013
+:CREATED: [2026-11-02 Mon 09:13]
+:FILTER_QUERY: {"filter":{"kind":"text","text":"water","exact":false}}
+:END:
+** Butts
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000014
+:CREATED: [2026-11-02 Mon 09:14]
+:END:
+*** Rain water runs in
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000015
+:CREATED: [2026-11-02 Mon 09:15]
+:END:
+** Fences
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000016
+:CREATED: [2026-11-02 Mon 09:16]
+:END:
+** Water the beans
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000017
+:CREATED: [2026-11-02 Mon 09:17]
+:END:
+* Good plants
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000030
+:CREATED: [2026-11-02 Mon 09:30]
+:KIND: search
+:QUERY: {"filter":{"kind":"all","children":[{"kind":"tag","op":"has-any","tags":["plant"]},{"kind":"property","key":"rating","op":"gte","values":[{"type":"number","raw":"3"}]}]}}
+:SORT: text asc
+:SHOW: path, field rating
+:END:
+* Open
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000031
+:CREATED: [2026-11-02 Mon 09:31]
+:KIND: search
+:QUERY: {"filter":{"kind":"task","state":"todo"}}
+:END:
+* Water or garden
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000032
+:CREATED: [2026-11-02 Mon 09:32]
+:KIND: search
+:QUERY: {"filter":{"kind":"any","children":[{"kind":"text","text":"water","exact":true},{"kind":"relation","relation":"child-of","target":"01a1c000-0000-7a00-a000-000000000001"}]}}
+:END:
+* Neither
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000033
+:CREATED: [2026-11-02 Mon 09:33]
+:KIND: search
+:QUERY: {"filter":{"kind":"all","children":[{"kind":"not","child":{"kind":"tag","op":"has-any","tags":["plant","chore"]}},{"kind":"time","field":"created","op":"on","date":"2026-11-02"},{"kind":"shape","shape":"children"}]}}
+:END:
+* Soon
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000034
+:CREATED: [2026-11-02 Mon 09:34]
+:KIND: search
+:QUERY: {"filter":{"kind":"property","key":"due_date","op":"lt","values":[{"type":"date","raw":"2026-12-01"}]}}
+:END:
+* Lost
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000035
+:CREATED: [2026-11-02 Mon 09:35]
+:KIND: search
+:QUERY: {"filter":{"kind":"relation","relation":"part-of","target":"01a1c000-0000-7a00-a000-000000000999"}}
+:END:
+* Broken
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000036
+:CREATED: [2026-11-02 Mon 09:36]
+:KIND: search
+:QUERY: not a query
+:END:
+* *Bold* and /slanted [[id:01a1c000-0000-7a00-a000-000000000020][Pear]]/, `code`, ==lit==, [[https://example.org/a][a page]], https://example.org/b
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000040
+:CREATED: [2026-11-02 Mon 09:40]
+:END:
+* [[id:01a1c000-0000-7a00-a000-000000000020][Pear]]
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000041
+:CREATED: [2026-11-02 Mon 09:41]
+:END:
+* 
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000042
+:CREATED: [2026-11-02 Mon 09:42]
+:KIND: code
+:END:
+#+begin_src js :results none
+let a = 1
+#+end_src
+* A note of two lines
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000043
+:CREATED: [2026-11-02 Mon 09:43]
+:END:
+The first.
+The second, with [[id:01a1c000-0000-7a00-a000-000000000020][Pear]].
+* Total =SUM(1;2)*1000
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000044
+:CREATED: [2026-11-02 Mon 09:44]
+:KIND: formula
+:END:

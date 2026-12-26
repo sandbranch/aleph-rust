@@ -1,0 +1,73 @@
+* Pear  :tree:
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000020
+:CREATED: [2026-11-02 Mon 09:20]
+:ALIASES: "Conference pear" Pyrus
+:COVER: [[file:assets/pear.jpg]]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a1c000-0000-7a00-a000-000000000102][stage]]
+**** [[id:01a1c000-0000-7a00-a000-000000000105][Planted]]
+*** [[id:01a1c000-0000-7a00-a000-000000000100][rating]]
+**** 5
+:PROPERTIES:
+:ID: 12780cfa-ab45-44e7-8d02-cc074e23e8be
+:CREATED: [2026-11-02 Mon 09:20]
+:END:
+*** [[id:01a1c000-0000-7a00-a000-000000000101][due_date]]
+**** <2026-11-20 Fri>
+:PROPERTIES:
+:ID: 14f06a69-04d1-4c61-8789-d3b32535e619
+:CREATED: [2026-11-02 Mon 09:20]
+:END:
+*** [[id:01a1c000-0000-7a00-a000-000000000108][beside]]
+**** [[id:01a1c000-0000-7a00-a000-000000000021][Apple]]
+**** [[id:01a1c000-0000-7a00-a000-000000000022][Mint]]
+* Apple  :tree:
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000021
+:CREATED: [2026-11-02 Mon 09:21]
+:HIDDEN: due_date
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a1c000-0000-7a00-a000-000000000102][stage]]
+**** [[id:01a1c000-0000-7a00-a000-000000000104][Seedling]]
+*** [[id:01a1c000-0000-7a00-a000-000000000100][rating]]
+**** 3
+:PROPERTIES:
+:ID: 1677d4b3-7574-4d93-a68b-95a0fb2aba73
+:CREATED: [2026-11-02 Mon 09:21]
+:END:
+* Mint  :plant:
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000022
+:CREATED: [2026-11-02 Mon 09:22]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a1c000-0000-7a00-a000-000000000102][stage]]
+**** [[id:01a1c000-0000-7a00-a000-000000000105][Planted]]
+*** [[id:01a1c000-0000-7a00-a000-000000000101][due_date]]
+**** <2026-11-05 Thu 14:00>--<2026-11-06 Fri 15:30>
+:PROPERTIES:
+:ID: 97245d99-2643-4008-8d0d-e2c2cfae3c93
+:CREATED: [2026-11-02 Mon 09:22]
+:END:
+* Nobody names me  :plant:
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000023
+:CREATED: [2026-11-02 Mon 09:23]
+:END:
+* TODO Cover the beds  :chore:
+:PROPERTIES:
+:ID: 01a1c000-0000-7a00-a000-000000000054
+:CREATED: [2026-11-02 Mon 09:54]
+:END:

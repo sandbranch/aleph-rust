@@ -1,0 +1,233 @@
+#+TITLE: Corpus
+#+STARTUP: overview
+
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000008
+:CREATED: [2026-09-30 Wed 12:00]
+:UPDATED: [2026-10-28 Wed 09:52]
+:SHOW: path, field status
+:END:
+#+title: Home
+* [[id:fd000000-0000-4000-a000-000000000001][Project]]
+* [[id:fd000000-0000-4000-a000-000000000004][Ana]]
+* [[id:fd000000-0000-4000-a000-000000000006][Write the thing]]
+* A new row
+:PROPERTIES:
+:ID: 10b58839-ab20-4c6b-9fe2-d279e3fdcc4c
+:CREATED: [2026-10-28 Wed 09:52]
+:END:
+* A row whose text ends in a space
+:PROPERTIES:
+:ID: fd000000-0000-4000-a000-000000000099
+:CREATED: [2026-10-28 Wed 09:52]
+:END:
+* [[id:a117222f-87b5-41f6-8daa-9a2adccfee0d][Meeting]]
+* [[id:0959b861-36ed-4b1a-98e8-d20b13e76a51][def f():]]
+* 
+:PROPERTIES:
+:ID: 0e5104ef-2bf4-438a-a8b4-ce47b5648512
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: quote
+:END:
+#+begin_quote
+A quoted line
+#+end_quote
+* Everything about Ana
+:PROPERTIES:
+:ID: 2a66179b-00ba-4e09-a7d8-a968ef418988
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: search
+:QUERY: {"filter":{"kind":"text","text":"ana","exact":false}}
+:END:
+* [[file:assets/paper.pdf][paper.pdf]]
+:PROPERTIES:
+:ID: 20224c57-9f74-46d3-8f1e-78b5ec99f298
+:CREATED: [2026-10-28 Wed 09:52]
+:NOTER_DOCUMENT: assets/paper.pdf
+:END:
+** 
+:PROPERTIES:
+:ID: e002f0f9-3971-41fa-9729-dcef77c13257
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: quote
+:NOTER_PAGE: 1
+:NOTER_DOCUMENT: assets/paper.pdf
+:END:
+#+begin_quote
+From page one.
+#+end_quote
+** 
+:PROPERTIES:
+:ID: 958a97eb-c1f6-43c4-8b88-5ba86bda62c1
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: quote
+:NOTER_PAGE: (3 . 0.4213)
+:NOTER_DOCUMENT: assets/paper.pdf
+:END:
+#+begin_quote
+From page three.
+#+end_quote
+* [[id:3d1caf21-20fc-4e93-b4d0-671bb0f8cd7c][Pasted task]]
+* [[id:e96a57e8-2ac0-4cbf-a27a-9c37456eb0a6][new Ana and Ghost]]
+* Typed in Emacs, no drawer
+:PROPERTIES:
+:ID: 01a2b47c-05f7-75a5-8c74-1b5ef14383c7
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+** and its child, no drawer either
+:PROPERTIES:
+:ID: 01a2b47c-05f7-726c-b438-2e7a486b3f3e
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* [[id:fd000000-0000-4000-a000-000000000002][A first step]]
+* [[id:01a2b47c-05f7-7452-a9eb-eb7e590bf447][Emacs row with a tag]]
+* [[id:fd000000-0000-4000-a000-000000000004][Ana]]
+:PROPERTIES:
+:ID: 01a2b47c-05f7-753e-b621-781adef27589
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+** under a wrapper of Ana
+:PROPERTIES:
+:ID: 01a2b47c-05f7-7c43-9421-8cdc05b1310c
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* A row with a loose key
+:PROPERTIES:
+:ID: 11111111-0000-4000-a000-000000000001
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a1f600-0000-7a00-a000-000000000042][mood]]
+**** sunny
+:PROPERTIES:
+:ID: c112a3cd-7d6e-499c-af06-dd881e75974e
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+**** sunny
+:PROPERTIES:
+:ID: ba691613-02f8-491a-aa16-2e9af2012fd8
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+*** [[id:8f3c3653-1558-4869-9cd5-85c05f07ccdc][hora]]
+**** <2026-10-01 Thu>
+:PROPERTIES:
+:ID: 592852ae-603c-4bb1-a901-66ae70928591
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* TODO An Emacs task
+SCHEDULED: <2026-10-30 Fri>
+:PROPERTIES:
+:ID: 01a2b47c-05f7-7d64-abf3-22c6fd5ef9d6
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* Ana, copied in Emacs
+:PROPERTIES:
+:ID: 01a2b47c-05f7-746c-a68e-edb055ccccb6
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+** under the copy
+:PROPERTIES:
+:ID: 11111111-0000-4000-a000-000000000003
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* [[id:06509364-478c-4427-9795-da0c30ef6206][Sunday, 13 September]]
+:PROPERTIES:
+:ID: 01a2b47c-05f7-740d-a3c6-08eeb6dfee3d
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* Leftover copy
+:PROPERTIES:
+:ID: 11111111-0000-4000-a000-000000000002
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* [[id:fd000000-0000-4000-a000-000000000003][A detail]]
+* Points at [[id:22222222-0000-4000-a000-000000000001][nobody]]
+:PROPERTIES:
+:ID: 01a2b47c-05f7-7b75-9567-471c6ef4b334
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* [[id:fd000000-0000-4000-a000-000000000004][Ana]]
+:PROPERTIES:
+:ID: 11111111-0000-4000-a000-000000000006
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* A note typed in Emacs
+:PROPERTIES:
+:ID: 01a2b47c-05f7-7f82-aded-ad8805954fdd
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+With its body, written by hand.
+* [[id:11111111-0000-4000-a000-000000000005][Disagrees]]
+* Made with its time in its id
+:PROPERTIES:
+:ID: 01a18223-a6e8-7a00-a000-000000000001
+:CREATED: [2026-10-28 Wed 10:52]
+:END:
+* Made with its time in its id, edited in another minute
+:PROPERTIES:
+:ID: 01a1822f-eb88-7a00-a000-000000000002
+:CREATED: [2026-10-28 Wed 11:05]
+:UPDATED: [2026-10-29 Thu 09:00]
+:END:
+* [[id:01a1f600-0000-7a00-a000-000000000011][Named with @, in no other place]]
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-000000000012
+:CREATED: [2026-11-19 Thu 22:49]
+:END:
+* A row holding a block that is one link and nothing else
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-000000000041
+:CREATED: [2026-10-29 Thu 09:00]
+:END:
+** [[ref:fd000000-0000-4000-a000-000000000004][Ana]]
+* Budget
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-000000000050
+:CREATED: [2026-10-29 Thu 09:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a1f600-0000-7a00-a000-000000000042][mood]]
+**** [[id:01a1f600-0000-7a00-a000-000000000051][Rent]]
+*** deposit
+**** [[id:01a1f600-0000-7a00-a000-00000000006f][Deposit *​kept* by the bank]]
+** [[id:01a1f600-0000-7a00-a000-000000000051][Rent]]
+** Exact =​IF([[id:01a1f600-0000-7a00-a000-000000000051][Rent]]="800";1;0)
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-000000000052
+:CREATED: [2026-10-29 Thu 09:00]
+:KIND: formula
+:END:
+** Left after rent: {=1200-[[id:01a1f600-0000-7a00-a000-000000000051][Rent]]} this month
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-00000000006c
+:CREATED: [2026-12-11 Fri 09:00]
+:END:
+** Twice {=​[[id:01a1f600-0000-7a00-a000-000000000051][Rent]]*2} and half {=​[[id:01a1f600-0000-7a00-a000-000000000051][Rent]]/2}, about=.
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-00000000006d
+:CREATED: [2026-12-11 Fri 09:00]
+:END:
+** *Negated for the ledger: {=[[id:01a1f600-0000-7a00-a000-000000000051][Rent]]​*-1} as booked*
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-00000000006e
+:CREATED: [2026-12-11 Fri 09:00]
+:END:
+** [[id:01a1f600-0000-7a00-a000-00000000006f][Deposit *​kept* by the bank]]
+* [[id:01a1f600-0000-7a00-a000-000000000067][Invoice 1]]
+* [[id:01a1f700-0000-7a00-a000-0000000000a2][Standup — 21 Oct]]
+* [[id:01a1f700-0000-7a00-a000-0000000000a3][Daily sync]]
+* [[id:01a1f700-0000-7a00-a000-0000000000a4][Ada Brook · 16 Oct]]
+* [[id:01a1f700-0000-7a00-a000-0000000000a5][Standup, moved to Friday]]
+* [[id:01a1f700-0000-7a00-a000-0000000000a6][Standup edited in Emacs]]
+* [[id:01a1f700-0000-7a00-a000-0000000000a7][Retro — standup notes]]
+* Typed again
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a8
+:CREATED: [2026-12-21 Mon 10:00]
+:END:

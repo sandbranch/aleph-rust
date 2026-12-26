@@ -1,0 +1,241 @@
+* Boat restoration  :project:
+:PROPERTIES:
+:ID: 01a283ec-6f40-7000-a000-00000000000e
+:CREATED: [2026-12-17 Thu 12:14]
+:ICON: ⛵
+:END:
+A 1962 clinker dinghy, four meters, larch on oak.
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a29dc3-1ea0-7000-a000-000000000027][status]]
+**** In progress
+:PROPERTIES:
+:ID: 864241f7-97f4-4141-9be1-681e0bdd2ee3
+:CREATED: [2026-12-17 Thu 12:14]
+:END:
+*** [[id:01a23beb-3500-7000-a000-000000000028][started]]
+**** [[id:00000000-0000-0000-0003-000020261201][2026-12-01 Tuesday]]
+** TODO Replace the two cracked planks
+:PROPERTIES:
+:ID: 01a24b4e-b8a0-7000-a000-000000000017
+:CREATED: [2026-12-06 Sun 12:23]
+:END:
+*** Larch, 9 mm, from [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
+:PROPERTIES:
+:ID: 01a25075-ff00-7000-a000-000000000018
+:CREATED: [2026-12-07 Mon 12:24]
+:END:
+** TODO New sail
+:PROPERTIES:
+:ID: 01a2559d-4560-7000-a000-000000000019
+:CREATED: [2026-12-08 Tue 12:25]
+:END:
+*** Ask [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]] for a price
+:PROPERTIES:
+:ID: 01a25ac4-8bc0-7000-a000-00000000001a
+:CREATED: [2026-12-09 Wed 12:26]
+:END:
+** DONE Strip the old paint
+:PROPERTIES:
+:ID: 01a25feb-d220-7000-a000-00000000001b
+:CREATED: [2026-12-10 Thu 12:27]
+:END:
+* TODO Order varnish  :errand:
+:PROPERTIES:
+:ID: 01a28913-b5a0-7000-a000-00000000000f
+:CREATED: [2026-12-18 Fri 12:15]
+:END:
+* DONE Measure the mast step  :errand:
+:PROPERTIES:
+:ID: 01a28e3a-fc00-7000-a000-000000000010
+:CREATED: [2026-12-19 Sat 12:16]
+:END:
+* The new sail · Lena Varga · 9 Jan  :meeting:
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000006
+:CREATED: [2026-12-20 Sun 10:00]
+:TEXT: The new sail
+:BUILT: 23988656
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a3c000-0000-7000-a000-000000000001][with]]
+**** [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]]
+*** [[id:01a3c000-0000-7000-a000-000000000002][on]]
+**** <2027-01-09 Sat>
+:PROPERTIES:
+:ID: 5e7c6cee-b6f0-42f6-8bfe-cbe91516cbee
+:CREATED: [2026-12-20 Sun 10:00]
+:END:
+*   :snippet:
+:PROPERTIES:
+:ID: 01a29362-4260-7000-a000-000000000011
+:CREATED: [2026-12-20 Sun 12:17]
+:KIND: code
+:END:
+#+begin_src python
+def grits(start=80, stop=240):
+    while start <= stop:
+        yield start
+        start = round(start * 1.5)
+#+end_src
+* Fitting out  :project:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000030
+:CREATED: [2026-12-29 Tue 04:12]
+:SORT: field cost desc
+:GROUP: field supply
+:SHOW: field price, field count, field cost
+:END:
+A list grouped by one property and sorted by another, which a formula works out for each part. The file keeps its own order.
+** [[id:01a2c000-0000-7000-a000-000000000031][Larch planks]]
+** [[id:01a2c000-0000-7000-a000-000000000032][Copper nails]]
+** [[id:01a2c000-0000-7000-a000-000000000033][Varnish]]
+** [[id:01a2c000-0000-7000-a000-000000000034][Rope, 10 mm]]
+** [[id:01a2c000-0000-7000-a000-000000000035][Rudder fittings]]
+* Setúbal  :place:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000040
+:CREATED: [2026-12-29 Tue 04:12]
+:GEO: 38.52440,-8.88820
+:RADIUS: 10000
+:END:
+* Lisbon  :place:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000041
+:CREATED: [2026-12-29 Tue 04:12]
+:GEO: 38.72270,-9.14490
+:RADIUS: 10000
+:END:
+* Porto  :place:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000042
+:CREATED: [2026-12-29 Tue 04:12]
+:GEO: 41.15000,-8.61000
+:RADIUS: 10000
+:END:
+** The museum’s river boats are the same build as ours
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000043
+:CREATED: [2026-12-29 Tue 04:12]
+:MADE_AT: [[id:01a2c000-0000-7000-a000-000000000042]]
+:END:
+* Larch planks  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000031
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000001][price]]
+**** 42.5
+:PROPERTIES:
+:ID: 9501d234-c68e-465f-a09b-e42b5b3b8d9b
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000002][count]]
+**** 2
+:PROPERTIES:
+:ID: 4ad429fc-9f03-4592-8180-2b94ea7210b1
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000004][supply]]
+**** [[id:01a2c000-0000-7000-a000-000000000007][Aboard]]
+* Copper nails  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000032
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000001][price]]
+**** 0.35
+:PROPERTIES:
+:ID: abcaa3fd-6bf5-4f2f-a976-d9071c32f21f
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000002][count]]
+**** 120
+:PROPERTIES:
+:ID: 09f4c911-de0d-443e-b578-c90a08e82a7c
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000004][supply]]
+**** [[id:01a2c000-0000-7000-a000-000000000007][Aboard]]
+* Varnish  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000033
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000001][price]]
+**** 28
+:PROPERTIES:
+:ID: 9c5725d3-d6c9-4ffd-9582-56152acfbba7
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000002][count]]
+**** 3
+:PROPERTIES:
+:ID: 45db8976-3261-41f4-bfdf-d1e1233f834c
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000004][supply]]
+**** [[id:01a2c000-0000-7000-a000-000000000006][Ordered]]
+* Rope, 10 mm  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000034
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000001][price]]
+**** 1.9
+:PROPERTIES:
+:ID: 4f254c82-437e-4b0f-85e8-5996297df94d
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000002][count]]
+**** 40
+:PROPERTIES:
+:ID: 2ba61985-7513-4b4b-b963-d7bf48b64448
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000004][supply]]
+**** [[id:01a2c000-0000-7000-a000-000000000005][To buy]]
+* Rudder fittings  :part:
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000035
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000001][price]]
+**** 61
+:PROPERTIES:
+:ID: 153de53f-a0c6-4d74-bcb0-21ed73fb9e13
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000002][count]]
+**** 1
+:PROPERTIES:
+:ID: 6f36531d-9423-42bd-b94b-be8c5a7d456c
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000004][supply]]
+**** [[id:01a2c000-0000-7000-a000-000000000005][To buy]]

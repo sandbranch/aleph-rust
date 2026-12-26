@@ -65,6 +65,12 @@ impl Workspace {
         }
         let day = self.ensure_day(day);
         let row = self.insert(day, usize::MAX, "");
+        self.fill_captured(day, row, draft);
+        Some(row)
+    }
+
+    /// Gives a row new at the end of a day what a draft says.
+    pub(crate) fn fill_captured(&mut self, day: Key, row: Key, draft: &Draft) {
         self.set_text(row, &draft.content);
         for tag in &draft.tags {
             self.add_tag(row, tag);
@@ -76,7 +82,6 @@ impl Workspace {
         if draft.task.is_some() {
             self.set_box(row, draft.task);
         }
-        Some(row)
     }
 
     /// The tags a row made under a node takes: each of the node's tags' own

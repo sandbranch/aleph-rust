@@ -15,6 +15,14 @@ pub struct Pin {
 }
 
 impl Workspace {
+    /// The point a place names: its latitude and longitude.
+    pub fn point(&self, key: Key) -> Option<(f64, f64)> {
+        let geo = self.setting(key, "GEO")?;
+        let (lat, lon) = geo.split_once(',')?;
+        let (lat, lon) = (lat.trim().parse::<f64>().ok()?, lon.trim().parse::<f64>().ok()?);
+        (lat.abs() <= 90.0 && lon.abs() <= 180.0).then_some((lat, lon))
+    }
+
     pub fn pins(&self) -> Vec<Pin> {
         let mut made: HashMap<String, Vec<Key>> = HashMap::new();
         let mut out = vec![];
@@ -26,11 +34,7 @@ impl Workspace {
                 made.entry(id).or_default().push(k);
             }
             if body.contains(":GEO:")
-                && let Some(geo) = self.setting(k, "GEO")
-                && let Some((lat, lon)) = geo.split_once(',')
-                && let (Ok(lat), Ok(lon)) = (lat.trim().parse::<f64>(), lon.trim().parse::<f64>())
-                && lat.abs() <= 90.0
-                && lon.abs() <= 180.0
+                && let Some((lat, lon)) = self.point(k)
             {
                 let radius = self.setting(k, "RADIUS").and_then(|r| r.parse().ok()).unwrap_or(0.0);
                 out.push(Pin { key: k, lat, lon, radius, notes: vec![] });

@@ -28,6 +28,12 @@ pub const LANGUAGES: [(&str, &str); 16] = [
 
 pub const COLORS: [&str; 12] = ["purple", "cyan", "teal", "magenta", "red", "maroon", "green", "blue", "pink", "yellow", "aqua", "neutral"];
 
+/// The color Aleph gives a tag that names none, by the tag's name.
+pub fn color_of_name(name: &str) -> &'static str {
+    let sum = name.bytes().fold(7usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize));
+    COLORS[sum % 11]
+}
+
 impl Workspace {
     // --- kinds ----------------------------------------------------------------------
 

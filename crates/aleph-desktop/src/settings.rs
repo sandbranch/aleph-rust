@@ -946,6 +946,13 @@ impl Aleph {
                 }
             });
         }
+        group(ui, &t, "Aleph for iPhone");
+        let on = self.for_phone();
+        row(ui, &t, "Work with the phone", "Writes a copy of this workspace the phone can read, in its folder, and files the notes the phone leaves there in their days. New here, and not tried with a real phone yet: start with a workspace you can spare.", |ui| {
+            if switch(ui, &t, "Work with the phone", on) {
+                self.set_for_phone(!on);
+            }
+        });
         let copies = self.ws.copies();
         if !copies.is_empty() {
             group(ui, &t, "Written on two computers at once");

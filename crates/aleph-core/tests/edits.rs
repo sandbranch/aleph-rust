@@ -350,7 +350,7 @@ fn a_year_and_a_month_carry_the_tag_settings_gives_them_and_keep_what_is_filled_
     ws.set_field(year, &field, &["Sail more".into()]);
     ws.save().unwrap();
     let text = std::fs::read_to_string(dir.path().join("calendar/2026.org")).unwrap();
-    assert!(text.starts_with(":PROPERTIES:\n:ID: 00000000-0000-0000-0003-000020260000\n") && text.contains("Sail more") && !text.contains("period"), "{text}");
+    assert!(text.starts_with(":PROPERTIES:\n:ID: 00000000-0000-0000-0003-000000002026\n") && text.contains("Sail more") && !text.contains("period"), "{text}");
     let again = Workspace::open(dir.path()).unwrap();
     let year = again.root("calendar/2026.org").unwrap();
     assert_eq!(again.fields(year)[0].values, ["Sail more"]);

@@ -86,6 +86,7 @@ impl Window {
         app.spell.chosen = serde_json::from_value(kept["spell"].clone()).unwrap_or_default();
         app.world.grain = aleph_desktop::whereabouts::grain_named(kept["made_at"].as_str().unwrap_or(""));
         app.api = kept["api"] == true;
+        app.phone_folders = kept["phone"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(PathBuf::from)).collect();
         app.more = kept["more"] == true;
         app.recent = kept["recent"].as_object().cloned().unwrap_or_default();
         app.tree.open = serde_json::from_value(kept["tree"].clone()).unwrap_or_default();

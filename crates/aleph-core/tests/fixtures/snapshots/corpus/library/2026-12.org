@@ -1,0 +1,72 @@
+* Deposit *​kept* by the bank
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-00000000006f
+:CREATED: [2026-12-21 Mon 09:00]
+:END:
+* Standup — 21 Oct  :standup:
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a2
+:CREATED: [2026-12-21 Mon 10:00]
+:TEXT: Standup
+:BUILT: 74b99139
+:END:
+* Daily sync  :standup:
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a3
+:CREATED: [2026-12-21 Mon 10:00]
+:END:
+* Ada Brook · 16 Oct  :standup:
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a4
+:CREATED: [2026-12-21 Mon 10:00]
+:TEXT:
+:BUILT: f14dfb42
+:END:
+* Standup, moved to Friday  :standup:
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a5
+:CREATED: [2026-12-21 Mon 10:00]
+:TEXT_BY: typed
+:TEXT: Standup
+:END:
+* Standup edited in Emacs  :standup:
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a6
+:CREATED: [2026-12-21 Mon 10:00]
+:TEXT_BY: typed
+:TEXT: Standup
+:END:
+* Retro — standup notes  :retro:standup:
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a7
+:CREATED: [2026-12-21 Mon 10:00]
+:TEXT_BY: #standup
+:TEXT: Retro
+:BUILT: 3413980b
+:END:
+* nobody
+:PROPERTIES:
+:ID: 22222222-0000-4000-a000-000000000001
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* Lunch with Ana
+:PROPERTIES:
+:ID: fd000000-0000-4000-a000-000000000005
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* Emacs row with a tag  :emacstag:
+:PROPERTIES:
+:ID: 01a2b47c-05f7-7452-a9eb-eb7e590bf447
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* TODO Disagrees  :task:
+:PROPERTIES:
+:ID: 11111111-0000-4000-a000-000000000005
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:fb000000-0000-4000-a000-000000000001][status]]
+**** [[id:fc000000-0000-4000-a000-000000000001][Todo]]

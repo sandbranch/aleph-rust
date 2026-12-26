@@ -1,0 +1,153 @@
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000004
+:CREATED: [2026-09-30 Wed 12:00]
+:END:
+#+title: Tags
+* task
+:PROPERTIES:
+:ID: fa000000-0000-4000-a000-000000000001
+:CREATED: [2026-09-30 Wed 12:00]
+:UPDATED: [2026-10-28 Wed 09:52]
+:COLOR: teal
+:CHILDREN: snippet
+:TASK: on
+:TASK_FIELD: [[id:fb000000-0000-4000-a000-000000000001][status]]
+:TASK_DONE: [[id:fc000000-0000-4000-a000-000000000003][Done]]
+:TASK_TODO: [[id:fc000000-0000-4000-a000-000000000001][Todo]]
+:END:
+** Fields
+:PROPERTIES:
+:ID: fe000000-0000-4000-a000-000000000001
+:CREATED: [2026-09-30 Wed 12:00]
+:KIND: fields
+:END:
+*** [[ref:fb000000-0000-4000-a000-000000000001][status]]
+*** [[ref:ccb5f4d8-57b0-46bf-aafa-0a8304ffd6cb][rating]]
+** Template
+:PROPERTIES:
+:ID: fe000000-0000-4000-a000-000000000003
+:CREATED: [2026-09-30 Wed 12:00]
+:KIND: template
+:END:
+*** Checklist
+:PROPERTIES:
+:ID: fe000000-0000-4000-a000-000000000009
+:CREATED: [2026-09-30 Wed 12:00]
+:END:
+* event
+:PROPERTIES:
+:ID: 06e4dfaf-686b-4476-b242-87106d1a1980
+:CREATED: [2026-10-28 Wed 09:52]
+:COLOR: magenta
+:EXTENDS: fresh_tag
+:END:
+** Fields
+:PROPERTIES:
+:ID: 838680b1-71e9-49f1-b43c-aafdca8bf2aa
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: fields
+:END:
+*** [[ref:8f3c3653-1558-4869-9cd5-85c05f07ccdc][hora]]
+* snippet
+:PROPERTIES:
+:ID: 43004ae6-0508-4755-8608-afc155128fa8
+:CREATED: [2026-10-28 Wed 09:52]
+:COLOR: red
+:CLIPPINGS: on
+:END:
+** Fields
+:PROPERTIES:
+:ID: 532d126d-d49b-46c2-8a62-8e15a2dfd71b
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: fields
+:END:
+* fresh_tag
+:PROPERTIES:
+:ID: 594db995-c5fa-4047-9ed1-d799ec72c389
+:CREATED: [2026-10-28 Wed 09:52]
+:COLOR: #3a7bd5
+:ALEPH_ROLE: places
+:END:
+** Fields
+:PROPERTIES:
+:ID: 23ad5f0c-a0b8-4597-912c-23d2fab1d4ab
+:CREATED: [2026-10-28 Wed 09:52]
+:KIND: fields
+:END:
+*** [[ref:ccb5f4d8-57b0-46bf-aafa-0a8304ffd6cb][rating]]
+** Template
+:PROPERTIES:
+:ID: c657a4d8-4272-441c-9358-fea07216293a
+:CREATED: [2026-12-26 Sat 22:32]
+:KIND: template
+:END:
+*** A loose row typed under the tag
+:PROPERTIES:
+:ID: 01a2b47c-05f7-712b-9214-c7cc39df9ce9
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* typed_tag
+:PROPERTIES:
+:ID: 01a2b47c-05f7-7a9f-8b03-77601531b6d3
+:CREATED: [2026-12-26 Sat 22:32]
+:COLOR: maroon
+:END:
+** Fields
+:PROPERTIES:
+:ID: e938a191-82cc-4f26-9236-fafffc058c8b
+:CREATED: [2026-12-26 Sat 22:32]
+:KIND: fields
+:END:
+** Template
+:PROPERTIES:
+:ID: f2d6a197-a0a7-4785-8c54-6d95bb200a7e
+:CREATED: [2026-12-26 Sat 22:32]
+:KIND: template
+:END:
+*** a template row typed under it
+:PROPERTIES:
+:ID: 01a2b47c-05f7-79ad-885d-94845927731a
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+* invoice
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-000000000065
+:CREATED: [2026-11-24 Tue 10:00]
+:COLOR: green
+:END:
+** Fields
+:PROPERTIES:
+:ID: 01a1f600-0000-7a00-a000-000000000066
+:CREATED: [2026-11-24 Tue 10:00]
+:KIND: fields
+:END:
+*** [[ref:01a1f600-0000-7a00-a000-000000000060][Price]]
+*** [[ref:01a1f600-0000-7a00-a000-000000000061][Qty]]
+*** [[ref:01a1f600-0000-7a00-a000-000000000062][Total]]
+*** [[ref:01a1f600-0000-7a00-a000-000000000064][Note]]
+* standup
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a0
+:CREATED: [2026-12-21 Mon 10:00]
+:COLOR: blue
+:TEXT_BY: formula
+:END:
+** Fields
+:PROPERTIES:
+:ID: 4abbba1d-b38d-4796-9dc2-62e90ac27eab
+:CREATED: [2026-12-26 Sat 22:32]
+:KIND: fields
+:END:
+* retro
+:PROPERTIES:
+:ID: 01a1f700-0000-7a00-a000-0000000000a1
+:CREATED: [2026-12-21 Mon 10:00]
+:COLOR: pink
+:TEXT_BY: formula
+:END:
+** Fields
+:PROPERTIES:
+:ID: eda81fd6-98fe-4cda-be6a-79da3ce1de7e
+:CREATED: [2026-12-26 Sat 22:32]
+:KIND: fields
+:END:

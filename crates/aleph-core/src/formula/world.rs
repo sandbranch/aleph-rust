@@ -302,6 +302,9 @@ impl Workspace {
                 if root == Some("properties.org") && above.len() == 2 {
                     return Fail::PerNode.into();
                 }
+                if self.is_tag_formula(*k) {
+                    return Fail::PerRow.into();
+                }
                 // A property's value is about the node that holds it.
                 let holder = match above[..] {
                     [.., holder, _, _] if self.held_by_field(*k) => holder,
@@ -358,6 +361,22 @@ impl At<'_> {
     }
 }
 
+impl At<'_> {
+    /// A field's values when one of them is a formula, a row of its own in the field.
+    fn formula_values(&self, k: Key, field: &str) -> Option<Vec<Value>> {
+        let ws = self.ws;
+        let is = |v: &Key| ws.block(*v).kind.as_deref() == Some("formula");
+        let outline = ws.held(k, "properties")?;
+        if !ws.node(outline).children.iter().any(|p| ws.node(*p).children.iter().any(is)) {
+            return None;
+        }
+        let defs = ws.definitions();
+        let p = ws.node(outline).children.iter().find(|p| ws.heading_field(**p, &defs).0.as_deref() == Some(field))?;
+        let values = &ws.node(*p).children;
+        values.iter().any(is).then(|| values.iter().map(|v| if is(v) { ws.value_of(*v).one() } else { self.stored(&ws.value_text(*v), self.this) }).collect())
+    }
+}
+
 impl World for At<'_> {
     fn this(&self) -> Key {
         self.this
@@ -403,7 +422,10 @@ impl World for At<'_> {
         match self.ws.set_value(k, field) {
             Some(Arg::Many(l)) => l.items.to_vec(),
             Some(Arg::One { value, .. }) => vec![value],
-            None => self.ws.fields(k).into_iter().find(|f| f.def.as_deref() == Some(field)).map_or(vec![], |f| f.values.iter().map(|v| self.stored(v, self.this)).collect()),
+            None => self.formula_values(k, field).unwrap_or_else(|| {
+                let held = self.ws.fields(k).into_iter().find(|f| f.def.as_deref() == Some(field));
+                held.map_or(vec![], |f| f.values.iter().map(|v| self.stored(v, self.this)).collect())
+            }),
         }
     }
 

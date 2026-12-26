@@ -634,6 +634,17 @@ impl Workspace {
         }
     }
 
+    /// Ends what changed as no step: nothing takes it back. Steps that would
+    /// write a node it touched as it was before go with it.
+    pub fn commit_apart(&mut self) {
+        let step = std::mem::take(&mut self.step);
+        self.reindex(&step);
+        if self.undo.iter().chain(&self.redo).any(|s| s.before.keys().any(|k| step.before.contains_key(k))) {
+            self.undo.clear();
+            self.redo.clear();
+        }
+    }
+
     /// Makes the next typing a step of its own.
     pub fn end_typing(&mut self) {
         if let Some(last) = self.undo.last_mut() {

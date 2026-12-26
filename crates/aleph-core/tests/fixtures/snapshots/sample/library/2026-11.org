@@ -1,0 +1,57 @@
+* Lena Varga  :person:
+:PROPERTIES:
+:ID: 01a1ca82-0100-7000-a000-000000000008
+:CREATED: [2026-11-11 Wed 12:08]
+:ICON: 🧵
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a29374-91e0-7000-a000-000000000025][role]]
+**** Sailmaker
+:PROPERTIES:
+:ID: d30b2ad7-0ea6-4cfe-9e3e-84de23896ffc
+:CREATED: [2026-11-11 Wed 12:08]
+:END:
+*** [[id:01a2989b-d840-7000-a000-000000000026][met]]
+**** [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
+** Knows every loft between here and [[id:01a2c000-0000-7000-a000-000000000040][Setúbal]]
+:PROPERTIES:
+:ID: 01a1a681-63e0-7000-a000-000000000015
+:CREATED: [2026-11-04 Wed 12:21]
+:END:
+* Tomás Reis  :person:
+:PROPERTIES:
+:ID: 01a1cfa9-4760-7000-a000-000000000009
+:CREATED: [2026-11-12 Thu 12:09]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a29374-91e0-7000-a000-000000000025][role]]
+**** Boatbuilder
+:PROPERTIES:
+:ID: c67676f3-c3d8-4a58-85e5-b83a050d48d5
+:CREATED: [2026-11-12 Thu 12:09]
+:END:
+* The Harbour Table  :place:
+:PROPERTIES:
+:ID: 01a1d4d0-8dc0-7000-a000-00000000000a
+:CREATED: [2026-11-13 Fri 12:10]
+:GEO: 38.52100,-8.89900
+:RADIUS: 50
+:END:
+Closed on Mondays.
+* Tide tables
+:PROPERTIES:
+:ID: 01a1df1f-1a80-7000-a000-00000000000c
+:CREATED: [2026-11-15 Sun 12:12]
+:ICON: 🌊
+:END:
+** High water runs about 50 minutes later each day
+:PROPERTIES:
+:ID: 01a1aba8-aa40-7000-a000-000000000016
+:CREATED: [2026-11-05 Thu 12:22]
+:END:

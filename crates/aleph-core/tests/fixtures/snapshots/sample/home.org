@@ -1,0 +1,194 @@
+:PROPERTIES:
+:ID: 00000000-0000-0000-0000-000000000008
+:CREATED: [2026-12-26 Sat 22:32]
+:END:
+#+title: Home
+* This is Aleph's outliner in Rust and egui, on the same =.org= files
+:PROPERTIES:
+:ID: 01a240ed-dc60-7000-a000-000000000001
+:CREATED: [2026-12-04 Fri 12:01]
+:END:
+** ~Enter~ starts a row, ~Tab~ nests it, ~Shift+Tab~ brings it back out
+:PROPERTIES:
+:ID: 01a24615-22c0-7000-a000-000000000002
+:CREATED: [2026-12-05 Sat 12:02]
+:END:
+** ~Ctrl+Shift+Up~ and ~Ctrl+Shift+Down~ move a row with everything under it, or drag its bullet
+:PROPERTIES:
+:ID: 01a24b3c-6920-7000-a000-000000000003
+:CREATED: [2026-12-06 Sun 12:03]
+:END:
+** Type ~@~ to link a node or a day, ~#~ to tag, ~[]~ and a space for a task
+:PROPERTIES:
+:ID: 01a25063-af80-7000-a000-000000000004
+:CREATED: [2026-12-07 Mon 12:04]
+:END:
+** ~Alt+Enter~ writes a note under a row
+:PROPERTIES:
+:ID: 01a2558a-f5e0-7000-a000-000000000005
+:CREATED: [2026-12-08 Tue 12:05]
+:END:
+Like this one. Esc goes back to the row.
+** ~Ctrl+Alt+Space~ takes a quick note, from any program: it lands in today
+:PROPERTIES:
+:ID: 01a25ab1-b7a0-7000-a000-000000000024
+:CREATED: [2026-12-09 Wed 12:05]
+:END:
+** ~Ctrl+K~ finds anything, ~Ctrl+Z~ undoes anything
+:PROPERTIES:
+:ID: 01a25ab2-3c40-7000-a000-000000000006
+:CREATED: [2026-12-09 Wed 12:06]
+:END:
+* The caret and a link
+:PROPERTIES:
+:ID: 01a25fd9-82a0-7000-a000-000000000007
+:CREATED: [2026-12-10 Thu 12:07]
+:END:
+Click into the row below and walk through it with the arrow keys. A link is one step, from either side.
+** Dinner with [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]] and [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]] at [[id:01a1d4d0-8dc0-7000-a000-00000000000a][The Harbour Table]], then home
+:PROPERTIES:
+:ID: 01a27476-9c20-7000-a000-00000000000b
+:CREATED: [2026-12-14 Mon 12:11]
+:END:
+** A row that wraps shows that up and down keep their column across lines of different lengths, past *bold*, /italic/, ==highlighted== and ~code~, and past a link such as [[id:01a1df1f-1a80-7000-a000-00000000000c][Tide tables]] in the middle of it all.
+:PROPERTIES:
+:ID: 01a27ec5-28e0-7000-a000-00000000000d
+:CREATED: [2026-12-16 Wed 12:13]
+:END:
+* [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+* [[id:01a28913-b5a0-7000-a000-00000000000f][Order varnish]]
+* TODO Check the bilge pump
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000061
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+Tick it, and its date moves on a week. Open it and click the date for the calendar.
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a2c000-0000-7000-a000-000000000062][when]]
+**** <2026-12-28 Mon 09:00 +1w>
+:PROPERTIES:
+:ID: dbd10ffb-0bcb-4e9f-9ab8-dbfc9192a3f5
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+* [[id:01a28e3a-fc00-7000-a000-000000000010][Measure the mast step]]
+* [[id:01a29362-4260-7000-a000-000000000011][def grits(start=80, stop=240):]]
+* 
+:PROPERTIES:
+:ID: 01a29889-88c0-7000-a000-000000000012
+:CREATED: [2026-12-21 Mon 12:18]
+:KIND: quote
+:END:
+#+begin_quote
+There is nothing, absolutely nothing, half so much worth doing as simply messing about in boats.
+#+end_quote
+* Formulas
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000050
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+A row that starts with ~=~ is worked out, and so is a name with ~=~ after it. Click one to change it.
+** Varnish when =IF(3*2*4>20;"take a weekend";"an evening will do")
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000051
+:CREATED: [2026-12-29 Tue 04:12]
+:KIND: formula
+:END:
+** Sail area in m² =ROUND(3.2*4.1/2;1)
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000052
+:CREATED: [2026-12-29 Tue 04:12]
+:KIND: formula
+:END:
+** Three coats on both sides take {=3*2*4} hours, sanding aside
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000053
+:CREATED: [2026-12-29 Tue 04:12]
+:END:
+* [[id:01a2c000-0000-7000-a000-000000000030][Fitting out]]
+* Every open task
+:PROPERTIES:
+:ID: 01a29db0-cf20-7000-a000-000000000013
+:CREATED: [2026-12-22 Tue 12:19]
+:KIND: search
+:QUERY: {"filter":{"kind":"task","state":"todo"}}
+:END:
+* Everyone I sail with
+:PROPERTIES:
+:ID: 01a23bd8-e580-7000-a000-000000000014
+:CREATED: [2026-12-03 Thu 12:20]
+:KIND: search
+:QUERY: {"filter":{"kind":"tag","op":"has-any","tags":["person"]}}
+:END:
+* Buying things for the boat, found by meaning
+:PROPERTIES:
+:ID: 01a2c000-0000-7000-a000-000000000060
+:CREATED: [2026-12-29 Tue 04:12]
+:KIND: search
+:QUERY: {"filter":{"kind":"meaning","text":"getting supplies from a shop","count":5}}
+:END:
+* [[id:01a3c000-0000-7000-a000-000000000006][The new sail · Lena Varga · 9 Jan]]
+* What links to Lena =REFS([[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]])
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000007
+:CREATED: [2026-12-20 Sun 10:00]
+:KIND: formula
+:END:
+* Tomás says lena varga knows a rigger
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000008
+:CREATED: [2026-12-20 Sun 10:00]
+:END:
+* The guide to bending planks: [[file:assets/steaming.pdf][steaming.pdf]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000201
+:CREATED: [2026-12-26 Sat 01:00]
+:NOTER_DOCUMENT: assets/steaming.pdf
+:END:
+Click the page to read it. Words chosen in it can be clipped as a quote under this row.
+** 
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000202
+:CREATED: [2026-12-26 Sat 01:00]
+:KIND: quote
+:NOTER_PAGE: (2 . 0.3513)
+:NOTER_DOCUMENT: assets/steaming.pdf
+:END:
+#+begin_quote
+Under ninety-five degrees the lignin stays stiff, and the plank will split on the outside of the turn.
+#+end_quote
+* Boat restoration → The Harbour Table
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000101
+:CREATED: [2027-02-16 Tue 21:15]
+:KIND: trail
+:FROM: [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+:TO: [[id:01a1d4d0-8dc0-7000-a000-00000000000a][The Harbour Table]]
+:END:
+** from → [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000102
+:CREATED: [2027-02-16 Tue 21:15]
+:END:
+** mentioned in → [[id:01a26513-1880-7000-a000-00000000001c][Started on the Boat restoration with Tomás Reis]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000103
+:CREATED: [2027-02-16 Tue 21:15]
+:END:
+** mentions → [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000104
+:CREATED: [2027-02-16 Tue 21:15]
+:END:
+** mentioned in → [[id:01a27476-9c20-7000-a000-00000000000b][Dinner with Lena Varga and Tomás Reis at The Harbour Table, then home]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000105
+:CREATED: [2027-02-16 Tue 21:15]
+:END:
+** mentions → [[id:01a1d4d0-8dc0-7000-a000-00000000000a][The Harbour Table]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000106
+:CREATED: [2027-02-16 Tue 21:15]
+:END:

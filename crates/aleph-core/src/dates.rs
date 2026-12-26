@@ -101,7 +101,7 @@ pub fn org_date_label(text: &str) -> Option<String> {
 }
 
 pub fn year_id(year: i32) -> String {
-    format!("00000000-0000-0000-0003-0000{year:04}0000")
+    format!("00000000-0000-0000-0003-{year:012}")
 }
 
 pub fn month_id(d: NaiveDate) -> String {
@@ -118,6 +118,12 @@ pub fn month_heading(d: NaiveDate) -> String {
 
 pub fn day_heading(d: NaiveDate) -> String {
     d.format("%Y-%m-%d %A").to_string()
+}
+
+/// The first day of the month a file is named by: `2026-10`.
+pub fn read_month(text: &str) -> Option<NaiveDate> {
+    let (year, month) = text.split_once('-').filter(|(y, m)| y.len() == 4 && m.len() == 2)?;
+    NaiveDate::from_ymd_opt(year.parse().ok()?, month.parse().ok()?, 1)
 }
 
 /// The date a day's heading names: `2026-10-02 Friday`.

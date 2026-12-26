@@ -153,7 +153,7 @@ impl Workspace {
     }
 
     /// The definition a property heading names, or the name it has with none.
-    fn heading_field(&self, key: Key, defs: &[FieldDef]) -> (Option<String>, String) {
+    pub(crate) fn heading_field(&self, key: Key, defs: &[FieldDef]) -> (Option<String>, String) {
         let b = self.block(key);
         let id = self.setting(key, "PROPERTY").or_else(|| b.placement.clone());
         let def = match &id {
@@ -166,7 +166,7 @@ impl Workspace {
         }
     }
 
-    fn value_text(&self, key: Key) -> String {
+    pub(crate) fn value_text(&self, key: Key) -> String {
         let b = self.block(key);
         match (&b.id, b.placement.is_some()) {
             (Some(id), _) if !self.node(key).children.is_empty() => inline::node_link(id, &inline::plain(&b.content)),
@@ -230,7 +230,7 @@ impl Workspace {
     }
 
     /// The field that follows a task's box, and the value the box gives it.
-    fn box_value(&self, key: Key) -> Option<(String, String)> {
+    pub(crate) fn box_value(&self, key: Key) -> Option<(String, String)> {
         let b = self.block(key);
         let state = b.task?;
         let t = self.tag_task(&b.tags)?;
