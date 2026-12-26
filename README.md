@@ -13,7 +13,9 @@ It opens a real Aleph workspace, the same folder of `.org` files, and edits it. 
 
 ## Run it
 
-You need Rust 1.93 or later, and git for History. The first build takes some minutes.
+[Downloads](https://github.com/sandbranch/aleph-rust/releases/latest) are there for Linux (x86-64), macOS (Apple silicon) and Windows (x86-64). They aren't signed with a developer's certificate, so macOS and Windows warn before the first start. History needs git.
+
+To build it you need Rust 1.93 or later. The first build takes some minutes.
 
 ```
 cargo run --release                  # a sample workspace, a copy your edits stay in

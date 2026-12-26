@@ -62,7 +62,9 @@ jobs:
       - name: Build
         run: cargo build --locked --release
       - name: It starts
-        run: target/release/aleph-rust --help
+        run: |
+          target/release/aleph-rust --help
+          echo '{"id":1,"method":"tools/list"}' | target/release/aleph-rust --mcp sample | grep -c add_search_node
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
