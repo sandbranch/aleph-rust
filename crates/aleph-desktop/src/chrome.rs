@@ -270,6 +270,10 @@ impl Aleph {
         }
     }
 
+    fn name_of(&self, id: &str) -> String {
+        self.ws.find(id).map_or_else(|| "Gone".into(), |k| self.ws.title(k))
+    }
+
     pub fn page_name(&self, page: &Page) -> String {
         match page {
             Page::Node(k) if self.ws.get(*k).is_none() => "Gone".into(),
@@ -285,6 +289,7 @@ impl Aleph {
             Page::Trash => "Trash".into(),
             Page::Graph => "Graph".into(),
             Page::Map => "Map".into(),
+            Page::Connect(from, to) => format!("{} → {}", self.name_of(from), self.name_of(to)),
         }
     }
 

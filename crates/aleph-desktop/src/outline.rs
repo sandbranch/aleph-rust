@@ -35,6 +35,8 @@ pub enum Item {
     /// The rows after it have this value of the field the list is grouped by.
     Group(String, usize),
     Say(String, usize),
+    /// A stop of a path, as the row that would keep it.
+    Stop(String, usize),
     TagLine(String, usize),
     FieldLine(Key, String, &'static str),
     /// Small buttons: what a page or a list is set to.
@@ -231,6 +233,50 @@ impl Build<'_> {
         }
     }
 
+    /// The ways between two nodes, each a group of rows with what to do with it. `trail` is the kept one asked again.
+    fn answer(&mut self, trail: Option<Key>) {
+        let Some(q) = &self.app.trail else { return };
+        if let Some(note) = &q.note {
+            self.out.push(Item::Say(note.clone(), 0));
+        }
+        let Some(paths) = &q.paths else {
+            return self.out.push(Item::Say("Finding the ways…".into(), 0));
+        };
+        let kept = trail.and_then(|k| self.ws.trail(k)).map(|t| t.stops);
+        for p in paths {
+            self.way(p, trail, kept.as_deref(), 0);
+            if p.alike.is_empty() {
+                continue;
+            }
+            let open = q.unfolded.contains(&p.stops);
+            self.out.push(Item::Chips(vec![(if open { "Fold those like it".into() } else { format!("And {} more like it", p.alike.len()) }, Act::TrailFold(p.stops.clone()))]));
+            if open {
+                p.alike.iter().for_each(|a| self.way(a, trail, kept.as_deref(), 1));
+            }
+        }
+    }
+
+    fn way(&mut self, p: &aleph_core::trails::Path, trail: Option<Key>, kept: Option<&[Key]>, depth: usize) {
+        if p.stops.iter().any(|k| self.ws.get(*k).is_none()) {
+            return;
+        }
+        let q = self.app.trail.as_ref();
+        let is_kept = kept == Some(&p.stops);
+        let by = match p.by_meaning() {
+            0 => String::new(),
+            n => format!(" · {n} by meaning"),
+        };
+        self.out.push(Item::Group(format!("{} stops{by}{}", p.stops.len(), if is_kept { " · kept" } else { "" }), depth));
+        self.out.extend(self.ws.trail_rows(p).into_iter().map(|r| Item::Stop(r, depth)));
+        let away = ("Dismiss".to_string(), Act::TrailAway(p.stops.clone()));
+        let keep = ("Keep".to_string(), Act::TrailKeep(p.stops.clone(), trail));
+        match q.filter(|_| trail.is_none()).and_then(|q| self.ws.kept_trail(&q.from, &q.to, &p.stops)) {
+            _ if is_kept => {}
+            Some(k) => self.out.push(Item::Chips(vec![("Kept: open it".into(), Act::Node(k))])),
+            None => self.out.push(Item::Chips(vec![keep, away])),
+        }
+    }
+
     fn flat(&mut self, keys: Vec<Key>, up: u64) {
         for k in keys {
             let row = self.line(k, up, 0, true, &View::default());
@@ -337,6 +383,13 @@ impl Build<'_> {
         if ws.view(key).layout != Layout::Tabs || ws.rows(key).next().is_none() {
             self.out.push(Item::Add(Some(key), up, 0));
         }
+        if ws.trail(key).is_some() {
+            let again = self.app.trail_again == Some(key);
+            self.out.push(Item::Chips(vec![(if again { "Hide the other ways" } else { "Answer again" }.into(), Act::TrailAgain(key))]));
+            if again {
+                self.answer(Some(key));
+            }
+        }
         self.referring(key);
         // What is near is known of the nodes as they are now.
         if let Some(near) = ws.id(key).filter(|_| !self.app.looking).and_then(|id| self.app.near.get(id)) {
@@ -408,6 +461,12 @@ pub fn items(app: &Aleph) -> Vec<Item> {
                 b.out.push(Item::Chips(vec![("Empty the Trash".into(), Act::EmptyTrash)]));
                 b.out.extend(all.into_iter().map(Item::Trashed));
             }
+        }
+        Page::Connect(from, _) => {
+            if let Some(k) = ws.find(from) {
+                b.out.push(Item::Chips(vec![("Connect to another…".into(), Act::Ask(Ask::Connect(k)))]));
+            }
+            b.answer(None);
         }
         Page::Graph | Page::Map => {}
     }
@@ -731,6 +790,24 @@ impl Aleph {
                 ui.painter().galley(at + vec2(x, 4.0), g, t.muted);
                 h + 12.0
             }
+            Item::Stop(raw, depth) => {
+                let at = at + vec2(*depth as f32 * INDENT, 0.0);
+                let look = Look::body(&t);
+                ui.painter().circle_filled(at + vec2(10.0, 13.75), 2.0, t.ghost);
+                let origin = at + vec2(22.0, 3.0);
+                let read = text::read(ui, &t, raw, look, width - *depth as f32 * INDENT - 22.0, &|id| self.link_names(id));
+                let size = read.galley.size();
+                let r = ui.interact(Rect::from_min_size(origin, size), Id::new(("stop", raw, at.y as i32, self.at_side)), Sense::click());
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, read.galley.text()));
+                if r.hover_pos().and_then(|p| read.link_at(p - origin)).is_some() {
+                    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                }
+                if r.clicked() {
+                    acts.follow = r.interact_pointer_pos().and_then(|p| read.link_at(p - origin)).cloned();
+                }
+                read.paint(ui, origin, look.color);
+                size.y + 6.0
+            }
             Item::TagLine(tag, count) => {
                 let rect = self.pill(ui, tag, at + vec2(0.0, 5.0), acts);
                 ui.painter().text(pos2(rect.right() + 10.0, rect.center().y), Align2::LEFT_CENTER, count.to_string(), FontId::proportional(SMALL), t.faint);
@@ -776,6 +853,7 @@ impl Aleph {
             Page::Trash => "Trash".into(),
             Page::Graph => "Graph".into(),
             Page::Map => "Map".into(),
+            p @ Page::Connect(..) => self.page_name(p),
         };
         let mut h = 42.0;
         match own.filter(|k| !self.ws.is_file(*k) && !self.ws.block(*k).is_code()) {

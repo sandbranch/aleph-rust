@@ -145,6 +145,13 @@ impl Workspace {
         long >= 48
     }
 
+    /// Whether a node says enough to be offered for its meaning, whatever asks.
+    pub fn is_suggestible(&self, key: Key) -> bool {
+        let text = self.block(key).content.trim();
+        let only_link = inline::link_at(text, 0).is_some_and(|l| l.end == text.len());
+        !self.is_file(key) && dates::read_day(text).is_none() && !only_link && inline::plain(text).trim().chars().count() >= LEAST
+    }
+
     /// Of the nodes nearest a page, those nothing ties to it yet. A row of a
     /// tagged node stands for that node, and of two inside each other the
     /// nearer is kept.

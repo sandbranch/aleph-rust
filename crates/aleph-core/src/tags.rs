@@ -268,7 +268,7 @@ impl Workspace {
 
     /// The heading a holder is listed under on its value's page: the one its
     /// tag gives the field, else the field's own; none leaves it a mention.
-    fn heading_for(&self, holder: Key, d: &FieldDef) -> Option<String> {
+    pub(crate) fn heading_for(&self, holder: Key, d: &FieldDef) -> Option<String> {
         let (mut name, mut part) = (d.inverse.clone(), d.part_of);
         if !d.inverse_for.is_empty() || !d.part_of_for.is_empty() {
             let mut tags = self.block(holder).tags.clone();

@@ -63,6 +63,7 @@ The frame times are egui's own work and leave out the GPU's.
 - **It finds what Aleph finds.** `tools/queries.mts` asks Aleph's own search the same questions, views included.
 - **Its formulas come to what Aleph's come to.** Of the 480 formulas in Aleph's corpus, 479 are run by both and compared; the last asks about a node the corpus doesn't have (`tools/formulas.mts`).
 - **It builds a tag's texts as Aleph does.** `tools/built.mts` has Aleph build 13 rows from each of 23 formulas, and the files have to hold the same.
+- **It finds the ways between two nodes that Aleph finds.** `tools/trails.mts` asks Aleph's own search 160 questions, near in meaning and not, and the paths, their costs and their words have to be the same.
 - **It keeps every byte it wasn't asked to change.** Headings hold the lines they were read from, and a save joins them again.
 - **Any edits read back.** Random runs of edits: the saved files have to read back as the same outline, and undo has to return the first bytes.
 - **It never writes over another program's change.** Yours goes in a file beside it, and the window says so.
@@ -71,9 +72,9 @@ The frame times are egui's own work and leave out the GPU's.
 
 ## What is here, and what isn't
 
-Here: the Notebook, the Calendar with its days, months and years, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, icons and emoji in color, link labels and addresses to edit, a bar of styles over chosen words, a viewer for pictures, previews of web links once you ask for them, a tag put in another's place, headings for what names a node in a field, unlinked mentions, text built from a tag's formula, formulas that list nodes, a picker for formulas, a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
+Here: the Notebook, the Calendar with its days, months and years, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, icons and emoji in color, link labels and addresses to edit, a bar of styles over chosen words, a viewer for pictures, previews of web links once you ask for them, a tag put in another's place, headings for what names a node in a field, unlinked mentions, text built from a tag's formula, formulas that list nodes, a picker for formulas, trails ("Connect to…" finds the ways between two nodes, and Keep keeps one), a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map, History and Restore, the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
 
-Not here: devices in step (and the phone), publishing, trails, embeds and the PDF viewer, the MCP and the API.
+Not here: devices in step (and the phone), publishing, embeds and the PDF viewer, the MCP and the API.
 
 Simpler than Aleph's:
 

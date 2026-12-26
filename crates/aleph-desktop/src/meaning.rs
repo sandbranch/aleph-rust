@@ -28,11 +28,18 @@ pub enum Job {
     Ask(String),
     /// What is nearest to a page: its id, and those under it a level a list.
     Near(String, Vec<Vec<String>>),
+    /// How near each node of one side is to each of the other: their ids, with those under them a level a list.
+    Between([String; 2], Vec<Side>, Vec<Side>),
     /// Fetch the model first.
     Fetch,
 }
 
+/// A node and what is under it, by id.
+type Side = (String, Vec<Vec<String>>);
+
 pub enum Said {
+    /// A row of numbers for each node of the first side; none when they couldn't be told.
+    Between([String; 2], Vec<f32>),
     Found(String, Vec<(String, f32)>),
     Near(String, Vec<(String, f32)>),
     /// Texts still to read.
@@ -186,6 +193,12 @@ fn work(path: &Path, kept: &Path, mut held: HashMap<String, Small>, todo: &Recei
                 Job::Near(id, levels) => {
                     let near = page(&held, &id, &levels).map_or(vec![], |v| nearest(&held, &v, Some(&id)));
                     Said::Near(id, near)
+                }
+                Job::Between(ends, left, right) => {
+                    let read = |side: Vec<Side>| side.into_iter().map(|(id, levels)| page(&held, &id, &levels)).collect::<Vec<_>>();
+                    let (left, right) = (read(left), read(right));
+                    let near = |a: &Option<Vec<f32>>, b: &Option<Vec<f32>>| a.as_ref().zip(b.as_ref()).map_or(0.0, |(a, b)| a.iter().zip(b).map(|(x, y)| x * y).sum());
+                    Said::Between(ends, left.iter().flat_map(|a| right.iter().map(move |b| near(a, b))).collect())
                 }
                 _ => continue,
             };

@@ -47,6 +47,8 @@ pub enum Ask {
     TagName(String),
     /// The tag to put in its place.
     TagInstead(String),
+    /// The node to connect one to.
+    Connect(Key),
     /// The tag every day carries.
     DayTag,
     /// What a field's values are.
@@ -90,6 +92,12 @@ pub enum Act {
     TagName(String, String),
     TagInstead(String, String),
     TagText(String),
+    /// Two nodes to connect.
+    Trail(Key, Key),
+    TrailKeep(Vec<Key>, Option<Key>),
+    TrailAway(Vec<Key>),
+    TrailFold(Vec<Key>),
+    TrailAgain(Key),
     /// A row that says a node's name, to link to it.
     LinkMention(Key, Key),
     DayTag(Option<String>),
@@ -202,6 +210,7 @@ impl Aleph {
             self.asking = None;
             return self.pick_date(*node, id, old, at.unwrap_or(eframe::egui::pos2(460.0, 160.0)));
         }
+        self.reached.take();
         self.asking = Some(Asking { what, query: String::new(), pick: 0, at });
     }
 
@@ -477,6 +486,17 @@ impl Aleph {
                     out.push(choose(format!("New tag #{name}"), "", Act::TagInstead(t.clone(), name)));
                 }
             }
+            Ask::Connect(from) => {
+                let reach = self.reach(*from);
+                let near = if typed.is_empty() {
+                    let mut all: Vec<Key> = reach.iter().copied().filter(|k| self.ws.get(*k).is_some()).collect();
+                    ws.newest_first(&mut all);
+                    all
+                } else {
+                    search::find(ws, typed, usize::MAX).into_iter().filter(|k| reach.contains(k)).collect()
+                };
+                out = near.into_iter().take(10).map(|k| choose(self.named(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Trail(*from, k))).collect();
+            }
             Ask::Kind(k) => {
                 let kind = ws.setting(*k, "TYPE").unwrap_or_else(|| "free".into());
                 let mode = ws.setting(*k, "VALUES");
@@ -612,6 +632,7 @@ impl Aleph {
             Ask::TagName(_) => ("New name", 300.0),
             Ask::TagInstead(_) => ("Replace with", 300.0),
             Ask::Kind(_) => ("Values", 260.0),
+            Ask::Connect(_) => ("Connect to", 380.0),
         };
         let area = egui::Area::new(Id::new("ask")).order(egui::Order::Foreground).constrain(true);
         let area = match a.at {
@@ -637,6 +658,14 @@ impl Aleph {
                     if let Some(i) = icon_grid(ui, &t, &list, a.pick, up || down) {
                         chosen = Some(list[i].act.clone());
                     }
+                    return;
+                }
+                if list.is_empty() && !a.query.trim().is_empty() {
+                    let none = if matches!(a.what, Ask::Connect(_)) { "Nothing it reaches has this name." } else { "Nothing found." };
+                    ui.horizontal(|ui| {
+                        ui.add_space(8.0);
+                        ui.add(egui::Label::new(egui::RichText::new(none).size(13.0).color(t.muted)).selectable(false));
+                    });
                     return;
                 }
                 egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
@@ -795,6 +824,27 @@ impl Aleph {
                 if self.ws.replace_tag(&tag, &next) {
                     self.page = Page::Tag(Workspace::tag_name(&next));
                 }
+            }
+            Act::Trail(from, to) => {
+                let [from, to] = [from, to].map(|k| self.ws.ensure_id(k));
+                self.done(None);
+                let page = Page::Connect(from, to);
+                if matches!(self.page, Page::Connect(..)) { self.go(page) } else { self.open_to_side(page) }
+                return;
+            }
+            Act::TrailKeep(stops, into) => return self.keep_path(&stops, into),
+            Act::TrailAway(stops) => return self.dismiss_path(stops),
+            Act::TrailFold(stops) => {
+                if let Some(q) = &mut self.trail
+                    && !q.unfolded.remove(&stops)
+                {
+                    q.unfolded.insert(stops);
+                }
+                return;
+            }
+            Act::TrailAgain(k) => {
+                self.trail_again = (self.trail_again != Some(k)).then_some(k);
+                return;
             }
             Act::TagText(tag) => self.ws.toggle_built(&tag),
             Act::LinkMention(row, to) => {

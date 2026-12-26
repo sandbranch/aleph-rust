@@ -56,6 +56,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.repeat", "Repeat the last action", "Ctrl+Shift+Y"),
     row("row.duplicate", "Duplicate", "Ctrl+D"),
     row("row.icon", "Icon…", ""),
+    row("row.connect", "Connect to…", ""),
     row("row.build-again", "Build the text again", ""),
     row("row.link-label", "Edit link label…", ""),
     row("row.link-address", "Edit link address…", ""),
@@ -100,6 +101,7 @@ pub const ACTIONS: &[Action] = &[
     any("text.link", "Link to a node…", ""),
     any("text.search", "Search for the selection", ""),
     any("page.icon", "Icon of this page…", ""),
+    any("page.connect", "Connect this page to…", ""),
     any("page.view", "View of this page…", ""),
     any("page.history", "History of this page", ""),
     any("page.markdown", "Copy the page as Markdown", ""),
@@ -431,6 +433,7 @@ impl Aleph {
             "row.repeat" => self.last.is_some(),
             "row.preview" => !crate::web::links(&b.content).is_empty(),
             "row.icon" => self.takes_icon(r.node),
+            "row.connect" => !self.ws.is_file(r.node),
             "row.build-again" => self.ws.built_row(r.node).is_some_and(|b| b.stopped),
             "row.link-label" => self.link_here(r).is_some(),
             "row.link-address" => self.link_here(r).is_some_and(|(_, _, t)| matches!(t, Target::Web(_))),
@@ -595,6 +598,7 @@ impl Aleph {
                 }
             }
             ("row.icon", Some(r)) => self.ask(Ask::Icon(r.node)),
+            ("row.connect", Some(r)) => self.ask(Ask::Connect(r.node)),
             ("row.build-again", Some(r)) => {
                 self.ws.build_again(r.node);
                 self.done(None);
@@ -604,6 +608,13 @@ impl Aleph {
                 Some(k) => self.ask(Ask::Icon(k)),
                 None => self.say("This page has no icon."),
             },
+            ("page.connect", _) => {
+                let on = if let Page::Day(d) = self.page { self.ws.day(d) } else { self.title_key() };
+                match on {
+                    Some(k) => self.ask(Ask::Connect(k)),
+                    None => self.say("This page is no node to connect."),
+                }
+            }
             ("row.link-label" | "row.link-address", Some(r)) => {
                 if let Some((at, label, target)) = self.link_here(&r) {
                     let address = id == "row.link-address";

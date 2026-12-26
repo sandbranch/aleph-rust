@@ -36,6 +36,8 @@ pub enum Page {
     Trash,
     Graph,
     Map,
+    /// The ways between two nodes, by their ids.
+    Connect(String, String),
 }
 
 /// A row on screen. A node may stand in several places, so a row is known by
@@ -172,6 +174,12 @@ pub struct Aleph {
     /// The unlinked mentions of the page last asked for, and when a change made them old.
     unlinked: std::cell::RefCell<Option<(Key, Vec<Key>)>>,
     unlinked_old: Option<f64>,
+    /// The ways between two nodes that a page asks for.
+    pub trail: Option<crate::trail::Question>,
+    /// The trail whose question is asked again on its page.
+    pub(crate) trail_again: Option<Key>,
+    /// What the node to connect reaches.
+    pub(crate) reached: std::cell::RefCell<Option<(Key, std::rc::Rc<HashSet<Key>>)>>,
     /// The window's own context, for what is read outside a frame.
     ctx: egui::Context,
     /// The picture looked at by itself.
@@ -287,6 +295,9 @@ impl Aleph {
             web: Default::default(),
             unlinked: Default::default(),
             unlinked_old: None,
+            trail: None,
+            trail_again: None,
+            reached: Default::default(),
             ctx: ctx.clone(),
             viewing: None,
             on_link: None,
@@ -589,6 +600,8 @@ impl Aleph {
         self.forward.retain(|p| !matches!(p, Page::Node(_)));
         self.edit = None;
         self.graph = None;
+        (self.trail, self.trail_again) = (None, None);
+        self.reached.take();
         self.map = Default::default();
         self.drag = None;
         self.forget_tabs();
@@ -657,9 +670,11 @@ impl Aleph {
     fn tick_index(&mut self, ctx: &egui::Context) {
         self.tick_web(ctx);
         let Some(index) = &mut self.index else { return };
+        let mut between = vec![];
         for s in index.said() {
             let keys = |v: Vec<(String, f32)>| v.into_iter().filter_map(|(id, s)| Some((self.ws.find(&id)?, s))).collect::<Vec<_>>();
             match s {
+                Said::Between(ends, scores) => between.push((ends, scores)),
                 Said::Found(text, v) => {
                     let v = keys(v);
                     self.ws.answers.borrow_mut().found.insert(text, v);
@@ -686,9 +701,10 @@ impl Aleph {
                 Said::Failed(why) => self.notice = Some((why, self.now + 8.0)),
             }
         }
-        if !index.is_there() {
-            return;
+        for (ends, scores) in between {
+            self.trail_scores(&ends, &scores);
         }
+        let Some(index) = self.index.as_mut().filter(|i| i.is_there()) else { return };
         let asked = std::mem::take(&mut self.ws.answers.borrow_mut().asked);
         asked.into_iter().for_each(|t| index.send(Job::Ask(t)));
         if let Page::Node(k) = self.page
@@ -738,6 +754,7 @@ impl Aleph {
             self.apply_look(ctx);
         }
         self.tick_index(ctx);
+        self.tick_trail();
         self.tick_history(self.now);
         if self.unkept.is_some() {
             ctx.request_repaint_after(Duration::from_secs(31));

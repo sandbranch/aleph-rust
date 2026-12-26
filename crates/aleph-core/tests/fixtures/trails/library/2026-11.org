@@ -1,0 +1,441 @@
+#+title: 2026-11
+* Meeting 0 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000000
+:CREATED: [2026-10-23 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 1 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000001
+:CREATED: [2026-10-24 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 2 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000002
+:CREATED: [2026-10-25 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 3 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000003
+:CREATED: [2026-10-26 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 4 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000004
+:CREATED: [2026-10-27 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 5 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000005
+:CREATED: [2026-10-01 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 6 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000006
+:CREATED: [2026-10-02 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 7 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000007
+:CREATED: [2026-10-03 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 8 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000008
+:CREATED: [2026-10-04 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 9 on River survey  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000009
+:CREATED: [2026-10-05 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000006][Ada Reis]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000002][River survey]]
+* Meeting 10 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000010
+:CREATED: [2026-10-27 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000003][Piet Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000005][Tomas Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 11 on Crane repair  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000011
+:CREATED: [2026-10-01 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000009][Nils Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000005][Tomas Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000004][Crane repair]]
+* Meeting 12 on Winter regatta  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000012
+:CREATED: [2026-10-02 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000005][Tomas Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000004][Lena Reis]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000001][Winter regatta]]
+* Meeting 13 on Harbour map  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000013
+:CREATED: [2026-10-03 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000008][Vera Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000005][Harbour map]]
+* Meeting 14 on River survey  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000014
+:CREATED: [2026-10-04 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000010][Rosa Reis]]
+**** [[id:aa000000-0000-4000-a000-000000000005][Tomas Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000002][River survey]]
+* Meeting 15 on River survey  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000015
+:CREATED: [2026-10-05 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000002][River survey]]
+* Meeting 16 on Harbour map  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000016
+:CREATED: [2026-10-06 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000004][Lena Reis]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000005][Harbour map]]
+* Meeting 17 on New mooring  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000017
+:CREATED: [2026-10-07 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000003][New mooring]]
+* Meeting 18 on Boat shed  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000018
+:CREATED: [2026-10-08 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000009][Nils Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000008][Vera Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000000][Boat shed]]
+* Meeting 19 on New mooring  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000019
+:CREATED: [2026-10-09 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000003][Piet Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000003][New mooring]]
+* Meeting 20 on Harbour map  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000020
+:CREATED: [2026-10-04 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000009][Nils Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000005][Tomas Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000005][Harbour map]]
+* Meeting 21 on River survey  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000021
+:CREATED: [2026-10-05 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000007][Hugo Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000010][Rosa Reis]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000002][River survey]]
+* Meeting 22 on New mooring  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000022
+:CREATED: [2026-10-06 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000003][New mooring]]
+* Meeting 23 on Harbour map  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000023
+:CREATED: [2026-10-07 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000007][Hugo Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000005][Harbour map]]
+* Meeting 24 on River survey  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000024
+:CREATED: [2026-10-08 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000003][Piet Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000002][River survey]]
+* Meeting 25 on Harbour map  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000025
+:CREATED: [2026-10-09 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000009][Nils Brandt]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000005][Harbour map]]
+* Meeting 26 on Harbour map  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000026
+:CREATED: [2026-10-10 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000006][Ada Reis]]
+**** [[id:aa000000-0000-4000-a000-000000000001][Otto Holm]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000005][Harbour map]]
+* Meeting 27 on Winter regatta  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000027
+:CREATED: [2026-10-11 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000006][Ada Reis]]
+**** [[id:aa000000-0000-4000-a000-000000000005][Tomas Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000001][Winter regatta]]
+* Meeting 28 on Winter regatta  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000028
+:CREATED: [2026-10-12 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000000][Ines Holm]]
+**** [[id:aa000000-0000-4000-a000-000000000006][Ada Reis]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000001][Winter regatta]]
+* Meeting 29 on River survey  :meeting:
+:PROPERTIES:
+:ID: cc000000-0000-4000-a000-000000000029
+:CREATED: [2026-10-13 Thu 10:00]
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:ff000000-0000-4000-a000-000000000001][crew]]
+**** [[id:aa000000-0000-4000-a000-000000000002][Mara Varga]]
+**** [[id:aa000000-0000-4000-a000-000000000007][Hugo Varga]]
+*** [[id:ff000000-0000-4000-a000-000000000002][project]]
+**** [[id:bb000000-0000-4000-a000-000000000002][River survey]]

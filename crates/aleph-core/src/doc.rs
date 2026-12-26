@@ -461,7 +461,7 @@ impl Workspace {
         self.node(root).children.iter().map(|k| self.block(*k)).find(|b| b.content == tag)?.color.clone()
     }
 
-    pub(crate) fn newest_first(&self, keys: &mut [Key]) {
+    pub fn newest_first(&self, keys: &mut [Key]) {
         keys.sort_by_cached_key(|k| {
             let b = self.block(*k);
             std::cmp::Reverse(dates::created_order(b.created.as_deref(), b.id.as_deref()))

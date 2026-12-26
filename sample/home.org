@@ -114,3 +114,30 @@ A row that starts with ~=~ is worked out, and so is a name with ~=~ after it. Cl
 :ID: 01a3c000-0000-7000-a000-000000000008
 :CREATED: [2026-12-20 Sun 10:00]
 :END:
+* Boat restoration → The Harbour Table
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000101
+:KIND: trail
+:FROM: [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+:TO: [[id:01a1d4d0-8dc0-7000-a000-00000000000a][The Harbour Table]]
+:END:
+** from → [[id:01a283ec-6f40-7000-a000-00000000000e][Boat restoration]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000102
+:END:
+** mentioned in → [[id:01a26513-1880-7000-a000-00000000001c][Started on the Boat restoration with Tomás Reis]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000103
+:END:
+** mentions → [[id:01a1cfa9-4760-7000-a000-000000000009][Tomás Reis]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000104
+:END:
+** mentioned in → [[id:01a27476-9c20-7000-a000-00000000000b][Dinner with Lena Varga and Tomás Reis at The Harbour Table, then home]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000105
+:END:
+** mentions → [[id:01a1d4d0-8dc0-7000-a000-00000000000a][The Harbour Table]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000106
+:END:

@@ -23,6 +23,13 @@ fn main() {
     println!("{:<44}{:>9}", "headings", ws.len());
     time("search every node", 20, || search::find(&ws, "harbour ledger", 20));
     time("render every file as text", 5, || ws.texts());
+    let g = time("read what joins the nodes, for Connect", 5, || ws.trail_graph());
+    let ends: Vec<_> = g.edges.keys().copied().filter(|k| !g.closed.contains(k)).collect();
+    let (from, to) = (ends[..].iter().min().copied().expect("a node"), ends.iter().max().copied().expect("a node"));
+    time("  the ways between two nodes", 5, || g.find(from, to, &Default::default(), |k| ws.block(k).tags.clone()));
+    time("  what a node reaches", 5, || g.reachable(from));
+    let named = ws.library()[0];
+    time("unlinked mentions of a page", 5, || ws.unlinked(named));
     let mut h = Harness::builder().with_size([1200.0, 800.0]).build_eframe(|cc| Aleph::new(&cc.egui_ctx, ws, false));
     h.run_steps(5);
     time("a frame, the Notebook", 100, || h.step());

@@ -851,3 +851,31 @@ fn the_finder_opens_a_tags_page() {
         assert_eq!(a.page(), &Page::Tag("fruit".into()), "{typed}");
     }
 }
+
+#[test]
+fn a_node_is_connected_to_another_and_the_way_is_kept() {
+    let mut a = App::new();
+    let s = a.h.state_mut();
+    let of = |s: &Aleph, t: &str| s.rows.iter().find(|r| s.ws.title(r.node) == t).unwrap().node;
+    let (figs, quinces, apples) = (of(s, "Figs"), of(s, "Quinces"), of(s, "Apples"));
+    let [to_q, to_a] = [quinces, apples].map(|k| s.ws.link_to(k));
+    s.ws.set_text(figs, &format!("Figs go with {to_q}"));
+    s.ws.set_text(quinces, &format!("Quinces and {to_a}"));
+    s.done(None);
+    s.refresh();
+    a.at("Figs go with Quinces").run("Connect to…");
+    a.text("apples").press(K::Enter);
+    a.h.run_steps(3);
+    assert!(a.h.state().has_side() && matches!(a.page(), Page::Connect(f, t) if f == "f" && t == "a"), "{:?}", a.page());
+    let q = a.h.state().trail.as_ref().unwrap();
+    assert_eq!(q.paths.as_ref().unwrap()[0].stops, [figs, quinces, apples]);
+    a.click("Keep");
+    assert!(a.h.query_by_label("Kept: open it").is_some());
+    let text: String = a.h.state().ws.texts().into_values().collect();
+    assert!(text.contains(":KIND: trail\n:FROM: [[id:f][Figs go with Quinces]]\n:TO: [[id:a][Apples]]\n"), "{text}");
+    assert!(text.contains("** from → [[id:f]") && text.contains("** mentions → [[id:a][Apples]]"), "{text}");
+    a.click("Kept: open it").click("Answer again");
+    assert_eq!(a.h.state().trail.as_ref().unwrap().paths.as_ref().unwrap().len(), 1);
+    a.key(CTRL, K::Z);
+    assert!(!a.h.state().ws.texts().into_values().any(|t| t.contains(":KIND: trail")));
+}
