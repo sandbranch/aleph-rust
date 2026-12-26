@@ -102,3 +102,15 @@ A row that starts with ~=~ is worked out, and so is a name with ~=~ after it. Cl
 :KIND: search
 :QUERY: {"filter":{"kind":"meaning","text":"getting supplies from a shop","count":5}}
 :END:
+* [[id:01a3c000-0000-7000-a000-000000000006][The new sail · Lena Varga · 9 Jan]]
+* What links to Lena =REFS([[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]])
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000007
+:CREATED: [2026-12-20 Sun 10:00]
+:KIND: formula
+:END:
+* Tomás says lena varga knows a rigger
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000008
+:CREATED: [2026-12-20 Sun 10:00]
+:END:

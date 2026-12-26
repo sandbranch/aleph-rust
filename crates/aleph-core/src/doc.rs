@@ -87,6 +87,8 @@ pub struct Workspace {
     pub answers: std::cell::RefCell<crate::meaning::Answers>,
     pub(crate) computed: crate::formula::Computed,
     pub settings: crate::settings::Settings,
+    /// Whether a tag builds its rows' text.
+    pub(crate) builds: std::cell::Cell<bool>,
 }
 
 /// What a save did.
@@ -168,6 +170,7 @@ impl Workspace {
             left_out: vec![],
             answers: Default::default(),
             computed: Default::default(),
+            builds: Default::default(),
             settings: Default::default(),
         }
     }
@@ -458,7 +461,7 @@ impl Workspace {
         self.node(root).children.iter().map(|k| self.block(*k)).find(|b| b.content == tag)?.color.clone()
     }
 
-    fn newest_first(&self, keys: &mut [Key]) {
+    pub(crate) fn newest_first(&self, keys: &mut [Key]) {
         keys.sort_by_cached_key(|k| {
             let b = self.block(*k);
             std::cmp::Reverse(dates::created_order(b.created.as_deref(), b.id.as_deref()))
@@ -640,7 +643,7 @@ impl Workspace {
         }
     }
 
-    pub fn set_text(&mut self, key: Key, raw: &str) {
+    pub(crate) fn write_text(&mut self, key: Key, raw: &str) {
         let b = self.block(key).clone();
         if self.is_file(key) || b.content == raw {
             return;

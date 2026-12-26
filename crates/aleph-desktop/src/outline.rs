@@ -6,13 +6,16 @@ use crate::ask::{Act, Ask, kind_name, rules, say_rule};
 use crate::emoji::Label;
 use crate::text::{self, Look};
 use crate::theme::{self, SMALL};
+use aleph_core::built::Build as Built;
 use aleph_core::inline::Target;
 use aleph_core::org::Task;
 use aleph_core::fields::{Field, ValuesMode};
 use aleph_core::when::{Repeat, When};
 use aleph_core::view::{Layout, View};
-use aleph_core::{Key, Workspace, dates, inline};
+use aleph_core::line::Atom;
+use aleph_core::{Key, Workspace, dates, formula, inline};
 use chrono::{Datelike, NaiveDate};
+use eframe::egui::text::LayoutJob;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use eframe::egui::{self, Align2, CornerRadius, CursorIcon, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 
@@ -154,7 +157,26 @@ impl Build<'_> {
             self.search(node, uid, depth, above);
         }
         self.list(node, uid, depth, above);
+        self.items_of(node, uid, depth, above);
         above.pop();
+    }
+
+    /// The items of the list a formula comes to: its nodes as rows, its values as they read.
+    fn items_of(&mut self, node: Key, uid: u64, depth: usize, above: &mut Vec<Key>) {
+        const MOST: usize = 50;
+        let Some(list) = self.app.formula_list(node) else { return };
+        match &list.nodes {
+            Some(nodes) => {
+                for k in nodes.iter().take(MOST) {
+                    let row = self.line(*k, uid ^ 2, depth, true, &View::default());
+                    self.row(row, above);
+                }
+            }
+            None => self.out.extend(list.items.iter().take(MOST).map(|v| Item::Say(v.show(), depth))),
+        }
+        if list.items.len() > MOST {
+            self.out.push(Item::Say(format!("And {} more.", list.items.len() - MOST), depth));
+        }
     }
 
     /// What a search node finds, as its view has it.
@@ -187,6 +209,25 @@ impl Build<'_> {
         if !keys.is_empty() {
             self.out.push(Item::Heading(name.to_string()));
             self.flat(keys, 3);
+        }
+    }
+
+    /// What names the node of a page: by a field, in a text, or with no link yet.
+    fn referring(&mut self, key: Key) {
+        let (named, mentions) = self.ws.referring(key);
+        for (name, keys) in named {
+            self.found(&name, keys);
+        }
+        self.found("Mentions", mentions);
+        let unlinked = self.app.unlinked(key);
+        if unlinked.is_empty() {
+            return;
+        }
+        self.out.push(Item::Heading("Unlinked mentions".into()));
+        for k in unlinked.into_iter().take(50) {
+            let row = self.line(k, 5, 0, true, &View::default());
+            self.row(row, &mut vec![]);
+            self.out.push(Item::Chips(vec![("Link".into(), Act::LinkMention(k, key))]));
         }
     }
 
@@ -243,13 +284,21 @@ impl Build<'_> {
                 (extends, Act::Ask(Ask::TagExtends(tag.into()))),
                 (if tasks { "Makes tasks" } else { "Makes no tasks" }.into(), Act::TagTask(tag.into())),
                 ("Template".into(), Act::Template(tag.into())),
+                (if ws.setting(k, "TEXT_BY").as_deref() == Some("formula") { "Text: by a formula" } else { "Text: as typed" }.into(), Act::TagText(tag.into())),
                 ("Rename…".into(), Act::Ask(Ask::TagName(tag.into()))),
+                ("Replace…".into(), Act::Ask(Ask::TagInstead(tag.into()))),
                 ("View…".into(), Act::Ask(Ask::View(k))),
             ]));
             let own = ws.own_tag_fields(tag);
             let mut chips: Vec<(String, Act)> = ws.tag_fields(tag).into_iter().filter_map(|id| Some((id.clone(), ws.definition(&id)?))).map(|(id, d)| (if own.contains(&id) { d.name } else { format!("{} (from what it extends)", d.name) }, Act::Node(d.key))).collect();
             chips.push(("+ Field".into(), Act::Ask(Ask::TagField(tag.into()))));
             self.out.push(Item::Chips(chips));
+            if ws.setting(k, "TEXT_BY").as_deref() == Some("formula")
+                && let Some(f) = ws.tag_formula(k)
+            {
+                let row = self.line(f, 6, 0, false, &View::default());
+                self.row(row, &mut vec![]);
+            }
         }
         let mut all: Vec<Key> = ws.extended_by(tag).iter().flat_map(|t| ws.tagged(t)).collect();
         all.sort();
@@ -284,10 +333,11 @@ impl Build<'_> {
             self.search(key, up, 0, &mut vec![key]);
         }
         self.list(key, up, 0, &mut vec![key]);
+        self.items_of(key, up, 0, &mut vec![key]);
         if ws.view(key).layout != Layout::Tabs || ws.rows(key).next().is_none() {
             self.out.push(Item::Add(Some(key), up, 0));
         }
-        self.found("Mentions", ws.mentions(key));
+        self.referring(key);
         // What is near is known of the nodes as they are now.
         if let Some(near) = ws.id(key).filter(|_| !self.app.looking).and_then(|id| self.app.near.get(id)) {
             self.found("Related", ws.related(key, near));
@@ -310,7 +360,7 @@ pub fn items(app: &Aleph) -> Vec<Item> {
             }
             b.out.push(Item::Add(day, up, 0));
             if let Some(k) = day {
-                b.found("Mentions", ws.mentions(k));
+                b.referring(k);
             }
         }
         Page::Calendar => {
@@ -961,10 +1011,22 @@ impl Aleph {
                 tag_x = end;
             }
         }
+        if let Some(Built::Failed(f)) = self.ws.build_of(row.node) {
+            let g = ui.painter().layout(format!("{} {}", f.code(), f.words()), FontId::proportional(13.0), t.muted, room);
+            let h = g.size().y;
+            ui.painter().galley(pos2(text_x, y), g, t.muted);
+            y += h + 3.0;
+        }
         if self.is_formula(row.node) {
             let editing = self.is_editing(row.uid, Part::Text);
             let wrong = self.ws.formula_error(row.node);
             let said = match wrong {
+                _ if self.ws.is_for_nodes(row.node) => Some(match self.ws.build_shown(row.node) {
+                    Some(Built::Text { raw, .. }) => format!("= {}", inline::plain(&raw)),
+                    Some(Built::Failed(f)) => format!("{} {}", f.code(), f.words()),
+                    None if self.ws.is_tag_formula(row.node) => "This builds the text of each node with the tag. THIS is what was typed.".into(),
+                    None => "Worked out for each node that has the property.".into(),
+                }),
                 Some(w) => Some(w.to_string()),
                 None if editing => Some(format!("= {}", self.ws.value_of(row.node).show())),
                 None => None,
@@ -1171,7 +1233,29 @@ impl Aleph {
         let id = Id::new("editor");
         let language = self.edit.as_ref().and_then(|e| self.language(e.row.node)).filter(|_| look.mono);
         let Some(e) = &self.edit else { return Vec2::ZERO };
+        // What its tag's formula puts beside the typed text stands there, faint, while it fits.
+        let beside = if e.part == Part::Note { None } else { self.ws.build_of(e.row.node) };
+        let (left, right) = match beside {
+            Some(Built::Text { around: Some((a, b)), .. }) => (a, b),
+            Some(Built::Text { around: None, raw, .. }) => (String::new(), format!("   = {}", aleph_core::inline::plain(&raw))),
+            _ => Default::default(),
+        };
+        let lay = |s: &str| ui.painter().layout_no_wrap(s.to_string(), look.font(), t.faint);
+        let (before, after) = (lay(&left), lay(&right));
+        let origin = at;
+        let shift = if before.size().x < width / 2.0 { before.size().x } else { 0.0 };
+        let (at, width) = (at + vec2(shift, 0.0), width - shift);
         let laid = text::write(ui, &t, &e.line, &e.preedit, look, width, language.as_deref(), &|id| self.link_names(id));
+        if shift > 0.0 {
+            ui.painter().galley(origin, before, t.faint);
+        }
+        let end = laid.caret(e.line.len(), false);
+        // What follows the words, their tags, stands after all of it.
+        let mut wide = laid.galley.size().x;
+        if end.right() + after.size().x <= width {
+            wide = wide.max(end.right() + after.size().x);
+            ui.painter().galley(at + vec2(end.right() + 1.0, end.center().y - after.size().y / 2.0), after, t.faint);
+        }
         let Some(e) = &mut self.edit else { return Vec2::ZERO };
         if r_secondary(ui, Rect::from_min_size(at, vec2(width, laid.galley.size().y))) && e.part == Part::Text {
             let p = ui.input(|i| i.pointer.interact_pos());
@@ -1262,11 +1346,39 @@ impl Aleph {
             acts.in_editor |= ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| rect.contains(p));
             acts.style = pressed;
         }
-        size
+        vec2(shift + wide, size.y)
+    }
+
+    /// Over a formula being written: the function the caret is in, and what goes there.
+    fn signature(&self, ui: &Ui) {
+        let (Some(e), Some(at)) = (&self.edit, self.caret_at) else { return };
+        if e.part == Part::Note || !self.is_formula(e.row.node) {
+            return;
+        }
+        let before: String = e.line.atoms()[..e.line.caret].iter().map(|a| if let Atom::Char(c, _) = a { *c } else { '\u{fffc}' }).collect();
+        let Some((name, i)) = formula::parse::call_at(&before) else { return };
+        let Some(s) = formula::functions::signature(&name) else { return };
+        let t = &self.theme;
+        let now = formula::functions::argument(s, i).map(|a| a.name);
+        let mut job = LayoutJob::default();
+        let mut put = |text: &str, on: bool| {
+            let font = if on { theme::semibold(12.5) } else { FontId::proportional(12.5) };
+            job.append(text, 0.0, egui::TextFormat::simple(font, if on { t.ink } else { t.muted }));
+        };
+        put(&format!("{name}("), false);
+        for (n, a) in s.args.iter().enumerate() {
+            put(if n > 0 { "; " } else { "" }, false);
+            put(a.name, now == Some(a.name));
+        }
+        put(if s.args.iter().any(|a| a.repeat) { "; …)" } else { ")" }, false);
+        egui::Area::new(Id::new("signature")).fixed_pos(at - vec2(0.0, 26.0)).pivot(Align2::LEFT_BOTTOM).order(egui::Order::Foreground).interactable(false).show(ui.ctx(), |ui| {
+            crate::chrome::card(t).show(ui, |ui| ui.label(job));
+        });
     }
 
     /// The list `@` and `#` open under the caret.
     pub fn offer_list(&mut self, ui: &Ui) {
+        self.signature(ui);
         let Some((from, list)) = self.offers() else { return };
         let Some(at) = self.caret_at else { return };
         let t = self.theme.clone();
@@ -1283,6 +1395,11 @@ impl Aleph {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (i, offer) in list.iter().enumerate() {
                     let (name, hint) = match offer {
+                        Offer::Node(k) if self.edit.as_ref().is_some_and(|e| self.is_formula(e.row.node)) => {
+                            let (name, value) = (self.named(*k), self.ws.value_of(*k).show());
+                            let hint = if value == self.ws.title(*k) { String::new() } else { value };
+                            (name, hint)
+                        }
                         Offer::Node(k) => (self.named(*k), self.ws.node(*k).parent.map_or(String::new(), |p| self.crumb(p))),
                         Offer::Day(d) => (dates::day_label(*d), "Day".into()),
                         Offer::NewPage(name) => (format!("New node “{name}”"), String::new()),

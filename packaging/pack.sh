@@ -14,7 +14,7 @@ licenses() {
   cp crates/aleph-desktop/assets/fonts/*-OFL.txt crates/aleph-desktop/assets/fonts/*-LICENSE.md "$1/fonts"
   cargo about generate -c packaging/about.toml packaging/about.hbs -m crates/aleph-desktop/Cargo.toml > "$1/THIRD-PARTY-RUST.txt"
   for f in LICENSE ThirdPartyNotices.txt; do
-    curl -fsSL --retry 3 "https://raw.githubusercontent.com/microsoft/onnxruntime/$onnx/$f"; echo
+    curl -fsSL --retry 8 --retry-all-errors "https://raw.githubusercontent.com/microsoft/onnxruntime/$onnx/$f"; echo
   done > "$1/THIRD-PARTY-ONNXRUNTIME.txt"
 }
 

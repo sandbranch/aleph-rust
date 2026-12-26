@@ -51,7 +51,7 @@ pub fn created_order(created: Option<&str>, id: Option<&str>) -> String {
 /// `2026-10-02 14:00`, or a day alone for its first moment.
 pub fn read_moment(text: &str) -> Option<NaiveDateTime> {
     let t = text.trim();
-    NaiveDateTime::parse_from_str(t, "%Y-%m-%d %H:%M").ok().or_else(|| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok()?.and_hms_opt(0, 0, 0))
+    ["%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"].iter().find_map(|f| NaiveDateTime::parse_from_str(t, f).ok()).or_else(|| NaiveDate::parse_from_str(t, "%Y-%m-%d").ok()?.and_hms_opt(0, 0, 0))
 }
 
 /// One `<2026-10-02 Fri 14:00-15:30>`: its first and last points, `2026-10-02T14:00`,

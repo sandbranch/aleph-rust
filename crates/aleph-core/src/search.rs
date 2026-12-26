@@ -92,6 +92,11 @@ pub fn is_listed(ws: &Workspace, key: Key) -> bool {
     !matches!(ws.path_of(parent), Some("tags.org" | "properties.org")) && dates::read_day(&n.block.content).is_none()
 }
 
+/// Whether a node is a day of the Calendar.
+pub(crate) fn is_day(ws: &Workspace, key: Key) -> bool {
+    dates::read_day(&ws.block(key).content).is_some()
+}
+
 /// The nodes whose text or note holds every word of `text`, the best first.
 pub fn find(ws: &Workspace, text: &str, limit: usize) -> Vec<Key> {
     let query = fold(text.trim());

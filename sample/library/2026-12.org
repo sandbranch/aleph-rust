@@ -103,3 +103,18 @@ A list grouped by one property and sorted by another, which a formula works out 
 :ID: 01a2c000-0000-7000-a000-000000000043
 :MADE_AT: [[id:01a2c000-0000-7000-a000-000000000042][Porto]]
 :END:
+* The new sail · Lena Varga · 9 Jan  :meeting:
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000006
+:CREATED: [2026-12-20 Sun 10:00]
+:TEXT: The new sail
+:BUILT: 23988656
+:END:
+** Properties
+:PROPERTIES:
+:KIND: properties
+:END:
+*** [[id:01a3c000-0000-7000-a000-000000000001][with]]
+**** [[id:01a1ca82-0100-7000-a000-000000000008][Lena Varga]]
+*** [[id:01a3c000-0000-7000-a000-000000000002][on]]
+**** <2027-01-09 Sat>

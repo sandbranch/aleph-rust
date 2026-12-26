@@ -1,0 +1,2513 @@
+[
+ {
+  "formula": "=TEXTJOIN(\" / \"; TRUE; THIS; TEXTJOIN(\" · \"; TRUE; TEXTJOIN(\", \"; TRUE; [@[[id:people][people]]]); TEXT([@[[id:when][when]]]; \"d mmm\")))",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =TEXTJOIN(\" / \"; TRUE; THIS; TEXTJOIN(\" · \"; TRUE; TEXTJOIN(\", \"; TRUE; [@[[id:people][people]]]); TEXT([@[[id:when][when]]]; \"d mmm\")))\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Kickoff / Ada Brook, Ben Ortiz · 16 Oct",
+    "place": "around",
+    "before": "",
+    "after": " / Ada Brook, Ben Ortiz · 16 Oct"
+   },
+   "marks": {
+    "content": "Meet Ada now",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "2026 / 2 Jan",
+    "place": "around",
+    "before": "",
+    "after": " / 2 Jan"
+   },
+   "empty": {
+    "content": "Ada Brook",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "error": "#REF!"
+   },
+   "two": {
+    "error": "#REF!"
+   },
+   "leads": {
+    "content": "Leads / Kickoff / Ada Brook, Ben Ortiz · 16 Oct",
+    "place": "around",
+    "before": "",
+    "after": " / Kickoff / Ada Brook, Ben Ortiz · 16 Oct"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "Named",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff / Ada Brook, Ben Ortiz · 16 Oct  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 2633e7c3"
+   ],
+   "marks": [
+    "*** Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 58fe75d6"
+   ],
+   "number": [
+    "*** 2026 / 2 Jan  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 6eb3100d"
+   ],
+   "empty": [
+    "*** Ada Brook  :meeting:",
+    ":TEXT:",
+    ":BUILT: 868d8b6c"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads / Kickoff / Ada Brook, Ben Ortiz · 16 Oct  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 851726a1"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Kickoff",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "Meet Ada now",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "2026",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "One",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "Two",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "Leads",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "Named",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 58fe75d6"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS & \" / \" & THIS",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS & \" / \" & THIS\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Kickoff / Kickoff",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "Meet Ada now / Meet Ada now",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "2026 / 2026",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": " / ",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "One / One",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "Two / Two",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "Leads / Leads",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "Named / Named",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff / Kickoff  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 45fdb576"
+   ],
+   "marks": [
+    "*** Meet Ada now / Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 6d549626"
+   ],
+   "number": [
+    "*** 2026 / 2026  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 1ddbe78c"
+   ],
+   "empty": [
+    "*** /  :meeting:",
+    ":TEXT:",
+    ":BUILT: a2c59af0"
+   ],
+   "one": [
+    "*** One / One  :meeting:",
+    ":TEXT: One",
+    ":BUILT: a2bae55a"
+   ],
+   "two": [
+    "*** Two / Two  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: d26208be"
+   ],
+   "leads": [
+    "*** Leads / Leads  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: a8f8d972"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named / Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 6c5412a6"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=\"Meet: \" & THIS",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"Meet: \" & THIS\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Meet: Kickoff",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "marks": {
+    "content": "Meet: Meet Ada now",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "number": {
+    "content": "Meet: 2026",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "empty": {
+    "content": "Meet: ",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "one": {
+    "content": "Meet: One",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "two": {
+    "content": "Meet: Two",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "leads": {
+    "content": "Meet: Leads",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "Meet: Named",
+    "place": "around",
+    "before": "Meet: ",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Meet: Kickoff  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: cc68cbc7"
+   ],
+   "marks": [
+    "*** Meet: Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: f49df46f"
+   ],
+   "number": [
+    "*** Meet: 2026  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 7cc6b0b6"
+   ],
+   "empty": [
+    "*** Meet:  :meeting:",
+    ":TEXT:",
+    ":BUILT: a55d10a4"
+   ],
+   "one": [
+    "*** Meet: One  :meeting:",
+    ":TEXT: One",
+    ":BUILT: 186f2db0"
+   ],
+   "two": [
+    "*** Meet: Two  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: f0fbfce6"
+   ],
+   "leads": [
+    "*** Meet: Leads  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: c80295ab"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Meet: Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 709e2879"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=UPPER(THIS)",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =UPPER(THIS)\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "KICKOFF",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "MEET ADA NOW",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "2026",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "",
+    "place": "around",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "ONE",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "TWO",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "LEADS",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "NAMED",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** KICKOFF  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: b4aad6cc"
+   ],
+   "marks": [
+    "*** MEET ADA NOW  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 464ed816"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** ONE  :meeting:",
+    ":TEXT: One",
+    ":BUILT: fd01310f"
+   ],
+   "two": [
+    "*** TWO  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: 405fa049"
+   ],
+   "leads": [
+    "*** LEADS  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 5b6f04f4"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** NAMED  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 9da7d846"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=IF(LEN(THIS) > 5; THIS; \"short\")",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =IF(LEN(THIS) > 5; THIS; \"short\")\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Kickoff",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "Meet Ada now",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "short",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "short",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "short",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "short",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "short",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "short",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 58fe75d6"
+   ],
+   "number": [
+    "*** short  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: ba226bd5"
+   ],
+   "empty": [
+    "*** short  :meeting:",
+    ":TEXT:",
+    ":BUILT: ba226bd5"
+   ],
+   "one": [
+    "*** short  :meeting:",
+    ":TEXT: One",
+    ":BUILT: ba226bd5"
+   ],
+   "two": [
+    "*** short  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: ba226bd5"
+   ],
+   "leads": [
+    "*** short  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: ba226bd5"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** short  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: ba226bd5"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=TEXT([@[[id:when][when]]]; \"d mmm\")",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =TEXT([@[[id:when][when]]]; \"d mmm\")\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "16 Oct",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "2 Jan",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** 16 Oct  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: eec25390"
+   ],
+   "marks": [
+    "***   :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 811c9dc5"
+   ],
+   "number": [
+    "*** 2 Jan  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: dbfe4f3c"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "***   :meeting:",
+    ":TEXT: One",
+    ":BUILT: 811c9dc5"
+   ],
+   "two": [
+    "***   :meeting:",
+    ":TEXT: Two",
+    ":BUILT: 811c9dc5"
+   ],
+   "leads": [
+    "***   :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 811c9dc5"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "***   :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 811c9dc5"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=1/0",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =1/0\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#DIV/0!"
+   },
+   "marks": {
+    "error": "#DIV/0!"
+   },
+   "number": {
+    "error": "#DIV/0!"
+   },
+   "empty": {
+    "error": "#DIV/0!"
+   },
+   "one": {
+    "error": "#DIV/0!"
+   },
+   "two": {
+    "error": "#DIV/0!"
+   },
+   "leads": {
+    "error": "#DIV/0!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#DIV/0!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=(",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =(\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#ERROR!"
+   },
+   "marks": {
+    "error": "#ERROR!"
+   },
+   "number": {
+    "error": "#ERROR!"
+   },
+   "empty": {
+    "error": "#ERROR!"
+   },
+   "one": {
+    "error": "#ERROR!"
+   },
+   "two": {
+    "error": "#ERROR!"
+   },
+   "leads": {
+    "error": "#ERROR!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#ERROR!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS & PARENT",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS & PARENT\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#VALUE!"
+   },
+   "marks": {
+    "error": "#VALUE!"
+   },
+   "number": {
+    "error": "#VALUE!"
+   },
+   "empty": {
+    "error": "#VALUE!"
+   },
+   "one": {
+    "error": "#VALUE!"
+   },
+   "two": {
+    "error": "#VALUE!"
+   },
+   "leads": {
+    "error": "#VALUE!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#VALUE!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS & TODAY()",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS & TODAY()\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#VALUE!"
+   },
+   "marks": {
+    "error": "#VALUE!"
+   },
+   "number": {
+    "error": "#VALUE!"
+   },
+   "empty": {
+    "error": "#VALUE!"
+   },
+   "one": {
+    "error": "#VALUE!"
+   },
+   "two": {
+    "error": "#VALUE!"
+   },
+   "leads": {
+    "error": "#VALUE!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#VALUE!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS & [@[[id:total][total]]]",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS & [@[[id:total][total]]]\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#VALUE!"
+   },
+   "marks": {
+    "error": "#VALUE!"
+   },
+   "number": {
+    "error": "#VALUE!"
+   },
+   "empty": {
+    "error": "#VALUE!"
+   },
+   "one": {
+    "error": "#VALUE!"
+   },
+   "two": {
+    "error": "#VALUE!"
+   },
+   "leads": {
+    "error": "#VALUE!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#VALUE!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=TEXT([@[[id:made][made]]]; \"d mmm\")",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =TEXT([@[[id:made][made]]]; \"d mmm\")\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#VALUE!"
+   },
+   "marks": {
+    "error": "#VALUE!"
+   },
+   "number": {
+    "error": "#VALUE!"
+   },
+   "empty": {
+    "error": "#VALUE!"
+   },
+   "one": {
+    "error": "#VALUE!"
+   },
+   "two": {
+    "error": "#VALUE!"
+   },
+   "leads": {
+    "error": "#VALUE!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#VALUE!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=LET(x;THIS;x&\" \"&TEXTJOIN(\", \";TRUE;x[[[id:people][people]]]))",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =LET(x;THIS;x&\" \"&TEXTJOIN(\", \";TRUE;x[[[id:people][people]]]))\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Kickoff Ada Brook, Ben Ortiz",
+    "place": "around",
+    "before": "",
+    "after": " Ada Brook, Ben Ortiz"
+   },
+   "marks": {
+    "content": "Meet Ada now ",
+    "place": "around",
+    "before": "",
+    "after": " "
+   },
+   "number": {
+    "content": "2026 ",
+    "place": "around",
+    "before": "",
+    "after": " "
+   },
+   "empty": {
+    "content": " Ada Brook",
+    "place": "around",
+    "before": "",
+    "after": " Ada Brook"
+   },
+   "one": {
+    "error": "#REF!"
+   },
+   "two": {
+    "error": "#REF!"
+   },
+   "leads": {
+    "content": "Leads Kickoff Ada Brook, Ben Ortiz",
+    "place": "around",
+    "before": "",
+    "after": " Kickoff Ada Brook, Ben Ortiz"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "Named ",
+    "place": "around",
+    "before": "",
+    "after": " "
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff Ada Brook, Ben Ortiz  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 73d47b8c"
+   ],
+   "marks": [
+    "*** Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 58fe75d6"
+   ],
+   "number": [
+    "*** 2026  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 40293d93"
+   ],
+   "empty": [
+    "*** Ada Brook  :meeting:",
+    ":TEXT:",
+    ":BUILT: e2d5720e"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads Kickoff Ada Brook, Ben Ortiz  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 5b6dba95"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 6055a346"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=TEXTJOIN(\", \"; TRUE; [@[[id:people][people]]])",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =TEXTJOIN(\", \"; TRUE; [@[[id:people][people]]])\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "Ada Brook, Ben Ortiz",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "Ada Brook",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "error": "#REF!"
+   },
+   "two": {
+    "error": "#REF!"
+   },
+   "leads": {
+    "content": "Ada Brook, Ben Ortiz",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Ada Brook, Ben Ortiz  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: fb108405"
+   ],
+   "marks": [
+    "***   :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 811c9dc5"
+   ],
+   "number": [
+    "***   :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 811c9dc5"
+   ],
+   "empty": [
+    "*** Ada Brook  :meeting:",
+    ":TEXT:",
+    ":BUILT: 868d8b6c"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Ada Brook, Ben Ortiz  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: fb108405"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "***   :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 811c9dc5"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=LEN(THIS)",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =LEN(THIS)\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "7",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "12",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "4",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "0",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "3",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "3",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "5",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "5",
+    "place": "alone",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** 7  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 320ca3f6"
+   ],
+   "marks": [
+    "*** 12  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 1deb2d6a"
+   ],
+   "number": [
+    "*** 4  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 310ca263"
+   ],
+   "empty": [
+    "*** 0  :meeting:",
+    ":TEXT:",
+    ":BUILT: 350ca8af"
+   ],
+   "one": [
+    "*** 3  :meeting:",
+    ":TEXT: One",
+    ":BUILT: 360caa42"
+   ],
+   "two": [
+    "*** 3  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: 360caa42"
+   ],
+   "leads": [
+    "*** 5  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 300ca0d0"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** 5  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 300ca0d0"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=\"*a* [[id:ada][Ada]] /b/\"",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"*a* [[id:ada][Ada]] /b/\"\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "*​a* [⁠[id:ada][Ada]] /​b/",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 691a2b85"
+   ],
+   "marks": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 691a2b85"
+   ],
+   "number": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 691a2b85"
+   ],
+   "empty": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT:",
+    ":BUILT: 691a2b85"
+   ],
+   "one": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT: One",
+    ":BUILT: 691a2b85"
+   ],
+   "two": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: 691a2b85"
+   ],
+   "leads": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 691a2b85"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** *​a* [⁠[id:ada][Ada]] /​b/  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 691a2b85"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS & [[id:ada][Ada]]",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS & [[id:ada][Ada]]\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#VALUE!"
+   },
+   "marks": {
+    "error": "#VALUE!"
+   },
+   "number": {
+    "error": "#VALUE!"
+   },
+   "empty": {
+    "error": "#VALUE!"
+   },
+   "one": {
+    "error": "#VALUE!"
+   },
+   "two": {
+    "error": "#VALUE!"
+   },
+   "leads": {
+    "error": "#VALUE!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#VALUE!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=[@[[id:count][count]]] & \" × \" & THIS",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =[@[[id:count][count]]] & \" × \" & THIS\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "3 × Kickoff",
+    "place": "around",
+    "before": "3 × ",
+    "after": ""
+   },
+   "marks": {
+    "content": " × Meet Ada now",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "number": {
+    "content": " × 2026",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "empty": {
+    "content": " × ",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "one": {
+    "content": " × One",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "two": {
+    "content": " × Two",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "leads": {
+    "content": " × Leads",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": " × Named",
+    "place": "around",
+    "before": " × ",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** 3 × Kickoff  :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 8cfbceb0"
+   ],
+   "marks": [
+    "*** × Meet Ada now  :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 0a30efeb"
+   ],
+   "number": [
+    "*** × 2026  :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: c3ba390a"
+   ],
+   "empty": [
+    "*** ×  :meeting:",
+    ":TEXT:",
+    ":BUILT: fac62578"
+   ],
+   "one": [
+    "*** × One  :meeting:",
+    ":TEXT: One",
+    ":BUILT: 16ff0abc"
+   ],
+   "two": [
+    "*** × Two  :meeting:",
+    ":TEXT: Two",
+    ":BUILT: 0fb31bc2"
+   ],
+   "leads": [
+    "*** × Leads  :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: ca698547"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** × Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: e66cf1fd"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=\"\"",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"\"\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "marks": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "number": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "empty": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "one": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "two": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "leads": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "content": "",
+    "place": "none",
+    "before": "",
+    "after": ""
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "***   :meeting:",
+    ":TEXT: Kickoff",
+    ":BUILT: 811c9dc5"
+   ],
+   "marks": [
+    "***   :meeting:",
+    ":TEXT: Meet [[id:ada][Ada]] *now*",
+    ":BUILT: 811c9dc5"
+   ],
+   "number": [
+    "***   :meeting:",
+    ":TEXT: 2026",
+    ":BUILT: 811c9dc5"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "***   :meeting:",
+    ":TEXT: One",
+    ":BUILT: 811c9dc5"
+   ],
+   "two": [
+    "***   :meeting:",
+    ":TEXT: Two",
+    ":BUILT: 811c9dc5"
+   ],
+   "leads": [
+    "***   :meeting:",
+    ":TEXT: Leads",
+    ":BUILT: 811c9dc5"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "***   :alpha:meeting:",
+    ":TEXT_BY: #meeting",
+    ":TEXT: Named",
+    ":BUILT: 811c9dc5"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS&CHAR(10)&\"two\"",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS&CHAR(10)&\"two\"\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#NAME?"
+   },
+   "marks": {
+    "error": "#NAME?"
+   },
+   "number": {
+    "error": "#NAME?"
+   },
+   "empty": {
+    "error": "#NAME?"
+   },
+   "one": {
+    "error": "#NAME?"
+   },
+   "two": {
+    "error": "#NAME?"
+   },
+   "leads": {
+    "error": "#NAME?"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#NAME?"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=THIS & \" \" & [@[[id:gone][gone]]]",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =THIS & \" \" & [@[[id:gone][gone]]]\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#REF!"
+   },
+   "marks": {
+    "error": "#REF!"
+   },
+   "number": {
+    "error": "#REF!"
+   },
+   "empty": {
+    "error": "#REF!"
+   },
+   "one": {
+    "error": "#REF!"
+   },
+   "two": {
+    "error": "#REF!"
+   },
+   "leads": {
+    "error": "#REF!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#REF!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ },
+ {
+  "formula": "=COUNT(CHILDREN)",
+  "text": "* Root\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Home\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000008\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ada Brook\n:PROPERTIES:\n:ID: ada\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Ben *Ortiz*\n:PROPERTIES:\n:ID: ben\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Kickoff  :meeting:\n:PROPERTIES:\n:ID: kickoff\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]] [[id:ben][Ben Ortiz]]\n:when: <2026-10-16 Fri>\n:count: 3\n:END:\n*** Meet [[id:ada][Ada]] *now*  :meeting:\n:PROPERTIES:\n:ID: marks\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** 2026  :meeting:\n:PROPERTIES:\n:ID: number\n:CREATED: [2026-10-16 Fri 09:00]\n:when: <2026-01-02 Fri 14:00>\n:END:\n***   :meeting:\n:PROPERTIES:\n:ID: empty\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:ada][Ada Brook]]\n:END:\n*** One  :meeting:\n:PROPERTIES:\n:ID: one\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:two][Two]]\n:END:\n*** Two  :meeting:\n:PROPERTIES:\n:ID: two\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:one][One]]\n:END:\n*** Leads  :meeting:\n:PROPERTIES:\n:ID: leads\n:CREATED: [2026-10-16 Fri 09:00]\n:people: [[id:kickoff][Kickoff]]\n:END:\n*** By hand  :meeting:\n:PROPERTIES:\n:ID: hand\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT: Hand\n:BUILT: 00000000\n:END:\n*** Stopped  :meeting:\n:PROPERTIES:\n:ID: stopped\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: typed\n:TEXT: Stop\n:END:\n*** Both  :meeting:alpha:\n:PROPERTIES:\n:ID: both\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** Named  :alpha:meeting:\n:PROPERTIES:\n:ID: named\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: #meeting\n:END:\n*** Plain  :below:\n:PROPERTIES:\n:ID: below\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n** Tags\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000004\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** meeting\n:PROPERTIES:\n:ID: meeting\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =COUNT(CHILDREN)\n:PROPERTIES:\n:ID: made-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** alpha\n:PROPERTIES:\n:ID: alpha\n:CREATED: [2026-10-16 Fri 09:00]\n:TEXT_BY: formula\n:END:\n**** =\"A \" & THIS\n:PROPERTIES:\n:ID: alpha-formula\n:CREATED: [2026-10-16 Fri 09:00]\n:KIND: formula\n:END:\n*** below\n:PROPERTIES:\n:ID: below-tag\n:CREATED: [2026-10-16 Fri 09:00]\n:EXTENDS: meeting\n:END:\n** Properties\n:PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000005\n:CREATED: [2026-10-16 Fri 09:00]\n:END:\n*** people\n:PROPERTIES:\n:ID: people\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: free\n:MULTI: true\n:VALUES: nodes\n:END:\n*** when\n:PROPERTIES:\n:ID: when\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:END:\n*** count\n:PROPERTIES:\n:ID: count\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:END:\n*** total\n:PROPERTIES:\n:ID: total\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: number\n:MULTI: false\n:SET_BY: formula\n:END:\n*** made\n:PROPERTIES:\n:ID: made\n:CREATED: [2026-10-16 Fri 09:00]\n:TYPE: date\n:MULTI: false\n:SET_BY: created\n:END:\n",
+  "built": {
+   "ada": null,
+   "kickoff": {
+    "error": "#VALUE!"
+   },
+   "marks": {
+    "error": "#VALUE!"
+   },
+   "number": {
+    "error": "#VALUE!"
+   },
+   "empty": {
+    "error": "#VALUE!"
+   },
+   "one": {
+    "error": "#VALUE!"
+   },
+   "two": {
+    "error": "#VALUE!"
+   },
+   "leads": {
+    "error": "#VALUE!"
+   },
+   "hand": null,
+   "stopped": null,
+   "both": {
+    "content": "A Both",
+    "place": "around",
+    "before": "A ",
+    "after": ""
+   },
+   "named": {
+    "error": "#VALUE!"
+   },
+   "below": null
+  },
+  "kept": {
+   "ada": [
+    "*** Ada Brook"
+   ],
+   "kickoff": [
+    "*** Kickoff  :meeting:"
+   ],
+   "marks": [
+    "*** Meet [[id:ada][Ada]] *now*  :meeting:"
+   ],
+   "number": [
+    "*** 2026  :meeting:"
+   ],
+   "empty": [
+    "***   :meeting:"
+   ],
+   "one": [
+    "*** One  :meeting:"
+   ],
+   "two": [
+    "*** Two  :meeting:"
+   ],
+   "leads": [
+    "*** Leads  :meeting:"
+   ],
+   "hand": [
+    "*** By hand  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Hand"
+   ],
+   "stopped": [
+    "*** Stopped  :meeting:",
+    ":TEXT_BY: typed",
+    ":TEXT: Stop"
+   ],
+   "both": [
+    "*** A Both  :alpha:meeting:",
+    ":TEXT_BY: #alpha",
+    ":TEXT: Both",
+    ":BUILT: 9de41b93"
+   ],
+   "named": [
+    "*** Named  :alpha:meeting:",
+    ":TEXT_BY: #meeting"
+   ],
+   "below": [
+    "*** Plain  :below:"
+   ]
+  }
+ }
+]

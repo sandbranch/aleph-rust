@@ -170,6 +170,10 @@ impl Workspace {
         let b = self.block(key);
         let say = |a: &Arg| inline::escape_label(&a.show());
         if b.kind.as_deref() == Some("formula") {
+            // One worked out for other nodes has no value here: it reads as it is written.
+            if self.is_for_nodes(key) {
+                return Cow::Borrowed(&b.content);
+            }
             let value = say(&self.value_of(key));
             return Cow::Owned(match parse::split(&b.content) {
                 Some((Some(name), _)) => format!("{name} = {value}"),
@@ -201,6 +205,9 @@ impl Workspace {
 
     /// What is wrong with a formula's row, in words.
     pub fn formula_error(&self, key: Key) -> Option<&'static str> {
+        if self.is_tag_formula(key) {
+            return None;
+        }
         match self.value_of(key) {
             Arg::One { value: Value::Fail(f), .. } => Some(f.words()),
             _ => None,

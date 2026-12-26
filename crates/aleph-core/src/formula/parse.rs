@@ -117,6 +117,34 @@ pub fn split(s: &str) -> Option<(Option<String>, usize)> {
     None
 }
 
+/// The function whose parentheses `before` ends in, and which argument is next. A link is one sign in it.
+pub fn call_at(before: &str) -> Option<(String, usize)> {
+    let mut open: Vec<(Option<String>, usize)> = vec![];
+    let mut name = String::new();
+    let mut quoted = false;
+    for c in before.chars() {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        if quoted || c == '"' {
+            name.clear();
+            continue;
+        }
+        match c {
+            '(' => open.push(((!name.is_empty()).then(|| name.to_uppercase()), 0)),
+            ')' => drop(open.pop()),
+            ';' => {
+                if let Some(o) = open.last_mut() {
+                    o.1 += 1;
+                }
+            }
+            _ => {}
+        }
+        if c.is_alphanumeric() { name.push(c) } else if c != ZWSP { name.clear() }
+    }
+    open.into_iter().rev().find_map(|(n, at)| n.map(|n| (n, at)))
+}
+
 fn number(s: &str, at: usize) -> (f64, usize) {
     let b = s.as_bytes();
     let digits = |mut i: usize| {
@@ -388,4 +416,15 @@ pub fn body(s: &str) -> Option<Node> {
     let mut p = Parser { tokens: tokens(s, 0).ok()?, at: 0, bound: vec![] };
     let node = p.expr(0).ok()?;
     (*p.peek() == Token::End).then_some(node)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::call_at;
+
+    #[test]
+    fn the_call_the_caret_is_in() {
+        let of = |s: &str| call_at(s).map(|(n, i)| format!("{n} {i}")).unwrap_or_default();
+        assert_eq!([of("=sum("), of("=SUM(1;2"), of("=IF(SUM(1;2);"), of("=IF(\"a;(\";(1+"), of("=SUM(1)"), of("=(1")], ["SUM 0", "SUM 1", "IF 1", "IF 1", "", ""]);
+    }
 }

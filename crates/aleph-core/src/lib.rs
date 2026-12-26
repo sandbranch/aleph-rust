@@ -1,6 +1,7 @@
 //! Aleph's workspace with no interface: a folder of Org files read, edited and
 //! written back, every line nobody edited kept byte for byte.
 
+pub mod built;
 pub mod clip;
 pub mod code;
 pub mod dates;
@@ -16,6 +17,7 @@ pub mod places;
 pub mod search;
 pub mod settings;
 pub mod shape;
+pub mod tags;
 pub mod view;
 pub mod when;
 

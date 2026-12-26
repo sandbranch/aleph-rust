@@ -40,6 +40,8 @@ pub enum Fail {
     NotNodes,
     BadOrder,
     OutOfRange,
+    /// A tag's formula for its rows' text that reads more than the row.
+    Beyond,
 }
 
 impl Fail {
@@ -83,6 +85,7 @@ impl Fail {
             Self::NotANode => "A node goes here: a link, THIS, PARENT or ANCESTOR(…).",
             Self::NotNodes => "A property is read on nodes. This list holds plain values.",
             Self::BadOrder => "A sort order is 1, smallest first, or -1, largest first.",
+            Self::Beyond => "A tag’s text formula reads only the row it builds, and something here reads beyond it. Take it out.",
             Self::OutOfRange => "The result is too large to hold, or isn’t a number.",
         }
     }

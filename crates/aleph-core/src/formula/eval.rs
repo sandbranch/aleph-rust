@@ -35,6 +35,10 @@ pub trait World {
     fn tagged(&self, tag: Key) -> Option<Got<Key>>;
     fn source(&self, source: Source, of: Key, field: Option<&str>) -> Vec<Key>;
     fn today(&self) -> Day;
+    /// The formula's own row as a text, where a formula builds that text.
+    fn typed(&self) -> Option<Value> {
+        None
+    }
 }
 
 /// The property that is the Calendar day a node sits in.
@@ -185,7 +189,17 @@ impl<'a> Eval<'a> {
         }
     }
 
+    /// The same, where nothing is an empty text and no nought.
+    pub fn text(world: &'a dyn World, body: &'a Node) -> Arg {
+        Self { world, scope: RefCell::new(None) }.ask(body, Ask::Value)
+    }
+
     pub fn ask(&self, node: &'a Node, ask: Ask) -> Arg {
+        if *node == Node::Word(Word::This)
+            && let Some(t) = self.world.typed()
+        {
+            return Arg::read(t);
+        }
         match ask {
             Ask::Value => self.spread(node),
             Ask::List => match node {

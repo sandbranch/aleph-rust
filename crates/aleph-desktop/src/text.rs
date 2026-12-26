@@ -20,6 +20,9 @@ pub struct Look {
 }
 
 impl Look {
+    pub fn font(&self) -> FontId {
+        if self.serif { title(self.size) } else { FontId::proportional(self.size) }
+    }
     pub fn body(t: &Theme) -> Self {
         Self { size: BODY, leading: LEADING, color: t.ink, mono: false, serif: false, strike: false }
     }

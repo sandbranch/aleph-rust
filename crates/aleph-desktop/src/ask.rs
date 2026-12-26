@@ -45,6 +45,8 @@ pub enum Ask {
     TagExtends(String),
     TagField(String),
     TagName(String),
+    /// The tag to put in its place.
+    TagInstead(String),
     /// The tag every day carries.
     DayTag,
     /// What a field's values are.
@@ -86,6 +88,10 @@ pub enum Act {
     TagField(String, String),
     TagTask(String),
     TagName(String, String),
+    TagInstead(String, String),
+    TagText(String),
+    /// A row that says a node's name, to link to it.
+    LinkMention(Key, Key),
     DayTag(Option<String>),
     Template(String),
     Restore(Key),
@@ -216,6 +222,13 @@ impl Aleph {
         match what {
             Ask::Find => {
                 out.extend(search::find(ws, typed, 9).into_iter().map(|k| choose(self.named(k), ws.path_to(k).last().map_or(String::new(), |p| self.crumb(*p)), Act::Node(k))));
+                // Tags too, with their sign or without.
+                let name = low.strip_prefix('#').unwrap_or(&low).replace('_', " ");
+                if !name.is_empty() {
+                    let mut tags: Vec<String> = self.all_tags().into_iter().filter(|t| fold(&t.replace('_', " ")).contains(&name)).collect();
+                    tags.sort_by_key(|t| !fold(&t.replace('_', " ")).starts_with(&name));
+                    out.extend(tags.into_iter().take(4).map(|t| choose(format!("#{}", t.replace('_', " ")), "Tag", Act::Go(Page::Tag(t)))));
+                }
                 if let Some(d) = dates::read_typed(typed) {
                     out.push(choose(dates::day_label(d), "Day", Act::Go(Page::Day(d))));
                 }
@@ -457,6 +470,13 @@ impl Aleph {
                     out.push(choose(format!("Rename to #{}", Workspace::tag_name(typed)), "", Act::TagName(t.clone(), typed.into())));
                 }
             }
+            Ask::TagInstead(t) => {
+                out = narrow(self.all_tags().into_iter().filter(|x| x != t).map(|x| choose(format!("#{x}"), "", Act::TagInstead(t.clone(), x))).collect());
+                let name = Workspace::tag_name(typed);
+                if !name.is_empty() && ws.tag_node(&name).is_none() {
+                    out.push(choose(format!("New tag #{name}"), "", Act::TagInstead(t.clone(), name)));
+                }
+            }
             Ask::Kind(k) => {
                 let kind = ws.setting(*k, "TYPE").unwrap_or_else(|| "free".into());
                 let mode = ws.setting(*k, "VALUES");
@@ -590,6 +610,7 @@ impl Aleph {
             Ask::DayTag => ("Tag for every day", 260.0),
             Ask::TagField(_) => ("Field", 300.0),
             Ask::TagName(_) => ("New name", 300.0),
+            Ask::TagInstead(_) => ("Replace with", 300.0),
             Ask::Kind(_) => ("Values", 260.0),
         };
         let area = egui::Area::new(Id::new("ask")).order(egui::Order::Foreground).constrain(true);
@@ -767,8 +788,17 @@ impl Aleph {
                 if self.ws.rename_tag(&tag, &name) {
                     self.page = Page::Tag(Workspace::tag_name(&name));
                 } else {
-                    self.say("Another tag has that name already.");
+                    self.say("Another tag has that name already. Replace… joins the two.");
                 }
+            }
+            Act::TagInstead(tag, next) => {
+                if self.ws.replace_tag(&tag, &next) {
+                    self.page = Page::Tag(Workspace::tag_name(&next));
+                }
+            }
+            Act::TagText(tag) => self.ws.toggle_built(&tag),
+            Act::LinkMention(row, to) => {
+                self.ws.link_mention(row, to);
             }
             Act::DayTag(tag) => {
                 let id = tag.map(|t| {

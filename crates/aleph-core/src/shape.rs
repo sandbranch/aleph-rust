@@ -258,8 +258,12 @@ impl Workspace {
                     let all: Vec<String> = extends.iter().map(|e| e.split_whitespace().map(|w| if w == tag { name.as_str() } else { w }).collect::<Vec<_>>().join(" ")).collect();
                     self.set_repeated(t, "EXTENDS", &all);
                 }
+                if self.setting(t, "CHILDREN").as_deref() == Some(tag) {
+                    self.set_setting(t, "CHILDREN", Some(&name));
+                }
             }
         }
+        self.follow_tag(tag, &name);
         true
     }
 

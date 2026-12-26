@@ -767,3 +767,87 @@ fn a_link_shows_its_page_once_asked_and_never_before() {
     std::thread::sleep(std::time::Duration::from_millis(200));
     assert_eq!(asked.lock().unwrap().last().map(String::as_str), Some("/tides?2"));
 }
+
+#[test]
+fn a_page_offers_links_for_what_says_its_name_and_a_tag_is_replaced() {
+    let mut a = App::new();
+    a.at("Figs").press(K::Enter).text("Ask about quinces at the market").press(K::Escape);
+    let quinces = a.h.state().rows.iter().find(|r| a.h.state().ws.title(r.node) == "Quinces").unwrap().node;
+    a.h.state_mut().go(Page::Node(quinces));
+    a.h.run_steps(3);
+    a.click("Link");
+    a.h.run_steps(3);
+    assert!(a.h.query_by_label("Link").is_none() && a.h.state().ws.mentions(quinces).len() == 1);
+    assert!(a.file("home.org").contains("][quinces]] at the market"));
+    let s = a.h.state_mut();
+    s.ws.add_tag(quinces, "fruit");
+    s.done(None);
+    s.go(Page::Tag("fruit".into()));
+    a.h.run_steps(3);
+    a.click("Replace…");
+    a.text("orchard");
+    a.h.run_steps(2);
+    a.press(K::Enter);
+    let s = a.h.state();
+    assert_eq!(s.page, Page::Tag("orchard".into()));
+    assert_eq!(s.ws.block(quinces).tags, ["orchard"]);
+}
+
+#[test]
+fn a_tags_formula_builds_its_rows_text_around_what_is_typed() {
+    let mut a = App::new();
+    let quinces = a.h.state().rows.iter().find(|r| a.h.state().ws.title(r.node) == "Quinces").unwrap().node;
+    let s = a.h.state_mut();
+    s.ws.add_tag(quinces, "fruit");
+    s.done(None);
+    s.go(Page::Tag("fruit".into()));
+    a.h.run_steps(3);
+    a.click("Text: as typed");
+    a.h.run_steps(2);
+    let f = a.h.state().rows.iter().find(|r| a.h.state().is_formula(r.node)).unwrap().clone();
+    a.h.state_mut().edit_row(&f, aleph_desktop::app::Part::Text, 1);
+    a.text("\"Buy: \"&").press(K::Escape).press(K::Escape);
+    a.h.state_mut().end_edit();
+    let home = a.h.state().ws.home();
+    a.h.state_mut().go(Page::Node(home));
+    a.h.run_steps(3);
+    // A tagged node is kept in the Library.
+    let all = |a: &App| a.h.state().ws.texts().into_values().collect::<String>();
+    assert!(all(&a).contains("* Buy: Quinces  :fruit:"));
+    a.at("Buy: Quinces");
+    assert_eq!(a.h.state().edit.as_ref().unwrap().line.raw(), "Quinces");
+    a.press(K::End).text(" now").press(K::Escape);
+    let file = all(&a);
+    assert!(file.contains("* Buy: Quinces now  :fruit:") && file.contains(":TEXT: Quinces now\n"), "{file}");
+}
+
+#[test]
+fn a_formula_offers_nodes_and_lists_what_it_finds() {
+    let mut a = App::new();
+    a.at("Figs").press(K::Enter).text("=").text("links(").text("quin");
+    let (_, offers) = a.h.state().offers().unwrap();
+    assert!(offers.iter().any(|o| matches!(o, aleph_desktop::app::Offer::Node(k) if a.h.state().ws.title(*k) == "Quinces")), "{offers:?}");
+    a.press(K::Enter).text(")").press(K::Escape);
+    a.h.state_mut().end_edit();
+    let quinces = a.h.state().rows.iter().find(|r| a.h.state().ws.title(r.node) == "Quinces").unwrap().node;
+    let figs = a.h.state().rows.iter().find(|r| a.h.state().ws.title(r.node) == "Figs").unwrap().node;
+    let s = a.h.state_mut();
+    let link = s.ws.link_to(figs);
+    s.ws.set_text(quinces, &format!("Quinces {link}"));
+    s.done(None);
+    s.refresh();
+    let f = s.rows_of_page().into_iter().find(|r| s.is_formula(r.node)).unwrap();
+    s.open.insert(f.uid);
+    let rows = s.rows_of_page();
+    let at = rows.iter().position(|r| r.uid == f.uid).unwrap();
+    assert_eq!((rows[at + 1].node, rows[at + 1].depth), (figs, f.depth + 1));
+}
+
+#[test]
+fn the_finder_opens_a_tags_page() {
+    for typed in ["#fru", "frui"] {
+        let mut a = App::new();
+        a.key(CTRL, K::K).text(typed).press(K::Enter);
+        assert_eq!(a.page(), &Page::Tag("fruit".into()), "{typed}");
+    }
+}

@@ -169,6 +169,9 @@ pub struct Aleph {
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
     pub web: crate::web::Web,
+    /// The unlinked mentions of the page last asked for, and when a change made them old.
+    unlinked: std::cell::RefCell<Option<(Key, Vec<Key>)>>,
+    unlinked_old: Option<f64>,
     /// The window's own context, for what is read outside a frame.
     ctx: egui::Context,
     /// The picture looked at by itself.
@@ -282,6 +285,8 @@ impl Aleph {
             images: HashMap::new(),
             settings: None,
             web: Default::default(),
+            unlinked: Default::default(),
+            unlinked_old: None,
             ctx: ctx.clone(),
             viewing: None,
             on_link: None,
@@ -761,11 +766,29 @@ impl Aleph {
     /// Ends a step of undo and sets the save going.
     pub fn done(&mut self, typing: Option<Key>) {
         self.map_stale();
+        self.unlinked_old = Some(self.now);
+        // Typing builds its own row; whatever else changed may reach any.
+        if typing.is_none() {
+            self.ws.settle_built(None);
+        }
         self.ws.commit(typing);
         self.changed_at = Some(self.now);
     }
 
     // --- the rows ----------------------------------------------------------------------
+
+    /// The nodes that say a node's name with no link, read again once typing rests.
+    pub(crate) fn unlinked(&self, key: Key) -> Vec<Key> {
+        if self.looking {
+            return vec![];
+        }
+        let mut kept = self.unlinked.borrow_mut();
+        let old = self.unlinked_old.is_some_and(|at| self.now - at > 0.6);
+        match &*kept {
+            Some((k, all)) if *k == key && !old => all.iter().copied().filter(|k| self.ws.get(*k).is_some()).collect(),
+            _ => kept.insert((key, self.ws.unlinked(key))).1.clone(),
+        }
+    }
 
     pub fn results(&self, node: Key) -> Result<Vec<Key>, String> {
         search::run(&self.ws, node, self.ws.block(node).query.as_deref().unwrap_or("{}"))
@@ -773,7 +796,18 @@ impl Aleph {
 
     pub fn has_rows(&self, node: Key) -> bool {
         let b = self.ws.block(node);
-        self.ws.rows(node).next().is_some() || b.is_search() || self.has_fields(node)
+        self.ws.rows(node).next().is_some() || b.is_search() || self.has_fields(node) || self.formula_list(node).is_some()
+    }
+
+    /// The list a formula's row comes to, to show under it.
+    pub(crate) fn formula_list(&self, node: Key) -> Option<formula::eval::List> {
+        if !self.is_formula(node) {
+            return None;
+        }
+        match self.ws.value_of(node) {
+            formula::eval::Arg::Many(l) if !l.items.is_empty() => Some(l),
+            _ => None,
+        }
     }
 
     pub fn has_fields(&self, node: Key) -> bool {
@@ -783,6 +817,7 @@ impl Aleph {
 
     /// Reads the rows again after a change that isn't typing, the caret kept.
     pub fn refresh(&mut self) {
+        self.unlinked.take();
         self.map_stale();
         self.graph = None;
         self.rows = self.rows_of_page();
@@ -844,6 +879,8 @@ impl Aleph {
     /// redo it stays, since an undo may be what emptied it.
     pub fn end_edit(&mut self) {
         let Some(e) = self.edit.take() else { return };
+        self.ws.settle_built(None);
+        self.ws.commit(Some(e.row.node));
         self.ws.end_typing();
         if e.part == Part::Text && self.ws.get(e.row.node).is_some() {
             let now = self.text_now(e.row.node, e.part);
@@ -1013,8 +1050,30 @@ impl Aleph {
             ("LET", "Names a value, so a formula can use it more than once"),
             ("ANCESTOR", "Finds a node above this formula, by a count of levels or a tag"),
         ]);
-        let out = words.into_iter().chain(calls).filter(|(n, _)| n.starts_with(&up) && *n != up).take(8).map(|(n, w)| Offer::Call(n, w)).collect();
+        let mut out: Vec<Offer> = words.into_iter().chain(calls).filter(|(n, _)| n.starts_with(&up) && *n != up).take(8).map(|(n, w)| Offer::Call(n, w)).collect();
+        // Then the nodes it may mean. One whose value comes from this formula would only make a ring.
+        if typed.chars().count() > 1
+            && let Some(me) = self.edit.as_ref().map(|e| e.row.node)
+        {
+            let fits = |k: &Key| !self.ws.is_file(*k) && !self.reads(*k, me);
+            out.extend(search::find(&self.ws, &typed, 12).into_iter().filter(fits).take(5).map(Offer::Node));
+        }
         Some((from, out))
+    }
+
+    /// Whether a node's value is worked out from another's, near or far.
+    fn reads(&self, key: Key, from: Key) -> bool {
+        let mut open = vec![key];
+        let mut seen = HashSet::new();
+        while let Some(k) = open.pop() {
+            if k == from {
+                return true;
+            }
+            if seen.insert(k) && self.is_formula(k) {
+                open.extend(inline::node_ids(&self.ws.block(k).content).filter_map(|id| self.ws.find(&id)));
+            }
+        }
+        false
     }
 
     pub fn take(&mut self, from: usize, offer: Offer, ctx: &egui::Context) {

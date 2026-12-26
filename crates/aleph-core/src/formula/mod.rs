@@ -6,7 +6,7 @@ pub mod functions;
 pub mod parse;
 mod texts;
 pub mod value;
-mod world;
+pub(crate) mod world;
 
 pub use value::{Fail, Value};
 pub(crate) use world::Computed;

@@ -459,7 +459,7 @@ pub fn with_language(body: &str, language: &str) -> String {
 /// `body` with one drawer key set, the drawer made when there is none.
 pub fn with_key(body: &str, kind: Option<&str>, key: &str, value: &str) -> String {
     let parts = parts(body, kind);
-    let entry = format!(":{key}: {value}\n");
+    let entry = if value.is_empty() { format!(":{key}:\n") } else { format!(":{key}: {value}\n") };
     if !parts.contains(&Part::Drawer) {
         let planning: usize = lines(body).zip(&parts).filter(|(_, p)| **p == Part::Planning).map(|(l, _)| l.len()).sum();
         let newline = if planning > 0 && !body[..planning].ends_with('\n') { "\n" } else { "" };
@@ -481,6 +481,14 @@ pub fn with_key(body: &str, kind: Option<&str>, key: &str, value: &str) -> Strin
         out.push_str(line);
     }
     out
+}
+
+/// The value of a key's first line, an empty one too.
+pub fn drawer_value(body: &str, key: &str) -> Option<String> {
+    if !body.contains(key) {
+        return None;
+    }
+    lines(body).zip(parts(body, None)).filter(|(_, p)| *p == Part::Drawer).filter_map(|(l, _)| drawer_entry(l)).find(|(k, _)| *k == key).map(|(_, v)| v.to_string())
 }
 
 /// Every value a key has in the drawer, in order.

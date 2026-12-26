@@ -56,6 +56,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.repeat", "Repeat the last action", "Ctrl+Shift+Y"),
     row("row.duplicate", "Duplicate", "Ctrl+D"),
     row("row.icon", "Icon…", ""),
+    row("row.build-again", "Build the text again", ""),
     row("row.link-label", "Edit link label…", ""),
     row("row.link-address", "Edit link address…", ""),
     row("row.preview", "Show or hide link preview", ""),
@@ -430,6 +431,7 @@ impl Aleph {
             "row.repeat" => self.last.is_some(),
             "row.preview" => !crate::web::links(&b.content).is_empty(),
             "row.icon" => self.takes_icon(r.node),
+            "row.build-again" => self.ws.built_row(r.node).is_some_and(|b| b.stopped),
             "row.link-label" => self.link_here(r).is_some(),
             "row.link-address" => self.link_here(r).is_some_and(|(_, _, t)| matches!(t, Target::Web(_))),
             "row.move-to" | "row.duplicate" | "row.wrap" | "row.indent" | "row.outdent" | "row.move-up" | "row.move-down" => !r.found,
@@ -593,6 +595,11 @@ impl Aleph {
                 }
             }
             ("row.icon", Some(r)) => self.ask(Ask::Icon(r.node)),
+            ("row.build-again", Some(r)) => {
+                self.ws.build_again(r.node);
+                self.done(None);
+                self.refresh();
+            }
             ("page.icon", _) => match self.page_node().filter(|k| self.takes_icon(*k)) {
                 Some(k) => self.ask(Ask::Icon(k)),
                 None => self.say("This page has no icon."),

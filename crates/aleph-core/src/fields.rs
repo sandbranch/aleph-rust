@@ -34,6 +34,8 @@ pub struct FieldDef {
     pub part_of: bool,
     /// The tags that say themselves whether it is a part-of field.
     pub part_of_for: Vec<(String, bool)>,
+    /// The tags that say themselves what heading their nodes are listed under.
+    pub inverse_for: Vec<(String, String)>,
 }
 
 /// What a tag says of the tasks it makes.
@@ -112,11 +114,8 @@ impl Workspace {
                     set_by: set("SET_BY"),
                     inverse: set("INVERSE"),
                     part_of: set("PART_OF").as_deref() == Some("t"),
-                    part_of_for: {
-                        let all = set("PART_OF_FOR").unwrap_or_default();
-                        let words: Vec<&str> = all.split_whitespace().collect();
-                        words.chunks_exact(2).filter_map(|w| Some((w[0].strip_prefix('#')?.to_string(), w[1] == "t"))).collect()
-                    },
+                    part_of_for: crate::tags::per_tag(&set("PART_OF_FOR").unwrap_or_default()).into_iter().filter(|(_, v)| v == "t" || v == "nil").map(|(t, v)| (t, v == "t")).collect(),
+                    inverse_for: crate::tags::per_tag(&set("INVERSE_FOR").unwrap_or_default()),
                 })
             })
             .collect()

@@ -52,7 +52,7 @@ impl Aleph {
             _ if part == Part::Note => Line::of(&b.note, Kind::Plain),
             Some("code") => Line::of(&b.content, Kind::Code),
             Some("formula") => Line::of(&b.content.replace(inline::ZWSP, ""), Kind::Plain),
-            _ => Line::new(&b.content),
+            _ => Line::new(&self.ws.typed_text(node)),
         }
     }
 
