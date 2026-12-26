@@ -469,7 +469,7 @@ impl Aleph {
             "row.unwrap" => !r.found && ws.rows(r.node).next().is_some(),
             _ => true,
         };
-        ACTIONS.iter().filter(|a| a.row && fits(a.id) && (!self.capturing || crate::capture::OFFERS.contains(&a.id))).collect()
+        ACTIONS.iter().filter(|a| a.row && fits(a.id) && Self::fits_the_tree(r, a.id) && (!self.capturing || crate::capture::OFFERS.contains(&a.id))).collect()
     }
 
     /// A tag, a day, a file and a picture have none of their own.

@@ -178,9 +178,10 @@ pub struct Aleph {
     pub hotkey: Option<crate::capture::Hotkey>,
     pub web: crate::web::Web,
     pub keeping: crate::keep::Keeping,
+    pub tree: crate::tree::Tree,
     /// The unlinked mentions of the page last asked for, and when a change made them old.
     unlinked: std::cell::RefCell<Option<(Key, Vec<Key>)>>,
-    unlinked_old: Option<f64>,
+    pub(crate) unlinked_old: Option<f64>,
     /// The ways between two nodes that a page asks for.
     pub trail: Option<crate::trail::Question>,
     /// The trail whose question is asked again on its page.
@@ -305,6 +306,7 @@ impl Aleph {
             hotkey: None,
             web: Default::default(),
             keeping: Default::default(),
+            tree: Default::default(),
             unlinked: Default::default(),
             unlinked_old: None,
             trail: None,
@@ -488,7 +490,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "recent": self.recent, "drafts": self.drafts }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }
@@ -626,6 +628,7 @@ impl Aleph {
         self.near.clear();
         self.near_asked.clear();
         self.seen.clear();
+        self.tree.forget_found();
         self.sweep = self.index.is_some().then(|| self.ws.keys().collect());
         self.leave_gone();
         self.rows = self.rows_of_page();

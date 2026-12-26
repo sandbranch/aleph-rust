@@ -21,5 +21,6 @@ pub mod text;
 pub mod theme;
 pub mod tools;
 pub mod trail;
+pub mod tree;
 pub mod viewer;
 pub mod web;

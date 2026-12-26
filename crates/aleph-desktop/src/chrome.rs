@@ -5,7 +5,7 @@ use crate::app::{Aleph, Page};
 use crate::ask::Ask;
 use crate::emoji::Label;
 use crate::theme::{self, Theme};
-use aleph_core::{Key, dates};
+use aleph_core::dates;
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 
 enum Icon {
@@ -17,9 +17,6 @@ enum Icon {
     Tags,
     Fields,
     Trash,
-    Dot,
-    /// A node's own, an emoji.
-    Own(String),
 }
 
 fn icon(ui: &Ui, i: Icon, c: Pos2, color: Color32) {
@@ -75,10 +72,6 @@ fn icon(ui: &Ui, i: Icon, c: Pos2, color: Color32) {
             line((4.5, -4.5), (3.5, 6.5));
             line((-3.5, 6.5), (3.5, 6.5));
         }
-        Icon::Dot => {
-            p.circle_filled(c, 2.5, color);
-        }
-        Icon::Own(e) => crate::emoji::one(p, &e, c, 16.0, color),
     }
 }
 
@@ -204,27 +197,9 @@ impl Aleph {
                 self.go(if page == Page::Calendar && !on_day { Page::Day(dates::today()) } else { page });
             }
         }
-        let (count, lists) = self.ws.settings.sidebar();
-        for (id, _) in lists.into_iter().filter(|l| l.1) {
-            let (name, keys): (&str, Vec<Key>) = if id == "pinned" {
-                ("Pinned", self.ws.roots().into_iter().find(|(p, _)| p == "favorites.org").map_or(vec![], |(_, k)| self.ws.rows(k).map(|k| self.ws.shown(k)).collect()))
-            } else {
-                ("Recent", self.recent_ids().iter().filter_map(|i| self.ws.find(i)).filter(|k| !self.ws.is_trashed(*k)).take(count).collect())
-            };
-            if keys.is_empty() {
-                continue;
-            }
-            ui.add_space(12.0);
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-            ui.painter().text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, name, theme::semibold(12.0), t.faint);
-            for key in keys {
-                let page = self.page_of(key);
-                let i = self.ws.setting(key, "ICON").map_or(Icon::Dot, Icon::Own);
-                if entry(ui, &t, i, &self.ws.title(key), self.page == page).clicked() {
-                    self.go(page);
-                }
-            }
-        }
+        // The lists scroll over what stands at the sidebar's foot.
+        let room = (ui.available_height() - 34.0).max(0.0);
+        egui::ScrollArea::vertical().id_salt("sidebar lists").max_height(room).auto_shrink([false, true]).show(ui, |ui| self.sidebar_lists(ui));
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             ui.horizontal(|ui| {
                 let quiet = |s: &str| egui::Button::new(egui::RichText::new(s).size(12.0).color(t.muted)).frame(false);

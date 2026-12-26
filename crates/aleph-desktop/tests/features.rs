@@ -958,3 +958,73 @@ fn a_row_takes_the_tag_its_parents_tag_gives_children() {
     assert_eq!(a.rows(), ["Conference", "Pips"]);
     assert!(a.h.state().ws.trash().is_empty());
 }
+
+#[test]
+fn a_pin_opens_its_rows_in_place_drags_and_has_its_own_menu() {
+    let mut a = App::new();
+    for name in ["Pears", "Apples", "Figs"] {
+        a.at(name).run("Pin to sidebar");
+    }
+    a.press(K::Escape).press(K::Escape);
+    let order = |a: &App| -> Vec<String> {
+        let ws = &a.h.state().ws;
+        ws.rows(ws.root("favorites.org").unwrap()).map(|k| ws.title(k)).collect()
+    };
+    let named = |a: &App, name: &str| a.h.get_all_by_label(name).map(|n| n.rect()).find(|r| r.left() < 100.0);
+    assert_eq!(order(&a), ["Pears", "Apples", "Figs"]);
+    // The bullet opens its rows; the name opens the page.
+    assert!(named(&a, "Pears").is_some() && a.h.query_by_label("Unfold Conference in the sidebar").is_none());
+    a.click("Unfold Pears in the sidebar");
+    let sub = a.h.get_all_by_label("Conference").map(|n| n.rect()).find(|r| r.left() < 100.0).expect("its row in the sidebar");
+    let figs = named(&a, "Figs").unwrap();
+    assert!(sub.top() < figs.top() && matches!(a.page(), Page::Node(k) if *k == a.h.state().ws.home()));
+
+    // Up past the others, one undo step, and the press opens nothing.
+    let to = named(&a, "Pears").unwrap();
+    let (from, up) = (figs.center(), to.top() + 3.0);
+    a.h.event(Event::PointerMoved(from));
+    a.h.event(Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    a.h.run_steps(2);
+    for i in 1..=8 {
+        a.h.event(Event::PointerMoved(egui::pos2(from.x, from.y + (up - from.y) * i as f32 / 8.0)));
+        a.h.run_steps(1);
+    }
+    a.h.event(Event::PointerButton { pos: egui::pos2(from.x, up), button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    a.h.run_steps(20);
+    assert_eq!(order(&a), ["Figs", "Pears", "Apples"]);
+    assert!(named(&a, "Figs").unwrap().top() < named(&a, "Pears").unwrap().top());
+    assert!(matches!(a.page(), Page::Node(k) if *k == a.h.state().ws.home()));
+    a.key(CTRL, K::Z);
+    assert_eq!(order(&a), ["Pears", "Apples", "Figs"]);
+
+    // A pin's menu is the node's, with no Delete; a row under it keeps Delete.
+    let menu = |a: &mut App, at: egui::Pos2| {
+        a.h.event(Event::PointerMoved(at));
+        for pressed in [true, false] {
+            a.h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+            a.h.run_steps(2);
+        }
+        let app = a.h.state();
+        let r = app.targets()[0].clone();
+        let names: Vec<&str> = app.row_actions(&r).iter().map(|x| x.name).collect();
+        (app.ws.title(r.node), names.contains(&"Delete block"), names.contains(&"Unpin from sidebar"))
+    };
+    let at = named(&a, "Figs").unwrap().center();
+    assert_eq!(menu(&mut a, at), ("Figs".into(), false, true));
+    a.text("unpin").press(K::Enter);
+    assert_eq!(order(&a), ["Pears", "Apples"]);
+    let at = named(&a, "Conference").unwrap().center();
+    assert_eq!(menu(&mut a, at), ("Conference".into(), true, false));
+    a.press(K::Escape);
+
+    let at = named(&a, "Conference").unwrap().center();
+    a.h.event(Event::PointerMoved(at));
+    for pressed in [true, false] {
+        a.h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    a.h.run_steps(4);
+    assert!(matches!(a.page(), Page::Node(k) if a.h.state().ws.title(*k) == "Conference"));
+    // Recent lists it now, and a click on its head folds the list.
+    a.click("Pinned");
+    assert!(a.h.query_by_label("Fold Pears in the sidebar").is_none());
+}

@@ -84,6 +84,7 @@ fn main() -> eframe::Result {
         (app.mode, app.zoom) = (mode, zoom);
         app.shown = (kept["graph"] != false, kept["map"] != false);
         app.recent = kept["recent"].as_object().cloned().unwrap_or_default();
+        app.tree.open = serde_json::from_value(kept["tree"].clone()).unwrap_or_default();
         app.drafts = kept["drafts"].as_object().cloned().unwrap_or_default();
         app.apply_look(&cc.egui_ctx);
         app.hotkey = aleph_desktop::capture::Hotkey::new(&cc.egui_ctx);
