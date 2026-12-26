@@ -58,6 +58,9 @@ struct File {
     mark: String,
     /// What the disk held when last read or written; `None` for a file not there yet.
     disk: Option<(u64, Option<SystemTime>)>,
+    /// The text the disk held, once something in it was edited: what a
+    /// change made outside meanwhile is measured against.
+    base: Option<String>,
 }
 
 /// A group of edits undone together.
@@ -98,6 +101,11 @@ pub struct Saved {
     /// Files that changed on disk since they were read. They are left as they
     /// are, and what was edited here is beside them under the second name.
     pub conflicts: Vec<(String, String)>,
+    /// Files changed on disk whose changes and yours are now both in them.
+    /// The workspace has to be read again.
+    pub merged: Vec<String>,
+    /// Rows changed on both sides, whose other text is in a row after them.
+    pub twice: usize,
 }
 
 fn fingerprint(text: &str) -> u64 {
@@ -123,6 +131,17 @@ pub fn named_by_layout(path: &str) -> bool {
         Some(("library", s)) => is_month(s),
         _ => false,
     }
+}
+
+/// The file a sync service made this one a second copy of, when both computers
+/// had written it: `home (conflicted copy 2026-12-26).org`,
+/// `home.sync-conflict-20261226-031500-ABCDEFG.org`, `home 2.org`. This
+/// program's own copies are named so too.
+pub fn copied_from(path: &str) -> Option<String> {
+    let stem = path.strip_suffix(".org")?;
+    let end = stem.strip_suffix(')').and_then(|s| s.rfind(" (")).or_else(|| stem.find(".sync-conflict-")).or_else(|| stem.rfind(' ').filter(|i| stem[i + 1..].bytes().all(|b| b.is_ascii_digit())))?;
+    let of = format!("{}.org", &stem[..end]);
+    named_by_layout(&of).then_some(of)
 }
 
 fn split_mark(text: &str) -> (&str, &str) {
@@ -253,7 +272,7 @@ impl Workspace {
             self.node_mut(parent).children.push(key);
             open.push((level, key));
         }
-        self.files.push(File { path, root, mark: mark.to_string(), disk });
+        self.files.push(File { path, root, mark: mark.to_string(), disk, base: None });
         for key in self.subtree(root) {
             self.read_node(key);
             self.index(key, true);
@@ -521,9 +540,26 @@ impl Workspace {
 
     /// Takes a copy of a node before its first change in this step.
     fn touch(&mut self, key: Key) {
+        self.keep_base(key);
         let now = self.nodes[key.0 as usize].clone();
         self.step.before.entry(key).or_insert(now);
         self.computed.clear();
+    }
+
+    /// Keeps a file's text as the disk has it, before the first edit since.
+    fn keep_base(&mut self, key: Key) {
+        let mut root = key;
+        loop {
+            // A row not in a file yet, or no more, is none of one.
+            let Some(n) = self.get(root) else { return };
+            let Some(up) = n.parent else { break };
+            root = up;
+        }
+        if let Some(i) = self.files.iter().position(|f| f.root == root && f.base.is_none() && f.disk.is_some())
+            && !self.dirty.contains(&root)
+        {
+            self.files[i].base = Some(self.text_of(&self.files[i]));
+        }
     }
 
     /// Ends a step: what changed since the last one is undone together.
@@ -577,6 +613,9 @@ impl Workspace {
 
     fn swap(&mut self, step: Step) -> Step {
         self.computed.clear();
+        for key in step.before.keys() {
+            self.keep_base(*key);
+        }
         let mut back = Step::default();
         for (key, node) in step.before {
             back.before.insert(key, std::mem::replace(&mut self.nodes[key.0 as usize], node));
@@ -1066,10 +1105,107 @@ impl Workspace {
         !self.dirty.is_empty() || !self.step.before.is_empty()
     }
 
+    /// What the disk holds of a file: a fingerprint, or none for no file.
+    fn on_disk(&self, path: &str) -> io::Result<Option<u64>> {
+        match std::fs::read(self.dir.join(path)) {
+            Ok(bytes) => Ok(Some(String::from_utf8(bytes).map_or(0, |t| fingerprint(&t)))),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Writes your changes and those made outside into the files, when a file
+    /// edited here was changed there. `None` when there is no such file, or
+    /// when what it was before both isn't known.
+    fn merge_outside(&self) -> io::Result<Option<Saved>> {
+        let mut clash = false;
+        for f in self.files.iter().filter(|f| self.dirty.contains(&f.root)) {
+            let now = self.on_disk(&f.path)?;
+            clash |= now != f.disk.map(|d| d.0) && now != Some(fingerprint(&self.text_of(f)));
+        }
+        if !clash {
+            return Ok(None);
+        }
+        let (mut base, mut ours) = (BTreeMap::new(), BTreeMap::new());
+        let plain = |t: &str| split_mark(t).0.to_string();
+        for f in &self.files {
+            let text = self.text_of(f);
+            if let Some((was, _)) = f.disk {
+                let old = f.base.as_deref().unwrap_or(&text);
+                if fingerprint(old) != was {
+                    return Ok(None);
+                }
+                base.insert(f.path.clone(), plain(old));
+            }
+            if f.disk.is_some() || !self.node(f.root).children.is_empty() {
+                ours.insert(f.path.clone(), plain(&text));
+            }
+        }
+        let there = match Self::open(&self.dir) {
+            Ok(ws) => ws.texts(),
+            // A file there that can't be read is no side of a merge.
+            Err(_) => return Ok(None),
+        };
+        let theirs = there.iter().map(|(p, t)| (p.clone(), plain(t))).collect();
+        let m = crate::merge::merge(&base, &ours, &theirs);
+        let mut out = Saved { twice: m.twice, ..Saved::default() };
+        let changed: Vec<(&String, &String)> = m.texts.iter().filter(|(p, t)| theirs.get(*p) != Some(t)).collect();
+        // Nothing is written unless all of it is still as it was read.
+        for (path, _) in &changed {
+            if self.on_disk(path)? != there.get(*path).map(|t| fingerprint(t)) {
+                return Ok(None);
+            }
+        }
+        for (path, text) in changed {
+            let mark = there.get(path).map_or("", |t| split_mark(t).1);
+            write_whole(&self.dir.join(path), &format!("{text}{mark}"))?;
+            out.written.push(path.clone());
+        }
+        out.merged = self.files.iter().filter(|f| self.dirty.contains(&f.root) && there.get(&f.path).map(|t| fingerprint(t)) != f.disk.map(|d| d.0)).map(|f| f.path.clone()).collect();
+        Ok(Some(out))
+    }
+
+    /// The copies a sync service left of this workspace's files, each with the file it is of.
+    pub fn copies(&self) -> Vec<(String, String)> {
+        self.left_out.iter().filter_map(|p| Some((p.clone(), copied_from(p)?))).collect()
+    }
+
+    /// Puts what those copies hold into the files. What they had in common is
+    /// not known, so nothing is taken away: a row gone from one comes back.
+    /// The copies are left for the caller to put away, and the workspace has
+    /// to be read again.
+    pub fn merge_copies(&mut self) -> io::Result<Saved> {
+        let mut out = Saved::default();
+        if self.is_dirty() || self.changed_outside() {
+            return Err(io::Error::other("the files just changed; try again in a moment"));
+        }
+        let was: BTreeMap<String, String> = self.texts();
+        let mut texts: BTreeMap<String, String> = was.iter().map(|(p, t)| (p.clone(), split_mark(t).0.to_string())).collect();
+        for (copy, of) in self.copies() {
+            let text = std::fs::read_to_string(self.dir.join(&copy))?;
+            let m = crate::merge::merge(&BTreeMap::new(), &texts, &BTreeMap::from([(of, split_mark(&text).0.to_string())]));
+            texts = m.texts;
+            out.twice += m.twice;
+            out.merged.push(copy);
+        }
+        for (path, text) in texts {
+            let old = was.get(&path);
+            if old.map(|t| split_mark(t).0) != Some(text.as_str()) {
+                write_whole(&self.dir.join(&path), &format!("{text}{}", old.map_or("", |t| split_mark(t).1)))?;
+                out.written.push(path);
+            }
+        }
+        Ok(out)
+    }
+
     /// Writes the files edited since the last save, each only when the disk
     /// still holds what was read from it.
     pub fn save(&mut self) -> io::Result<Saved> {
         self.commit(None);
+        if let Some(out) = self.merge_outside()? {
+            self.dirty.clear();
+            return Ok(out);
+        }
         let mut out = Saved::default();
         for i in 0..self.files.len() {
             let root = self.files[i].root;
@@ -1079,12 +1215,9 @@ impl Workspace {
             let text = self.text_of(&self.files[i]);
             let path = self.files[i].path.clone();
             let at = self.dir.join(&path);
-            let now = match std::fs::read(&at) {
-                Ok(bytes) => Some(String::from_utf8(bytes).map_or(0, |t| fingerprint(&t))),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-                Err(e) => return Err(e),
-            };
+            let now = self.on_disk(&path)?;
             if now == Some(fingerprint(&text)) || (now.is_none() && self.files[i].disk.is_none() && self.node(root).children.is_empty()) {
+                self.files[i].base = None;
                 self.dirty.remove(&root);
                 continue;
             }
@@ -1097,6 +1230,7 @@ impl Workspace {
             }
             write_whole(&at, &text)?;
             self.files[i].disk = Some((fingerprint(&text), std::fs::metadata(&at)?.modified().ok()));
+            self.files[i].base = None;
             self.dirty.remove(&root);
             out.written.push(path);
         }

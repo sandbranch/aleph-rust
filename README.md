@@ -69,7 +69,7 @@ The frame times are egui's own work and leave out the GPU's.
 - **It finds the ways between two nodes that Aleph finds.** `tools/trails.mts` asks Aleph's own search 160 questions, near in meaning and not, and the paths, their costs and their words have to be the same.
 - **It keeps every byte it wasn't asked to change.** Headings hold the lines they were read from, and a save joins them again.
 - **Any edits read back.** Random runs of edits: the saved files have to read back as the same outline, and undo has to return the first bytes.
-- **It never writes over another program's change.** Yours goes in a file beside it, and the window says so.
+- **It never writes over another program's change.** When a file was changed there and here, both sets of changes are put in it row by row, and a row that says something else in each keeps both texts. 300 random pairs of edits run with the tests (20,000 were run once): either side comes to the same files, and nothing written is lost. A file that can't be read is left alone, and yours goes beside it.
 - **It reads and writes a line as Aleph does.** `tools/inline.mts` has Aleph read and write 3,000 lines of links, emphasis and code, and type 300 more; the Rust side has to give the same (`crates/aleph-core/tests/inline.rs`).
 - **The keyboard and the pointer**, through the whole app: carets around links, wrapped lines, input methods, paste, folding, views, History, the Map.
 
@@ -77,7 +77,7 @@ The frame times are egui's own work and leave out the GPU's.
 
 Here: the Notebook, the Calendar with its days, months and years, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, icons and emoji in color, link labels and addresses to edit, a bar of styles over chosen words, a viewer for pictures, previews of web links once you ask for them, a tag put in another's place, headings for what names a node in a field, unlinked mentions, text built from a tag's formula, formulas that list nodes, a picker for formulas, trails ("Connect to…" finds the ways between two nodes, and Keep keeps one), export to Markdown and Word, quick capture (Ctrl+Alt+Space from any program opens a small window whose row lands in today), a tag a tag's children take, a sidebar whose pins and recent nodes open in place, PDFs read in the window (find, thumbnails, passages clipped as quotes that lead back to their place), web pages kept as pages of your own (the article as rows, a copy in one file that runs nothing, the Wayback Machine if you ask), a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map with its streets (OpenFreeMap's vector tiles, the ones Aleph draws, asked for only after you say yes, and kept to be drawn again offline), History and Restore (the versions travel in the folder, in the same monthly bundles Aleph writes), the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
 
-Not here: devices in step (and the phone), publishing, embeds and the PDF viewer, the MCP and the API.
+Not here: Aleph's own way of keeping devices in step (and the phone), publishing, embedded videos, the MCP and the API.
 
 Simpler than Aleph's:
 
@@ -92,7 +92,7 @@ Hard parts a real port would meet:
 
 - **Text.** egui 0.35 lays out no right-to-left text. It draws emoji in one color, so this app paints them itself from the system's emoji font; Windows's holds no pictures, and there they stay in one color. Scripts missing from the fonts it ships show as boxes; egui 0.37 adds fallback to the system's fonts, and needs Rust 1.95.
 - **Web content.** Embeds, such as videos, are browser parts today and would need a native one. The PDF viewer and the street map have theirs here.
-- **Sync.** Aleph merges devices with Loro, which is written in Rust, so this may be the easier part. It hasn't been tried here.
+- **Sync.** Two computers that share a folder through a sync service have their edits merged by row here, the copies such a service leaves behind included. Aleph does more: each device logs its edits in a document of its own, with Loro, and one computer at a time writes the files. Loro is written in Rust, but the document has some twenty kinds of record that have to match Aleph's exactly, or a device would take back what another wrote. That part hasn't been tried here.
 
 ## The code
 

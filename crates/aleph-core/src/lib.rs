@@ -16,6 +16,7 @@ pub mod inline;
 pub mod kept;
 pub mod line;
 pub mod meaning;
+pub mod merge;
 pub mod org;
 pub mod places;
 pub mod search;

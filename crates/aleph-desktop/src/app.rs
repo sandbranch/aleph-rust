@@ -596,14 +596,23 @@ impl Aleph {
     pub fn save(&mut self) {
         self.changed_at = None;
         match self.ws.save() {
-            Ok(Saved { conflicts, .. }) => {
+            Ok(Saved { conflicts, merged, twice, .. }) => {
                 self.saved_at(self.now);
                 self.seen.clear();
                 self.sweep = self.index.is_some().then(|| self.ws.keys().collect());
                 if let Ok(mut w) = self.watch.lock() {
                     *w = self.ws.watch();
                 }
-                if let Some((path, aside)) = conflicts.first() {
+                if let Some(path) = merged.first() {
+                    let more = match twice {
+                        0 => String::new(),
+                        1 => " One row was changed in both, and the other text is in a row after it.".into(),
+                        n => format!(" {n} rows were changed in both, and the other texts are in rows after them."),
+                    };
+                    let text = format!("{path} was changed by another program too. Its changes and yours are both in it.{more}");
+                    self.reload();
+                    self.say(&text);
+                } else if let Some((path, aside)) = conflicts.first() {
                     let text = format!("{path} was changed by another program. Your version is in “{aside}”.");
                     self.reload();
                     self.say(&text);
@@ -617,7 +626,7 @@ impl Aleph {
     }
 
     /// Reads the folder again, keeping the page and the open rows by their ids.
-    fn reload(&mut self) {
+    pub(crate) fn reload(&mut self) {
         let dir = self.ws.dir.clone();
         let id = match self.page {
             Page::Node(k) if k != self.ws.home() => self.ws.id(k).map(str::to_string),
@@ -626,6 +635,7 @@ impl Aleph {
         let other = self.other_id();
         let row = self.edit.as_ref().map(|e| (e.row.uid, e.part, e.line.clone()));
         self.keep_version("aleph");
+        let copies = self.ws.copies().len();
         let captured = self.capture.is_some();
         self.end_capture(crate::capture::End::Away);
         match Workspace::open(&dir) {
@@ -633,6 +643,9 @@ impl Aleph {
             Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
         }
         self.keep_version("outside");
+        if self.ws.copies().len() > copies {
+            self.say("Your sync service left a copy of a file written on two computers at once. Settings \u{203a} Storage merges it.");
+        }
         self.find_other(other);
         if let Page::Node(_) = self.page {
             self.page = Page::Node(id.and_then(|id| self.ws.find(&id)).unwrap_or(self.ws.home()));

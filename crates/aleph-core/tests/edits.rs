@@ -102,19 +102,48 @@ fn a_day_takes_its_place_in_its_month() {
 }
 
 #[test]
-fn a_change_made_outside_is_never_written_over() {
+fn a_change_made_outside_and_one_made_here_are_both_kept() {
     let (dir, mut ws) = corpus("corpus");
     let home = dir.path().join("home.org");
-    let theirs = format!("{}* From Emacs\n", std::fs::read_to_string(&home).unwrap());
-    std::fs::write(&home, &theirs).unwrap();
+    let before = std::fs::read_to_string(&home).unwrap();
+    let mark = format!("# Written by Aleph: {}\n", "0123456789".repeat(4));
+    std::fs::write(&home, format!("{before}* From Emacs\n{mark}")).unwrap();
     assert!(ws.changed_outside());
     let row = named(&ws, "A new row");
     ws.set_text(row, "Edited here");
+    ws.commit(None);
+    // Undone and done again, what the disk held is still known.
+    ws.undo();
+    ws.redo();
+    let saved = ws.save().unwrap();
+    assert_eq!((saved.merged, saved.conflicts), (vec!["home.org".to_string()], vec![]));
+    let text = std::fs::read_to_string(&home).unwrap();
+    assert!(text.contains("Edited here") && !text.contains("A new row\n") && text.ends_with(&format!("* From Emacs\n{mark}")), "{text}");
+    // A row taken to another file here, and written in there.
+    let mut ws = Workspace::open(dir.path()).unwrap();
+    let row = named(&ws, "Edited here");
+    let day = ws.ensure_day("2026-10-15".parse().unwrap());
+    ws.ensure_id(row);
+    ws.save().unwrap();
+    std::fs::write(&home, std::fs::read_to_string(&home).unwrap().replace("Edited here", "Edited there")).unwrap();
+    assert!(ws.move_to(row, day, 0));
+    ws.commit(None);
+    assert!(ws.save().unwrap().conflicts.is_empty());
+    assert!(!std::fs::read_to_string(&home).unwrap().contains("Edited"));
+    assert!(std::fs::read_to_string(dir.path().join("calendar/2026-10.org")).unwrap().contains("** Edited there\n"));
+}
+
+#[test]
+fn a_file_that_cant_be_read_is_never_written_over() {
+    let (dir, mut ws) = corpus("corpus");
+    let home = dir.path().join("home.org");
+    std::fs::write(&home, b"* Not text: \xff\xfe\n").unwrap();
+    ws.set_text(named(&ws, "A new row"), "Edited here");
     let saved = ws.save().unwrap();
     assert!(saved.written.is_empty());
     let (path, aside) = &saved.conflicts[0];
     assert_eq!(path, "home.org");
-    assert_eq!(std::fs::read_to_string(&home).unwrap(), theirs);
+    assert_eq!(std::fs::read(&home).unwrap(), b"* Not text: \xff\xfe\n");
     assert!(std::fs::read_to_string(dir.path().join(aside)).unwrap().contains("Edited here"));
 }
 
@@ -132,6 +161,54 @@ fn a_mark_stays_the_files_last_line() {
     assert!(text.contains("* Two\n:PROPERTIES:") && text.ends_with(&format!(":END:\n{mark}")));
 }
 
+#[test]
+fn a_sync_services_copies_are_merged_in() {
+    use aleph_core::doc::copied_from;
+    for (copy, of) in [
+        ("home (conflicted copy 2026-12-26 031500).org", Some("home.org")),
+        ("home (Somebody's conflicted copy 2026-12-26).org", Some("home.org")),
+        ("library/2026-10.sync-conflict-20261226-031500-ABCDEFG.org", Some("library/2026-10.org")),
+        ("home 2.org", Some("home.org")),
+        ("home (aleph-rust 2026-12-26 031500).org", Some("home.org")),
+        ("shopping list.org", None),
+        ("shopping (old).org", None),
+        ("home.org", None),
+    ] {
+        assert_eq!(copied_from(copy).as_deref(), of, "{copy}");
+    }
+    let row = |text: &str, id: &str| format!("* {text}\n:PROPERTIES:\n:ID: {id}\n:END:\n");
+    let dir = tempfile::tempdir().unwrap();
+    let put = |name: &str, text: String| std::fs::write(dir.path().join(name), text).unwrap();
+    put("home.org", row("One", "one") + &row("Two, here", "two") + &row("Only here", "here"));
+    put("home 2.org", row("One", "one") + &row("Two, there", "two") + &row("Only there", "there"));
+    let mut ws = Workspace::open(dir.path()).unwrap();
+    assert_eq!(ws.copies(), [("home 2.org".to_string(), "home.org".to_string())]);
+    let done = ws.merge_copies().unwrap();
+    assert_eq!((done.merged, done.written, done.twice), (vec!["home 2.org".to_string()], vec!["home.org".to_string()], 1));
+    let ws = Workspace::open(dir.path()).unwrap();
+    let mut rows: Vec<String> = ws.rows(ws.home()).map(|k| ws.title(k)).collect();
+    rows.sort();
+    assert_eq!(rows, ["One", "Only here", "Only there", "Two, here", "Two, there"]);
+}
+
+/// A link's label is the name of the node it is to, and is no text of the row's own.
+fn no_labels(text: &str) -> String {
+    let mut out = String::new();
+    for (i, part) in text.split("[[id:").enumerate() {
+        if i > 0 {
+            out.push_str("[[id:");
+        }
+        match (i > 0).then(|| part.find("][").zip(part.find("]]"))).flatten() {
+            Some((label, end)) if label < end => {
+                out.push_str(&part[..label]);
+                out.push_str(&part[end..]);
+            }
+            _ => out.push_str(part),
+        }
+    }
+    out
+}
+
 /// A small generator, seeded, so a failure names the run that made it.
 struct Dice(u64);
 impl Dice {
@@ -143,36 +220,41 @@ impl Dice {
     }
 }
 
+const TEXTS: [&str; 9] = ["", "plain", "* starred", "TODO not yet", "  spaced  ", "ends :tag:", "[[id:n1][x]]", ":PROPERTIES:", "é 👩‍👩‍👧 ]]"];
+
+fn edit(ws: &mut Workspace, dice: &mut Dice, times: usize) {
+    for n in 0..times {
+        let rows: Vec<Key> = ws.keys().filter(|k| !ws.is_file(*k)).collect();
+        if rows.is_empty() {
+            break;
+        }
+        let row = rows[dice.roll(rows.len())];
+        let other = rows[dice.roll(rows.len())];
+        let text = TEXTS[dice.roll(TEXTS.len())];
+        match dice.roll(11) {
+            0 => ws.set_text(row, text),
+            1 => ws.set_note(row, ["", "a note", "* star\n:PROPERTIES:\nend", "CLOSED: [x]\n\n,* a"][dice.roll(4)]),
+            2 => ws.set_task(row, [None, Some(Task::Todo), Some(Task::Done)][dice.roll(3)]),
+            3 => ws.set_tags(row, &[vec![], vec!["a".to_string(), "b_c".to_string()]][dice.roll(2)]),
+            4 => drop(ws.insert(other, dice.roll(4), text)),
+            5 | 6 => drop(ws.move_to(row, other, dice.roll(5))),
+            7 if n % 4 == 0 => ws.remove(row),
+            8 if row != other && ws.can_join(other, row) && !ws.path_to(other).contains(&row) => ws.join(other, row),
+            9 => drop(ws.split(row, row, "left", "right", dice.roll(2) == 0)),
+            10 => drop(ws.link_to(row)),
+            _ => {}
+        }
+        ws.commit((dice.roll(3) == 0).then_some(row));
+    }
+}
+
 #[test]
 fn any_edits_read_back_as_the_same_outline_and_undo_to_the_same_bytes() {
-    const TEXTS: [&str; 9] = ["", "plain", "* starred", "TODO not yet", "  spaced  ", "ends :tag:", "[[id:n1][x]]", ":PROPERTIES:", "é 👩‍👩‍👧 ]]"];
     for seed in 1..=120u64 {
         let (dir, mut ws) = corpus(if seed % 2 == 0 { "odd" } else { "corpus" });
         let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let original = ws.texts();
-        for n in 0..40 {
-            let rows: Vec<Key> = ws.keys().filter(|k| !ws.is_file(*k)).collect();
-            if rows.is_empty() {
-                break;
-            }
-            let row = rows[dice.roll(rows.len())];
-            let other = rows[dice.roll(rows.len())];
-            let text = TEXTS[dice.roll(TEXTS.len())];
-            match dice.roll(11) {
-                0 => ws.set_text(row, text),
-                1 => ws.set_note(row, ["", "a note", "* star\n:PROPERTIES:\nend", "CLOSED: [x]\n\n,* a"][dice.roll(4)]),
-                2 => ws.set_task(row, [None, Some(Task::Todo), Some(Task::Done)][dice.roll(3)]),
-                3 => ws.set_tags(row, &[vec![], vec!["a".to_string(), "b_c".to_string()]][dice.roll(2)]),
-                4 => drop(ws.insert(other, dice.roll(4), text)),
-                5 | 6 => drop(ws.move_to(row, other, dice.roll(5))),
-                7 if n % 4 == 0 => ws.remove(row),
-                8 if row != other && ws.can_join(other, row) && !ws.path_to(other).contains(&row) => ws.join(other, row),
-                9 => drop(ws.split(row, row, "left", "right", dice.roll(2) == 0)),
-                10 => drop(ws.link_to(row)),
-                _ => {}
-            }
-            ws.commit((dice.roll(3) == 0).then_some(row));
-        }
+        edit(&mut ws, &mut dice, 40);
         let edited = ws.texts();
         assert_ne!(edited, original, "seed {seed} edited nothing");
         let ours = shape(&ws);
@@ -189,5 +271,53 @@ fn any_edits_read_back_as_the_same_outline_and_undo_to_the_same_bytes() {
             redone += 1;
         }
         assert_eq!(ws.texts(), edited, "redo, seed {seed}");
+    }
+}
+
+/// Two sides edit at random: whoever merges them comes to the same files,
+/// which read back, and nothing either side wrote is lost.
+#[test]
+fn any_two_sides_come_to_one_and_lose_nothing() {
+    use aleph_core::merge::merge;
+    for seed in 1..=300u64 {
+        let (_dir, mut ws) = corpus(if seed % 2 == 0 { "odd" } else { "corpus" });
+        let base = ws.texts();
+        let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        edit(&mut ws, &mut dice, 12);
+        let a = ws.texts();
+        let mut ws = Workspace::of_texts(&ws.dir, &base);
+        edit(&mut ws, &mut dice, 12);
+        let b = ws.texts();
+        let m = merge(&base, &a, &b);
+        assert_eq!(m, merge(&base, &b, &a), "seed {seed}: two computers disagree");
+        assert_eq!(merge(&base, &a, &base).texts, a, "seed {seed}: one side alone");
+        assert_eq!(merge(&base, &b, &b).texts, b, "seed {seed}: the same on both");
+        let open = |t| Workspace::of_texts(&ws.dir, t);
+        let (o, a, b, m) = (open(&base), open(&a), open(&b), open(&m.texts));
+        assert_eq!(open(&m.texts()).texts(), m.texts(), "seed {seed}");
+        let says = |w: &Workspace, k: Key| (no_labels(w.block(k).content.trim()), no_labels(&w.block(k).note));
+        let all: Vec<_> = m.keys().map(|k| says(&m, k)).collect();
+        for side in [&a, &b] {
+            for k in side.keys().filter(|k| !side.is_file(*k)) {
+                let said = says(side, k);
+                let was = side.id(k).and_then(|id| o.find(id)).map(|k| says(&o, k));
+                // A first word in capitals or a last one between colons reads as a keyword or a tag once the other side changed those.
+                let text = all.iter().any(|x| x.0 == said.0) || said.0.ends_with(':') || said.0.starts_with("TODO ");
+                let note = all.iter().any(|x| x.1.contains(&said.1));
+                // An id a program copied is no name either.
+                let once = |w: &Workspace| w.keys().filter(|x| w.id(*x) == side.id(k)).count() < 2;
+                if side.id(k).is_some() && once(side) && once(&o) {
+                    // What this side changed of it. The rest is the other's to change.
+                    assert!(text || was.as_ref().is_some_and(|w| w.0 == said.0), "seed {seed}: {said:?} is gone");
+                    let had = was.map(|w| w.1).unwrap_or_default();
+                    for line in said.1.lines().filter(|l| !had.lines().any(|h| h == *l)) {
+                        assert!(all.iter().any(|x| x.1.contains(line) || x.0.contains(line)), "seed {seed}: {line:?} is gone from the note of {said:?}");
+                    }
+                } else if !o.keys().any(|k| says(&o, k) == said) {
+                    // With no id it is only known by its place among those that say the same.
+                    assert!(text || (note && !said.1.is_empty()), "seed {seed}: {said:?} is gone");
+                }
+            }
+        }
     }
 }

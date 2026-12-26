@@ -132,7 +132,7 @@ pub fn write_heading(content: &str, task: Option<Task>, tags: &[String]) -> Stri
 }
 
 /// The id of a heading that is one link and nothing else.
-fn sole_link(s: &str) -> Option<&str> {
+pub(crate) fn sole_link(s: &str) -> Option<&str> {
     let rest = s.trim().strip_prefix("[[")?;
     let rest = rest.strip_prefix("id:").or_else(|| rest.strip_prefix("ref:"))?;
     let end = rest.find(']')?;
@@ -266,7 +266,7 @@ pub fn lines(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Which part each of a body's lines is.
-fn parts(body: &str, kind: Option<&str>) -> Vec<Part> {
+pub(crate) fn parts(body: &str, kind: Option<&str>) -> Vec<Part> {
     let mut out = Vec::new();
     let (mut drawer, mut inside, mut read_block, mut planned) = (false, false, false, false);
     let (begin, end) = if kind == Some("quote") { ("#+begin_quote", "#+end_quote") } else { ("#+begin_src", "#+end_src") };
@@ -301,7 +301,7 @@ fn parts(body: &str, kind: Option<&str>) -> Vec<Part> {
 }
 
 /// A drawer line's key and value, the key without its `+`.
-fn drawer_entry(line: &str) -> Option<(&str, &str)> {
+pub(crate) fn drawer_entry(line: &str) -> Option<(&str, &str)> {
     let rest = line.trim().strip_prefix(':')?;
     let colon = rest.find(':')?;
     let key = &rest[..colon];

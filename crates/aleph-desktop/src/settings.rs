@@ -124,6 +124,7 @@ fn group(ui: &mut Ui, t: &Theme, name: &str) {
 
 /// A setting: its name and what it does at the left, its control at the right.
 fn row(ui: &mut Ui, t: &Theme, name: &str, what: &str, control: impl FnOnce(&mut Ui)) {
+    ui.spacing_mut().button_padding = vec2(10.0, 4.0);
     ui.horizontal(|ui| {
         let wide = ui.available_width();
         ui.vertical(|ui| {
@@ -354,6 +355,32 @@ impl Aleph {
         }
         out.unused.sort();
         out
+    }
+
+    /// Merges in the copies a sync service left, which then go to the system's trash.
+    pub fn merge_copies(&mut self) {
+        self.end_edit();
+        self.save();
+        self.keep_version("aleph");
+        match self.ws.merge_copies() {
+            Ok(done) => {
+                let stay = done.merged.iter().filter(|c| trash::delete(self.ws.dir.join(c)).is_err()).count();
+                self.reload();
+                let mut text = match done.merged.len() {
+                    0 => return self.say("There is no copy to merge."),
+                    1 => "What the copy held is in the workspace now.".to_string(),
+                    n => format!("What the {n} copies held is in the workspace now."),
+                };
+                if done.twice > 0 {
+                    text += &format!(" Rows that said something else in each: {}. Both texts are there, one after the other.", done.twice);
+                }
+                if stay > 0 {
+                    text += " The copies couldn’t be moved to the trash, and are still in the folder.";
+                }
+                self.say(&text);
+            }
+            Err(e) => self.say(&format!("The copies weren’t merged: {e}.")),
+        }
     }
 
     /// Moves what is still unused to the system's trash.
@@ -615,7 +642,7 @@ impl Aleph {
                 }
             });
             row(ui, &t, "Areas seen", "Kept on this computer, so that they are drawn again without the web.", |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Forget them").size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0)).clicked() {
+                if button(ui, &t, "Forget them") {
                     self.map.streets.forget();
                 }
             });
@@ -763,7 +790,20 @@ impl Aleph {
                 }
             });
         }
+        let copies = self.ws.copies();
+        if !copies.is_empty() {
+            group(ui, &t, "Written on two computers at once");
+            for (copy, of) in &copies {
+                ui.label(egui::RichText::new(format!("{copy}, a copy of {of}")).size(13.0));
+            }
+            row(ui, &t, "Copies your sync service left", "Merging puts what each holds into the workspace, row by row, and moves the copy to the trash. Where a row says something else in each, both texts stay.", |ui| {
+                if button(ui, &t, "Merge them") {
+                    act = Some("merge");
+                }
+            });
+        }
         match act {
+            Some("merge") => self.merge_copies(),
             Some("move") => {
                 self.save();
                 self.clean_up();

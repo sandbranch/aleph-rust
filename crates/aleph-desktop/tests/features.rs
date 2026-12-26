@@ -349,6 +349,20 @@ fn the_maps_streets_are_asked_for_after_a_yes_and_kept() {
 }
 
 #[test]
+fn what_another_program_wrote_while_you_typed_is_there_too() {
+    let mut a = App::new();
+    let home = a.dir.path().join("home.org");
+    a.at("Figs").text(" and plums");
+    std::fs::write(&home, format!("{}* From elsewhere\n", std::fs::read_to_string(&home).unwrap())).unwrap();
+    let text = a.file("home.org");
+    assert!(text.contains("Figs and plums\n") && text.contains("* From elsewhere\n"), "{text}");
+    assert!(a.h.state().rows.iter().any(|r| a.h.state().ws.title(r.key) == "From elsewhere"));
+    a.text(", ripe");
+    assert!(a.file("home.org").contains("Figs and plums, ripe\n"), "the caret is where it was");
+    assert_eq!(std::fs::read_dir(a.dir.path()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("home")).count(), 1);
+}
+
+#[test]
 fn the_graph_shows_what_its_switches_say() {
     let mut a = App::new();
     a.at("Apples").text(" #fru").press(K::Enter).text("@Pea").press(K::Enter);
