@@ -60,16 +60,30 @@ jobs:
           export ALEPH_MODEL="$RUNNER_TEMP/granite-97m-w8e4.emb"
           cargo test --locked -p aleph-meaning -p aleph-desktop --test meanings --test meaning
       - name: Build
-        run: cargo build --locked --release
+        run: |
+          # On Linux inside an older one, so that it starts on that too.
+          if [ "$RUNNER_OS" = Linux ]; then packaging/linux/in.sh packaging/linux/build.sh; else cargo build --locked --release; fi
       - name: It starts
         run: |
-          target/release/aleph-rust --help
-          echo '{"id":1,"method":"tools/list"}' | target/release/aleph-rust --mcp sample | grep -c add_search_node
+          program=target/release/aleph-rust
+          if [ "$RUNNER_OS" = Linux ]; then program=target/linux/release/aleph-rust; fi
+          $program --help
+          echo '{"id":1,"method":"tools/list"}' | $program --mcp sample | grep -c add_search_node
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
       - name: Pack
         run: packaging/pack.sh dist
+      - name: The .deb and the AppImage start on clean systems
+        if: runner.os == 'Linux'
+        run: |
+          # Side by side: each is its own system in Docker.
+          tries=()
+          for on in ubuntu:22.04 debian:12 debian:13 ubuntu:26.04; do packaging/linux/try.sh $on dist/*.deb & tries+=($!); done
+          for on in debian:12 fedora:43; do packaging/linux/try.sh $on dist/*.AppImage & tries+=($!); done
+          for t in "${tries[@]}"; do wait "$t"; done
+          # Here with FUSE, as on a desktop.
+          dist/*.AppImage --help
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}

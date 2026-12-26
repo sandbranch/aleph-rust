@@ -1,6 +1,6 @@
 #!/bin/bash
-# pack.sh OUT: packs target/release/aleph-rust for the system it runs on, with its licenses, into the folder OUT.
-# Needs cargo-about. CI runs it (.github/workflows/build.yml).
+# pack.sh OUT: packs the release build for the system it runs on, with its licenses, into the folder OUT.
+# Needs cargo-about, and on Linux Docker: there it packs what linux/build.sh built. CI runs it (.github/workflows/build.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
@@ -21,8 +21,13 @@ licenses() {
 case "$(uname -s)" in
   Linux)
     name=aleph-rust-$version-linux-$(uname -m); mkdir -p "$out/$name"
-    cp target/release/aleph-rust "$out/$name"; licenses "$out/$name/licenses"
-    tar -C "$out" -czf "$out/$name.tar.gz" "$name" ;;
+    cp target/linux/release/aleph-rust "$out/$name"; licenses "$out/$name/licenses"
+    tar -C "$out" -czf "$out/$name.tar.gz" "$name"
+    # In a folder that the system it runs in can see.
+    packed=target/linux/packed; mkdir -p $packed; rm -f $packed/*.{deb,AppImage}
+    rm -rf target/linux/folder; cp -r "$out/$name" target/linux/folder
+    packaging/linux/in.sh packaging/linux/pack.sh target/linux/folder $packed
+    cp $packed/* "$out" ;;
   Darwin)
     name=aleph-rust-$version-macos-$(uname -m); app="$out/$name/Aleph (Rust demo).app/Contents"
     mkdir -p "$app/MacOS"

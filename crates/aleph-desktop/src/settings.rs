@@ -853,7 +853,7 @@ fn mcp_lines(program: &str, dir: &str) -> (String, String) {
 impl Aleph {
     fn connection_settings(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
-        let program = std::env::current_exe().map_or_else(|_| "aleph-rust".into(), |p| p.to_string_lossy().into_owned());
+        let program = crate::outside::program().map_or_else(|_| "aleph-rust".into(), |p| p.to_string_lossy().into_owned());
         let (lines, command) = mcp_lines(&program, &self.ws.dir.to_string_lossy());
         group(ui, &t, "AI apps");
         ui.label(egui::RichText::new("An AI app you set up with these lines can search this workspace, read it, and add to it and change it. It starts this program itself, with no window. What it writes says which app wrote it, and History keeps how things were.").size(13.0).color(t.muted));

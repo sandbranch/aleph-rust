@@ -92,8 +92,9 @@ fn main() -> eframe::Result {
         eprintln!("{e}");
         std::process::exit(1);
     });
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../packaging/aleph-rust.png")).unwrap_or_default();
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Aleph (Rust demo)").with_app_id("aleph-rust").with_inner_size([1200.0, 800.0]).with_min_inner_size([560.0, 360.0]),
+        viewport: egui::ViewportBuilder::default().with_title("Aleph (Rust demo)").with_app_id("aleph-rust").with_icon(icon).with_inner_size([1200.0, 800.0]).with_min_inner_size([560.0, 360.0]),
         ..Default::default()
     };
     eframe::run_native("aleph-rust", options, Box::new(move |cc| {

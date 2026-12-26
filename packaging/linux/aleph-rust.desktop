@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aleph (Rust demo)
+Comment=Outline notes, kept as Org files
+Exec=aleph-rust %f
+Icon=aleph-rust
+Terminal=false
+Categories=Office;
+Keywords=notes;outliner;org;
+StartupWMClass=aleph-rust

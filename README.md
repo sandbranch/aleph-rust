@@ -13,7 +13,15 @@ It opens a real Aleph workspace, the same folder of `.org` files, and edits it. 
 
 ## Run it
 
-[Downloads](https://github.com/sandbranch/aleph-rust/releases/latest) are there for Linux (x86-64), macOS (Apple silicon) and Windows (x86-64). They aren't signed with a developer's certificate, so macOS and Windows warn before the first start. History needs git.
+[Downloads](https://github.com/sandbranch/aleph-rust/releases/latest) are there for Linux (x86-64), macOS (Apple silicon) and Windows (x86-64).
+
+For Linux there are three, and they hold the same program. It needs glibc 2.35 or later, which Debian 12 and Ubuntu 22.04 have.
+
+- The `.deb`, for Debian, Ubuntu and what is made from them: `sudo apt install ./aleph-rust_*_amd64.deb`. It puts Aleph (Rust demo) in the menu.
+- The AppImage, for other Linux systems too: `chmod +x aleph-rust-*.AppImage`, then start it. Nothing is installed.
+- The `.tar.gz`, to unpack yourself.
+
+They aren't signed with a developer's certificate, so macOS and Windows warn before the first start. History needs git.
 
 To build it you need Rust 1.93 or later. The first build takes some minutes.
 

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts the program in an AppImage. Without the keyboard libraries there is no
+# window under X, and not every desktop has them. The ones packed here are only
+# for those: an older one can't read a newer system's table of dead keys.
+here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+if ! PATH=$PATH:/sbin:/usr/sbin ldconfig -p 2>/dev/null | grep -q 'libxkbcommon-x11\.so\.0.*x86-64'; then
+  export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$here/usr/bin/aleph-rust" "$@"
