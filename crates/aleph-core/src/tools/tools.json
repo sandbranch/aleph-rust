@@ -1,0 +1,652 @@
+[
+ {
+  "name": "workspace_guide",
+  "title": "Workspace guide",
+  "description": "Read this once in a chat, before the first write: how the person's Aleph workspace is organized and how to work in it. Skip it when Aleph's guide is already in your instructions.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "search",
+  "title": "Search",
+  "description": "Finds nodes by their words, as Aleph's search box does: nodes named by the words first, then nodes whose text or note holds every word (each word the start of a word, accents and case aside). Answers each node's id, text, tags, task state and the nodes it mentions. Use it to find a node before reading or changing it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "query": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "number",
+     "description": "20 by default, 100 at most."
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "read_node",
+  "title": "Read a node",
+  "description": "A node's page: its text, note, tags, task state, every property its tags give it with the values it holds, how many places it appears in, and its child nodes to a depth, each with its id, text, tags, task state and the nodes it mentions. A day by 'today' or its date; a day with nothing on it reads as empty. For a search node, its search and how many nodes it lists: read_search_node reads them. For a formula, its value next to its text, or its error. For a sentence that holds formulas, each with its value.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "depth": {
+     "type": "number",
+     "description": "Levels of child nodes, 1 to 4; 2 by default."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "references",
+  "title": "Places and references",
+  "description": "Where a node appears and what names it: its places (each parent it sits under, with that parent's path), the nodes whose text mentions it, and the properties holding it as a value, with the nodes holding them. Use it to find a node's other places. Up to 50 of each.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "today",
+  "title": "Today",
+  "description": "Today's day in the Calendar: its date and its child nodes. The same as read_node with 'today'.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "tagged",
+  "title": "Nodes with a tag",
+  "description": "The nodes carrying a tag. Read one or two before adding a node of that kind, and add yours the same way.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "tag": {
+     "type": "string",
+     "description": "Without #."
+    },
+    "limit": {
+     "type": "number",
+     "description": "50 by default, 200 at most."
+    }
+   },
+   "required": [
+    "tag"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "tags_and_properties",
+  "title": "Tags and properties",
+  "description": "The workspace's tags, each with how many nodes carry it, the properties it gives them, the tags it extends, and whether it makes its nodes tasks; and its properties, each with what its values are (text, number, date, yes or no, or a node), whether a node holds one value or several, and its options when it has a fixed list; and the keys nodes hold that no property defines, which a search finds by name. Read it before tagging a node or setting a property.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "property_values",
+  "title": "Values of a property",
+  "description": "Every value a property holds across the workspace, with how many nodes hold each. Use it to match the values already in use.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "property": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "property"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "read_search_node",
+  "title": "Read a search node",
+  "description": "What a search node lists, in the order it shows them: each node's id, text, tags, task state, the nodes it mentions, and the path to where it lives. Also its search, in the form add_search_node takes. A search node lists 200 nodes at most; \"total\" counts them, and \"more\" says whether more nodes lie past this page.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "offset": {
+     "type": "number",
+     "description": "0 by default."
+    },
+    "limit": {
+     "type": "number",
+     "description": "50 by default, 200 at most."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "add_nodes",
+  "title": "Add nodes",
+  "description": "Makes new nodes under a parent, in the order given: 'today' or a date (YYYY-MM-DD) for a day in the Calendar, or a node's id. A node with no other home the person named goes on today's day. Each new node takes its text, and may take a note, tags, properties, a checkbox and child nodes. Answers each new node's id.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "parent": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "nodes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string",
+        "description": "One line. A link [[id:<id>][<text>]] mentions a node."
+       },
+       "note": {
+        "type": "string",
+        "description": "One line, with no links."
+       },
+       "tags": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Tag names, without #."
+       },
+       "properties": {
+        "type": "object",
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "number"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "node": {
+             "type": "string",
+             "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+            }
+           },
+           "required": [
+            "node"
+           ],
+           "additionalProperties": false
+          },
+          {
+           "type": "array",
+           "items": {
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "number"
+             },
+             {
+              "type": "object",
+              "properties": {
+               "node": {
+                "type": "string",
+                "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+               }
+              },
+              "required": [
+               "node"
+              ],
+              "additionalProperties": false
+             }
+            ]
+           }
+          }
+         ]
+        },
+        "description": "Property name to value: text, a number, an option by its name, a date as YYYY-MM-DD, or {\"node\": id}. A list for several values."
+       },
+       "task": {
+        "type": "string",
+        "enum": [
+         "open",
+         "done"
+        ],
+        "description": "Gives the node a checkbox."
+       },
+       "children": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        },
+        "description": "Child nodes, each written as this node is."
+       }
+      },
+      "required": [
+       "text"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "at": {
+     "type": "string",
+     "enum": [
+      "first",
+      "last"
+     ],
+     "description": "Where among the parent's child nodes: 'last' by default."
+    }
+   },
+   "required": [
+    "parent",
+    "nodes"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "edit_node",
+  "title": "Edit a node",
+  "description": "Changes a node's text, its note, or both. It changes the node in every place it appears.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "text": {
+     "type": "string",
+     "description": "One line."
+    },
+    "note": {
+     "type": "string",
+     "description": "One line, with no links; empty takes the note away."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "move_node",
+  "title": "Move a node",
+  "description": "Moves a node from one place to under another parent. For a node in several places, from names the parent it leaves. Never into the Library, the Calendar, a year or a month.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "to": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "from": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "at": {
+     "type": "string",
+     "enum": [
+      "first",
+      "last"
+     ],
+     "description": "Where among the parent's child nodes: 'last' by default."
+    }
+   },
+   "required": [
+    "id",
+    "to"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "delete_node",
+  "title": "Delete a node",
+  "description": "Deletes a node: it leaves every place it appears in and goes to the Trash, with the child nodes only it holds. An empty node, with no text and nothing on it or under it, skips the Trash and is gone for good. The Trash in Aleph brings the first back.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "set_property",
+  "title": "Set a property",
+  "description": "Gives a node a property's value: text, a number, a date as YYYY-MM-DD, one of its options by name (value), or another node by its id (node). A property holding one value has it replaced; one holding several gains it. Any node can take any property, whether or not its tags give it. A name no property has makes a new Text property holding several values, as Aleph makes one; nodes holding a key that name slugs to take it too. tags_and_properties lists the properties: use one when it fits.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "property": {
+     "type": "string"
+    },
+    "value": {
+     "type": [
+      "string",
+      "number"
+     ]
+    },
+    "node": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    }
+   },
+   "required": [
+    "id",
+    "property"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "clear_property",
+  "title": "Clear a property",
+  "description": "Takes every value of a property off a node.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "property": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "property"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "tag",
+  "title": "Add a tag",
+  "description": "Adds a tag to a node, which gives it the tag's properties and, for some tags, a checkbox. A tag no node carries yet is made new.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "tag": {
+     "type": "string",
+     "description": "Without #."
+    }
+   },
+   "required": [
+    "id",
+    "tag"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "untag",
+  "title": "Remove a tag",
+  "description": "Takes a tag off a node. The values its properties hold stay.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "tag": {
+     "type": "string",
+     "description": "Without #."
+    }
+   },
+   "required": [
+    "id",
+    "tag"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "tick",
+  "title": "Mark done",
+  "description": "Marks a task done. A node with no checkbox gains one, ticked.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "untick",
+  "title": "Mark open",
+  "description": "Marks a task open again. A node with no checkbox gains one, open.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "add_search_node",
+  "title": "Add a search node",
+  "description": "Makes a search node under a parent: 'today' or a date for a day, or a node's id. With no place named, it goes on today's day. Answers its id, how many nodes it lists, and the first 20. A search that names a property, a tag or a node the workspace lacks is refused, with each problem named.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "parent": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "title": {
+     "type": "string",
+     "description": "Its text; left out, it reads “Untitled search”."
+    },
+    "query": {
+     "type": "object",
+     "description": "What the search node finds: one condition, or several joined, as Aleph keeps it in the file.\n- {\"kind\":\"all\",\"children\":[…]}: every condition holds. \"any\": at least one. {\"kind\":\"not\",\"child\":{…}}: the condition fails.\n- {\"kind\":\"tag\",\"tags\":[\"book\"],\"op\":\"has-any\"}: by tag. op: has-any (the default), has-all, exists (any tag), not-exists (no tag). A tag includes the tags that extend it.\n- {\"kind\":\"property\",\"key\":\"Status\",\"op\":\"eq\",\"values\":[\"Active\"]}: by a property's value. \"key\" names a property, or a key nodes hold that no property defines. op: eq (is), neq (is not, or empty), has-any (is one of), has-all, exists (holds a value), not-exists (empty), lt, lte, gt, gte (numbers and dates). A value: text, a number, an option's name, a date as YYYY-MM-DD or YYYY-MM-DDTHH:MM, \"today\" or \"now\" (they move with the clock), \"this-day\" (the date of the day the search node sits on), or {\"node\": id}.\n- {\"kind\":\"relation\",\"relation\":\"child-of\",\"target\":id}: by where a node sits or what it links. relation: child-of, parent-of, descendant-of, ancestor-of, links-to, linked-from, references (links, places and values naming the target), part-of (along part-of properties; \"depth\" for how many steps, left out for the whole chain), made-at (written at a location, or one inside it). target: an id; \"this\" for the node the search node sits under; \"this-parent\" for that node's parent.\n- {\"kind\":\"text\",\"text\":\"seed trays\"}: every word, each the start of a word, in the text, other names or note. \"exact\": true for the words in that order.\n- {\"kind\":\"task\",\"state\":\"open\"}: open, done, or any.\n- {\"kind\":\"time\",\"field\":\"created\",\"op\":\"within\",\"days\":7}: \"field\": created, edited, or done (when a task was ticked). op: on, before or after a \"date\" (YYYY-MM-DD; YYYY-MM-DDTHH:MM with before and after; \"today\" with on; \"this-day\" with on, before and after), or within the last \"days\".\n- {\"kind\":\"shape\",\"shape\":\"multi-placed\"}: in two or more places. \"children\": has child nodes.\n- {\"kind\":\"block-kind\",\"is\":\"search\"}: search, code, quote, trail, link, number, date or formula.\n- {\"kind\":\"origin\",\"from\":\"app\"}: written outside Aleph's own typing: elsewhere, pasted, phone or app. \"edited\": \"yes\" or \"no\", whether the person edited it since.\nExample, the open tasks of a project held in a Project property: {\"kind\":\"all\",\"children\":[{\"kind\":\"task\",\"state\":\"open\"},{\"kind\":\"property\",\"key\":\"Project\",\"op\":\"eq\",\"values\":[{\"node\":\"0196f3a2\"}]}]}"
+    },
+    "at": {
+     "type": "string",
+     "enum": [
+      "first",
+      "last"
+     ],
+     "description": "Where among the parent's child nodes: 'last' by default."
+    }
+   },
+   "required": [
+    "parent",
+    "query"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "edit_search_node",
+  "title": "Edit a search",
+  "description": "Replaces a search node's search, whole. Answers how many nodes it lists now, and the first 20. Its title changes with edit_node.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "A node's id or its first 8 characters; 'today' or YYYY-MM-DD for a day; 'home' for Home."
+    },
+    "query": {
+     "type": "object",
+     "description": "As add_search_node takes it."
+    }
+   },
+   "required": [
+    "id",
+    "query"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ }
+]

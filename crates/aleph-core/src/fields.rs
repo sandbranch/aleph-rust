@@ -209,6 +209,11 @@ impl Workspace {
         out
     }
 
+    /// Whether a tag gives its nodes a checkbox.
+    pub fn makes_tasks(&self, tag: &str) -> bool {
+        self.tag_task(&[tag.to_string()]).is_some()
+    }
+
     fn tag_task(&self, tags: &[String]) -> Option<TagTask> {
         if tags.is_empty() {
             return None;

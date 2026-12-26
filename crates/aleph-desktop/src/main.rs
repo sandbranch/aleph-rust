@@ -7,10 +7,15 @@ use eframe::egui;
 use std::path::{Path, PathBuf};
 
 const USAGE: &str = "aleph-rust [--dark] [FOLDER]
+aleph-rust --mcp FOLDER
 
 FOLDER is an Aleph workspace: a folder that holds home.org. An empty or new
 folder becomes one. With none, the folder opened last opens, or a sample
-workspace, a copy of its own that your edits stay in.";
+workspace, a copy of its own that your edits stay in.
+
+--mcp opens no window: it lets an AI app read and change FOLDER, over the Model
+Context Protocol on standard input and output. Settings, Connections has the
+lines such an app needs.";
 
 /// The sample workspace's files, copied out the first time it is opened.
 const SAMPLE: [(&str, &str); 7] = [
@@ -54,6 +59,7 @@ fn main() -> eframe::Result {
     let mut mode = kept["theme"].as_str().map_or(if kept["dark"] == true { Mode::Dark } else { Mode::Auto }, Mode::named);
     let zoom = kept["zoom"].as_f64().unwrap_or(1.0).clamp(0.5, 3.0) as f32;
     let mut folder = None;
+    let mut mcp = false;
     for arg in std::env::args_os().skip(1) {
         match arg.to_str() {
             Some("-h" | "--help") => {
@@ -61,12 +67,25 @@ fn main() -> eframe::Result {
                 return Ok(());
             }
             Some("--dark") => mode = Mode::Dark,
+            Some("--mcp") => mcp = true,
             Some(a) if a.starts_with("--") => {
                 eprintln!("There is no option {a}.\n\n{USAGE}");
                 std::process::exit(2);
             }
             _ => folder = Some(PathBuf::from(arg)),
         }
+    }
+    if mcp {
+        // The folder is always named: an app gets the one you chose, not the one opened last.
+        let Some(dir) = folder else {
+            eprintln!("--mcp needs a folder.\n\n{USAGE}");
+            std::process::exit(2);
+        };
+        if let Err(e) = aleph_core::tools::serve(&dir, std::io::stdin().lock(), std::io::stdout().lock()) {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
     }
     let folder = folder.or_else(|| kept["folder"].as_str().map(PathBuf::from).filter(|f| f.join("home.org").exists()));
     let ws = open(folder.as_deref()).unwrap_or_else(|e| {

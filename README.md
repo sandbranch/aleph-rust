@@ -20,9 +20,17 @@ cargo run --release                  # a sample workspace, a copy your edits sta
 cargo run --release -- ~/some/folder # a workspace of your own; try a copy first
 ```
 
-It has only been built and run on Linux so far. The parts it is made of support macOS and Windows, but that is not the same as having tried it. On a Mac it needs Apple silicon: the runtime for the model comes ready-made for that alone.
+GitHub Actions builds it and runs its tests on Linux, macOS and Windows. A person has only used it on Linux. On a Mac it needs Apple silicon: the runtime for the model comes ready-made for that alone.
 
 `Ctrl+K` (`Cmd+K` on a Mac) finds nodes and every action. In a row: `Enter`, `Tab`, `Shift+Tab`, `Ctrl+Shift+Up/Down`, `Alt+Enter` for a note, `@` for a link or a day, `#` for a tag, `[] ` for a task, `=` for a formula, `name::` for a field, ` ``` ` for code, `*bold*` and `Ctrl+B` for bold, `Ctrl+Enter` to make a task and tick it, `Ctrl+Z` to undo. A click on a bullet folds it, a double click opens it, a right click lists what can be done, a drag moves it, and with `Alt` held puts it in one more place. `/` lists what a row can do too.
+
+### With an AI app
+
+```
+aleph-rust --mcp ~/some/folder
+```
+
+lets an app that speaks the [Model Context Protocol](https://modelcontextprotocol.io) search, read and change a workspace. Settings, Connections has the lines to copy. It needs no Node, and no window open.
 
 ## The model, smaller
 
@@ -37,12 +45,12 @@ The vectors are the same: a cosine of 1.0000 on 21 texts in ten languages. The w
 
 ## What is measured
 
-On one Linux machine, 2026-12-25, on a software-rendered virtual display. Memory is PSS, all processes added.
+On one Linux machine, on a software-rendered virtual display, on 2026-12-26. Memory is PSS, all processes added. Of the 110 MB, 41 are the system's graphics driver and its compiler (Mesa, LLVM), drawing in software there.
 
 | | aleph-rust |
 | --- | --- |
-| Memory, a small workspace | 54 to 89 MB |
-| Memory, a large workspace | 126 MB (58,397 headings) |
+| Memory, a small workspace | 110 MB |
+| Memory, a large workspace | 160 MB (58,424 headings) |
 | Memory while the model reads your nodes | about 200 MB, given back a minute later |
 
 The Rust side alone, on the 58,397 headings `tools/big_workspace.py` makes, with other work running on the machine (`cargo run --release --example measure -- FOLDER`):
@@ -70,6 +78,7 @@ The frame times are egui's own work and leave out the GPU's.
 - **It keeps every byte it wasn't asked to change.** Headings hold the lines they were read from, and a save joins them again.
 - **Any edits read back.** Random runs of edits: the saved files have to read back as the same outline, and undo has to return the first bytes.
 - **It never writes over another program's change.** When a file was changed there and here, both sets of changes are put in it row by row, and a row that says something else in each keeps both texts. 300 random pairs of edits run with the tests (20,000 were run once): either side comes to the same files, and nothing written is lost. A file that can't be read is left alone, and yours goes beside it.
+- **An AI app changes only what it says.** Each tool is run against a small workspace and the files read afterwards; one that fails has to leave every file as it was. The official Python client has been run against it too.
 - **It reads and writes a line as Aleph does.** `tools/inline.mts` has Aleph read and write 3,000 lines of links, emphasis and code, and type 300 more; the Rust side has to give the same (`crates/aleph-core/tests/inline.rs`).
 - **The keyboard and the pointer**, through the whole app: carets around links, wrapped lines, input methods, paste, folding, views, History, the Map.
 
@@ -77,7 +86,7 @@ The frame times are egui's own work and leave out the GPU's.
 
 Here: the Notebook, the Calendar with its days, months and years, the Library, tags with their fields, templates and colors, properties and their options, notes, tasks, dates picked on a calendar or typed in words, repeating tasks, code with highlighting, quotes, images and attached files, nodes in several places, icons and emoji in color, link labels and addresses to edit, a bar of styles over chosen words, a viewer for pictures, previews of web links once you ask for them, a tag put in another's place, headings for what names a node in a field, unlinked mentions, text built from a tag's formula, formulas that list nodes, a picker for formulas, trails ("Connect to…" finds the ways between two nodes, and Keep keeps one), export to Markdown and Word, quick capture (Ctrl+Alt+Space from any program opens a small window whose row lands in today), a tag a tag's children take, a sidebar whose pins and recent nodes open in place, PDFs read in the window (find, thumbnails, passages clipped as quotes that lead back to their place), web pages kept as pages of your own (the article as rows, a copy in one file that runs nothing, the Wayback Machine if you ask), a side pane for a second page, search nodes with their rules, lists sorted, grouped, filtered, and laid out as cards, tabs or a document, formulas, mentions, Related, search by meaning, the Graph, the Map with its streets (OpenFreeMap's vector tiles, the ones Aleph draws, asked for only after you say yes, and kept to be drawn again offline), History and Restore (the versions travel in the folder, in the same monthly bundles Aleph writes), the Trash, tabs, favorites, writing mode, several windows, `/` for what a row can do, undo, autosave, reload when a file changes, Settings (colors, text size, page width, the sidebar's lists, a tag for every day, continuous scrolling, your own shortcuts, unused files), light and dark.
 
-Not here: Aleph's own way of keeping devices in step (and the phone), publishing, embedded videos, the MCP and the API.
+Not here: Aleph's own way of keeping devices in step (and the phone), publishing, embedded videos, the local API.
 
 Simpler than Aleph's:
 
@@ -86,6 +95,7 @@ Simpler than Aleph's:
 - **PDFs** are drawn by a library in Rust, with no browser. Forms can't be filled in, and one with a password can't be opened.
 - **Videos** on the web show as a card, not as a player.
 - **A kept web page** is read as its site sends it. Aleph reads it as a browser draws it, so a page its own scripts write comes out empty here, and there is no picture of the page.
+- **AI apps** reach a workspace with 21 of Aleph's 22 tools, by the same names and words. They work on the folder itself, with the window open or not. Search by meaning is left out, and what an app writes can't be undone in the window: History has how it was.
 - **Quick capture's key** works from other programs on Windows, macOS and X11. Wayland gives no program a key of its own, so there it works in this app's window.
 
 Hard parts a real port would meet:

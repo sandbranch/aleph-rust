@@ -218,12 +218,30 @@ pub fn title(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("title".into()))
 }
 
+/// A font without its ligatures: egui sets the joined `--` of the code font
+/// over the letter before it. The feature is given a name nothing asks for.
+fn unjoined(bytes: &[u8]) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    let number = |at: usize, n: usize| bytes.get(at..at + n).map_or(0, |b| b.iter().fold(0, |sum, b| sum << 8 | usize::from(*b)));
+    let table = (0..number(4, 2)).map(|i| 12 + 16 * i).find(|at| bytes.get(*at..at + 4) == Some(b"GSUB"));
+    let Some(gsub) = table.map(|at| number(at + 8, 4)) else { return out };
+    let list = gsub + number(gsub + 6, 2);
+    for at in (0..number(list, 2)).map(|i| list + 2 + 6 * i) {
+        if let Some(tag) = out.get_mut(at..at + 4).filter(|t| *t == b"liga") {
+            // Between its neighbors still, as the list is in order.
+            tag.copy_from_slice(b"lig_");
+        }
+    }
+    out
+}
+
 pub fn install_fonts(ctx: &egui::Context) {
     let mut f = FontDefinitions::default();
     // egui's own fonts stay behind Aleph's: they hold the symbols and emoji Geist lacks.
     let rest = f.families[&FontFamily::Proportional].clone();
     let mut add = |name: &str, bytes: &'static [u8], family: FontFamily| {
-        f.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
+        let data = if family == FontFamily::Monospace { FontData::from_owned(unjoined(bytes)) } else { FontData::from_static(bytes) };
+        f.font_data.insert(name.into(), Arc::new(data));
         let list = std::iter::once(name.to_string()).chain(rest.iter().cloned()).collect();
         f.families.insert(family, list);
     };

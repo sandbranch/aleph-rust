@@ -90,6 +90,8 @@ pub struct Workspace {
     pub answers: std::cell::RefCell<crate::meaning::Answers>,
     pub(crate) computed: crate::formula::Computed,
     pub settings: crate::settings::Settings,
+    /// The app that writes, when it isn't the person: what it makes and changes says so.
+    pub actor: Option<String>,
     /// Whether a tag builds its rows' text.
     pub(crate) builds: std::cell::Cell<bool>,
 }
@@ -191,6 +193,7 @@ impl Workspace {
             computed: Default::default(),
             builds: Default::default(),
             settings: Default::default(),
+            actor: None,
         }
     }
 
@@ -734,6 +737,7 @@ impl Workspace {
             self.node_mut(key).head = org::write_heading(raw, b.task, &b.tags);
         }
         self.changed(key);
+        self.mark_writer(key);
     }
 
     pub fn set_note(&mut self, key: Key, note: &str) {
@@ -780,13 +784,34 @@ impl Workspace {
             return id.to_string();
         }
         let id = dates::new_block_id();
+        self.give_id(key, &id);
+        id
+    }
+
+    pub(crate) fn give_id(&mut self, key: Key, id: &str) {
         self.touch(key);
         let b = self.block(key).clone();
         self.end_line(key);
-        let body = org::with_key(&self.node(key).body, b.kind.as_deref(), "ID", &id);
+        let body = org::with_key(&self.node(key).body, b.kind.as_deref(), "ID", id);
         self.node_mut(key).body = body;
         self.changed(key);
-        id
+    }
+
+    /// Who wrote a node, once its text changed: a person's first edit of one
+    /// from elsewhere says so and takes away an app's mark; an app's edit of
+    /// one it didn't make leaves its name.
+    fn mark_writer(&mut self, key: Key) {
+        let origin = self.setting(key, "ORIGIN");
+        if let Some(app) = self.actor.clone() {
+            if origin.as_deref().map(|o| o.trim_end_matches(", edited")) != Some(&format!("mcp {app}")) {
+                self.set_setting(key, "CHANGED_BY", Some(&app));
+            }
+            return;
+        }
+        if let Some(o) = origin.filter(|o| !o.ends_with(", edited")) {
+            self.set_setting(key, "ORIGIN", Some(&format!("{o}, edited")));
+        }
+        self.set_setting(key, "CHANGED_BY", None);
     }
 
     pub fn link_to(&mut self, key: Key) -> String {

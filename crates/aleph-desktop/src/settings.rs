@@ -19,10 +19,11 @@ pub enum Section {
     Features,
     Shortcuts,
     Storage,
+    Connections,
     About,
 }
 
-const SECTIONS: [(Section, &str); 8] = [
+const SECTIONS: [(Section, &str); 9] = [
     (Section::Workspace, "Workspace"),
     (Section::Appearance, "Appearance"),
     (Section::Calendar, "Calendar"),
@@ -30,6 +31,7 @@ const SECTIONS: [(Section, &str); 8] = [
     (Section::Features, "Features"),
     (Section::Shortcuts, "Shortcuts"),
     (Section::Storage, "Storage"),
+    (Section::Connections, "Connections"),
     (Section::About, "About"),
 ];
 
@@ -451,6 +453,7 @@ impl Aleph {
                             Section::Features => self.features_settings(ui),
                             Section::Shortcuts => self.shortcuts_settings(ui),
                             Section::Storage => self.storage_settings(ui),
+                            Section::Connections => self.connection_settings(ui),
                             Section::About => about(ui, &t),
                         }
                     });
@@ -839,6 +842,36 @@ impl Mode {
     }
 }
 
+/// The lines an AI app takes to reach a workspace: the ones most apps read, and Claude Code's command.
+fn mcp_lines(program: &str, dir: &str) -> (String, String) {
+    let entry = serde_json::json!({ "mcpServers": { "aleph": { "command": program, "args": ["--mcp", dir] } } });
+    // Quotes hold whatever a path has in it, but for the quotes themselves.
+    let quoted = |s: &str| if cfg!(windows) { format!("\"{s}\"") } else { format!("'{}'", s.replace('\'', "'\\''")) };
+    (serde_json::to_string_pretty(&entry).unwrap_or_default(), format!("claude mcp add aleph -- {} --mcp {}", quoted(program), quoted(dir)))
+}
+
+impl Aleph {
+    fn connection_settings(&mut self, ui: &mut Ui) {
+        let t = self.theme.clone();
+        let program = std::env::current_exe().map_or_else(|_| "aleph-rust".into(), |p| p.to_string_lossy().into_owned());
+        let (lines, command) = mcp_lines(&program, &self.ws.dir.to_string_lossy());
+        group(ui, &t, "AI apps");
+        ui.label(egui::RichText::new("An AI app you set up with these lines can search this workspace, read it, and add to it and change it. It starts this program itself, with no window. What it writes says which app wrote it, and History keeps how things were.").size(13.0).color(t.muted));
+        for (name, what, text) in [("Most apps", "Goes in the app’s MCP settings file.", &lines), ("Claude Code", "Goes in a terminal.", &command)] {
+            row(ui, &t, name, what, |ui| {
+                if button(ui, &t, if name == "Claude Code" { "Copy the command" } else { "Copy the lines" }) {
+                    ui.ctx().copy_text(text.clone());
+                }
+            });
+            ui.add_space(6.0);
+            egui::Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0).inner_margin(10.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.0)).wrap());
+            });
+        }
+    }
+}
+
 fn about(ui: &mut Ui, t: &Theme) {
     group(ui, t, "");
     row(ui, t, "Aleph (Rust demo)", "A demo of Aleph's outliner in Rust, on the same files.", |ui| {
@@ -859,6 +892,15 @@ mod tests {
         assert_eq!(chord(K::A, m(false, true, false)), None);
         assert_eq!(chord(K::F5, Modifiers::NONE).as_deref(), Some("F5"));
         assert!(same("Mod+Shift+K", "Shift+Ctrl+k") && same("Mod++", "Ctrl++") && !same("Mod+K", "K"));
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn the_lines_for_an_app_hold_any_path() {
+        let (lines, command) = mcp_lines("/opt/My \"apps\"/aleph-rust", "/home/me/Ana's notes");
+        let read: serde_json::Value = serde_json::from_str(&lines).unwrap();
+        assert_eq!(read["mcpServers"]["aleph"]["args"][1], "/home/me/Ana's notes");
+        assert_eq!(command, "claude mcp add aleph -- '/opt/My \"apps\"/aleph-rust' --mcp '/home/me/Ana'\\''s notes'");
     }
 
     #[test]

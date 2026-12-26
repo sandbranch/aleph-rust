@@ -23,6 +23,7 @@ pub mod search;
 pub mod settings;
 pub mod shape;
 pub mod tags;
+pub mod tools;
 pub mod trails;
 pub mod view;
 pub mod when;

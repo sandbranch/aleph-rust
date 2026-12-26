@@ -187,7 +187,7 @@ fn lines_of_both(base: &str, a: &str, b: &str) -> Option<String> {
 }
 
 /// An id that the same words come to everywhere.
-fn id_of(words: &str) -> String {
+pub(crate) fn id_of(words: &str) -> String {
     let hash = |mut h: u64| {
         for b in words.bytes() {
             h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
