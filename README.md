@@ -102,7 +102,7 @@ Simpler than Aleph's:
 
 Hard parts a real port would meet:
 
-- **Text.** egui 0.35 lays out no right-to-left text. It draws emoji in one color, so this app paints them itself from the system's emoji font; Windows's holds no pictures, and there they stay in one color. Scripts missing from the fonts it ships show as boxes; egui 0.37 adds fallback to the system's fonts, and needs Rust 1.95.
+- **Text.** egui 0.35 lays out no right-to-left text: Arabic and Hebrew words read as they should, but the words of a sentence run from left to right. It draws emoji in one color, so this app paints them itself from the system's emoji font; Windows's holds no pictures, and there they stay in one color. Letters the program's fonts lack, as of Japanese or Hindi, come from the system's fonts, looked up when a text first has them.
 - **Web content.** Embeds, such as videos, are browser parts today and would need a native one. The PDF viewer and the street map have theirs here.
 - **Sync.** Two computers that share a folder through a sync service have their edits merged by row here, the copies such a service leaves behind included. Aleph does more: each device logs its edits in a document of its own, with Loro, and one computer at a time writes the files. Loro is written in Rust, but the document has some twenty kinds of record that have to match Aleph's exactly, or a device would take back what another wrote. That part hasn't been tried here.
 

@@ -11,6 +11,7 @@ pub mod emoji;
 pub mod graph;
 pub mod keep;
 pub mod keys;
+pub mod letters;
 pub mod map;
 pub mod meaning;
 pub mod outline;

@@ -138,6 +138,7 @@ pub struct Aleph {
     /// The rows of the last frame, in the order they stand.
     pub rows: Vec<Row>,
     pub heights: HashMap<(u64, u32), f32>,
+    letters: crate::letters::Letters,
     pub drag: Option<Row>,
     pub asking: Option<Asking>,
     /// Where the next list to pick from opens, and that it opened this frame.
@@ -252,6 +253,14 @@ pub struct Aleph {
     outside: Arc<AtomicBool>,
 }
 
+fn read_letters(ws: &Workspace, letters: &mut crate::letters::Letters) {
+    for k in ws.keys() {
+        let b = ws.block(k);
+        letters.read(&b.content);
+        letters.read(&b.note);
+    }
+}
+
 impl Aleph {
     pub fn new(ctx: &egui::Context, ws: Workspace, dark: bool) -> Self {
         theme::install_fonts(ctx);
@@ -272,6 +281,8 @@ impl Aleph {
             }
         });
         let page = Page::Node(ws.home());
+        let mut letters = crate::letters::Letters::default();
+        read_letters(&ws, &mut letters);
         Self {
             ws,
             theme,
@@ -284,6 +295,7 @@ impl Aleph {
             edit: None,
             rows: vec![],
             heights: HashMap::new(),
+            letters,
             drag: None,
             asking: None,
             asking_at: None,
@@ -639,7 +651,10 @@ impl Aleph {
         let captured = self.capture.is_some();
         self.end_capture(crate::capture::End::Away);
         match Workspace::open(&dir) {
-            Ok(ws) => self.ws = ws,
+            Ok(ws) => {
+                self.ws = ws;
+                read_letters(&self.ws, &mut self.letters);
+            }
             Err(e) => return self.say(&format!("The folder couldn't be read again: {e}")),
         }
         self.keep_version("outside");
@@ -809,6 +824,15 @@ impl Aleph {
     }
 
     pub fn tick(&mut self, ctx: &egui::Context) {
+        // What is typed anywhere, before it is a node's.
+        ctx.input(|i| {
+            for e in &i.events {
+                if let egui::Event::Text(t) | egui::Event::Paste(t) | egui::Event::Ime(egui::ImeEvent::Commit(t)) = e {
+                    self.letters.read(t);
+                }
+            }
+        });
+        self.letters.settle(ctx);
         self.now = ctx.input(|i| i.time);
         if self.mode == crate::settings::Mode::Auto && ctx.system_theme().is_some_and(|s| (s == egui::Theme::Dark) != self.theme.dark) {
             self.apply_look(ctx);
@@ -849,6 +873,7 @@ impl Aleph {
         self.unlinked_old = Some(self.now);
         // Typing builds its own row; whatever else changed may reach any.
         if typing.is_none() {
+            read_letters(&self.ws, &mut self.letters);
             self.ws.settle_built(None);
         }
         self.ws.commit(typing);
