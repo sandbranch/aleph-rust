@@ -250,7 +250,7 @@ impl Build<'_> {
         match &self.app.index {
             Some(i) if i.is_there() => self.out.push(Item::Say("Looking for what is near in meaning…".into(), depth)),
             Some(_) => {
-                self.out.push(Item::Say("A search by meaning needs a model on this computer. It is 75 MB, and nothing you write leaves the computer.".into(), depth));
+                self.out.push(Item::Say(format!("A search by meaning needs a model on this computer. It is {} MB, and nothing you write leaves the computer.", crate::meaning::SIZE / 1_000_000), depth));
                 self.out.push(Item::Chips(vec![("Get the model".into(), Act::FetchModel)]));
             }
             None => self.out.push(Item::Say("Search by meaning isn't running.".into(), depth)),
@@ -660,7 +660,7 @@ impl Aleph {
                 e.upstream = upstream.then_some(e.line.caret);
                 e.dragging = acts.dragging;
             }
-        } else if pressed && !acts.in_editor && self.offers().is_none() && self.asking.is_none() {
+        } else if pressed && !acts.in_editor && !self.spell.is_offering() && self.offers().is_none() && self.asking.is_none() {
             self.end_edit();
             if acts.choose.is_none() && self.drag.is_none() {
                 self.selected.clear();
@@ -1549,14 +1549,25 @@ impl Aleph {
             ui.painter().galley(origin, before, t.faint);
         }
         let end = laid.caret(e.line.len(), false);
+        let mut wrong_word = false;
         // What follows the words, their tags, stands after all of it.
         let mut wide = laid.galley.size().x;
         if end.right() + after.size().x <= width {
             wide = wide.max(end.right() + after.size().x);
             ui.painter().galley(at + vec2(end.right() + 1.0, end.center().y - after.size().y / 2.0), after, t.faint);
         }
+        let spells = self.spells() && !look.mono;
+        let area = Rect::from_min_size(at, vec2(width, laid.galley.size().y));
+        if spells
+            && r_secondary(ui, area)
+            && let Some(p) = ui.input(|i| i.pointer.interact_pos())
+            && laid.over(p - at).is_some_and(|i| self.offer_words(i, p))
+        {
+            acts.in_editor = true;
+            wrong_word = true;
+        }
         let Some(e) = &mut self.edit else { return Vec2::ZERO };
-        if r_secondary(ui, Rect::from_min_size(at, vec2(width, laid.galley.size().y))) && e.part == Part::Text {
+        if !wrong_word && r_secondary(ui, Rect::from_min_size(at, vec2(width, laid.galley.size().y))) && e.part == Part::Text {
             let p = ui.input(|i| i.pointer.interact_pos());
             acts.menu = p.map(|p| (e.row.clone(), p));
             acts.on_link = p.and_then(|p| laid.over(p - at)).filter(|i| e.line.atoms().get(*i).is_some_and(|a| a.is_pill()));
@@ -1610,6 +1621,11 @@ impl Aleph {
             ui.painter().rect_filled(band.translate(at.to_vec2()), 0.0, t.selection);
         }
         laid.paint(ui, at, look.color);
+        if spells {
+            for band in self.spell.wrong(&e.line).into_iter().flat_map(|r| laid.bands(r)) {
+                wave(ui, band.translate(at.to_vec2()), look, t.danger);
+            }
+        }
         let caret = laid.caret(e.line.caret, e.is_upstream()).translate(at.to_vec2());
         // The composed text is drawn before the caret it belongs to.
         let time = ui.input(|i| i.time) - e.since;
@@ -1984,4 +2000,12 @@ fn item_id(item: &Item, n: usize) -> u64 {
         }
         _ => n as u64,
     }
+}
+
+/// The wave under a word no dictionary has.
+fn wave(ui: &Ui, word: Rect, look: Look, color: egui::Color32) {
+    let y = word.center().y + look.size * 0.62;
+    let n = (word.width() / 2.0).ceil() as usize;
+    let points = (0..=n).map(|i| pos2((word.left() + i as f32 * 2.0).min(word.right()), y + if i % 2 == 0 { 0.8 } else { -0.8 })).collect();
+    ui.painter().add(egui::Shape::line(points, Stroke::new(1.0, color)));
 }

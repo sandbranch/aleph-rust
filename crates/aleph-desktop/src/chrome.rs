@@ -91,6 +91,7 @@ impl Aleph {
             self.drag = None;
         }
         self.offer_list(ui);
+        self.word_list(ui);
         self.settings_pane(ctx);
         self.date_box(ctx);
         self.ask_box(ctx);

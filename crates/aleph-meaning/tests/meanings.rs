@@ -1,5 +1,5 @@
-//! The packed model against the one it was packed from: the same words, and the
-//! same vectors. Needs the model: `ALEPH_MODEL=/path/to/the.emb cargo test -p aleph-meaning`.
+//! The packed model against IBM's own, before any rounding: the same words, and
+//! vectors close to its own. Needs the model: `ALEPH_MODEL=/path/to/the.emb cargo test -p aleph-meaning`.
 
 use aleph_meaning::Model;
 use serde_json::Value;
@@ -23,7 +23,7 @@ fn a_text_means_what_it_meant_before_packing() {
         let was: Vec<f32> = r["vector"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32).collect();
         let near = |v: &[f32]| v.iter().zip(&was).map(|(x, y)| x * y).sum::<f32>();
         println!("{:.5} {:.5} {}", near(a), near(b), r["text"]);
-        assert!(near(a) > 0.999, "{} alone: {}", r["text"], near(a));
-        assert!(near(b) > 0.99, "{} with others: {}", r["text"], near(b));
+        assert!(near(a) > 0.93, "{} alone: {}", r["text"], near(a));
+        assert!(near(b) > 0.93, "{} with others: {}", r["text"], near(b));
     }
 }

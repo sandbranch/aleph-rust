@@ -52,10 +52,10 @@ Search by meaning and Related use the model Aleph uses, IBM's Granite embedding 
 
 | | Repacked |
 | --- | --- |
-| On disk | 75.2 MB, one file |
-| Memory after one text | 72 MB (Rust) |
+| On disk | 44.5 MB, one file |
+| Memory after one text | 64 MB (Rust) |
 
-The vectors are the same: a cosine of 1.0000 on 21 texts in ten languages. The word table is read from the file as it is needed, where the runtime would hold a copy of it. How it is done is in `tools/slim_model.py` and `crates/aleph-meaning`. The program fetches the file when you first ask for it, and nothing you write leaves the computer. [More about the model](models/README.md).
+It is rounded hard: the word table to a byte for every two or four numbers, the network to 4 bits. On questions in six languages it gets 85.4 of 100 (nDCG@10). The word table is read from the file as it is needed, where the runtime would hold a copy of it. How it is done is in `tools/slim_model.py` and `crates/aleph-meaning`. The program fetches the file when you first ask for it, and nothing you write leaves the computer. [More about the model](models/README.md).
 
 ## What is measured
 
@@ -106,8 +106,8 @@ Not here: Aleph's own way of keeping devices in step (and the phone), publishing
 
 Simpler than Aleph's:
 
-- **The Map** finds cities, not streets or addresses, and leaves out road numbers and airports' names.
-- **Settings** are kept where Aleph keeps them, in `.aleph/settings.json`, and what this app doesn't know there stays as it was. Missing: spellcheck, and recording where a note was made.
+- **The Map** leaves out road numbers and airports' names.
+- **Settings** are kept where Aleph keeps them, in `.aleph/settings.json`, and what this app doesn't know there stays as it was.
 - **PDFs** are drawn by a library in Rust, with no browser. Forms can't be filled in, and one with a password can't be opened.
 - **Videos** on the web show as a card, not as a player.
 - **A kept web page** is read as its site sends it. Aleph reads it as a browser draws it, so a page its own scripts write comes out empty here, and there is no picture of the page.
@@ -135,5 +135,7 @@ GPL-3.0-or-later, as Aleph is: see [LICENSE](LICENSE). The file format, the desi
 - PDFs: [hayro](https://github.com/LaurenzV/hayro), by the Hayro Authors, under the MIT or Apache-2.0 License.
 - Reading an article: [dom_smoothie](https://github.com/niklak/dom_smoothie), by Mykola Humanov, under the MIT License, after Mozilla's [Readability](https://github.com/mozilla/readability).
 - The Map: made with [Natural Earth](https://www.naturalearthdata.com), which is in the public domain. Its streets: © [OpenMapTiles](https://www.openmaptiles.org/), data from © [OpenStreetMap](https://www.openstreetmap.org/copyright), served by [OpenFreeMap](https://openfreemap.org).
+- The Map's search of the world: [Photon](https://photon.komoot.io), run by komoot, and [Nominatim](https://nominatim.org), run by the OpenStreetMap Foundation, both on OpenStreetMap's data and asked only once you say so.
+- Spellcheck: [spellbook](https://github.com/helix-editor/spellbook), by Michael Davis, under the Mozilla Public License 2.0. It reads the system's dictionaries, or one fetched from [wooorm/dictionaries](https://github.com/wooorm/dictionaries), each under its own license.
 - Fonts, under the SIL Open Font License: [Geist and Geist Mono](https://github.com/vercel/geist-font), and [Source Serif 4](https://github.com/adobe-fonts/source-serif). Their licenses are in `crates/aleph-desktop/assets/fonts`.
 - Icons: Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), under the MIT License, as Aleph uses them. `tools/icons.py` makes a font of them.

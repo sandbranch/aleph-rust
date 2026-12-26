@@ -38,6 +38,7 @@ encoding_rs = "0.8"
 base64 = "0.22"
 fancy-regex = "0.17"
 hayro = "0.10"
+spellbook = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"

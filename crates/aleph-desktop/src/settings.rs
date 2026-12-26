@@ -561,6 +561,7 @@ impl Aleph {
                 self.apply_look(ui.ctx());
             }
         });
+        self.spell_settings(ui, &t);
         group(ui, &t, "Colors");
         let Some(mut c) = self.pane.as_ref().map(|p| p.colors) else { return };
         let was = c;
@@ -665,6 +666,53 @@ impl Aleph {
             let wrote = self.ws.settings.set_sidebar(n, &lists);
             self.set_kept(wrote);
         }
+    }
+
+    fn spell_settings(&mut self, ui: &mut Ui, t: &Theme) {
+        group(ui, t, "Spellcheck");
+        let on = self.spells();
+        row(ui, t, "Spellcheck", "Marks the words no dictionary has, in what you write. Right-click one for what it may have meant.", |ui| {
+            if switch(ui, t, "Spellcheck", on) {
+                let wrote = self.ws.settings.set("spellcheck", serde_json::json!(!on));
+                self.set_kept(wrote);
+            }
+        });
+        if !on {
+            return;
+        }
+        let mut chosen = self.spell.languages();
+        let before = chosen.clone();
+        let all = &crate::spell::LANGUAGES;
+        let here: Vec<_> = all.iter().filter(|l| self.spell.has(l.0)).collect();
+        let away: Vec<_> = all.iter().filter(|l| !self.spell.has(l.0)).collect();
+        for (id, name, ..) in here {
+            let used = chosen.iter().any(|l| l == id);
+            row(ui, t, name, "", |ui| {
+                if switch(ui, t, &format!("Check {name}"), used) {
+                    if used { chosen.retain(|l| l != id) } else { chosen.push((*id).into()) }
+                }
+            });
+        }
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("Fetch another, from github.com/wooorm/dictionaries:").size(13.0).color(t.muted));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            for (id, name, ..) in away {
+                let busy = self.spell.is_opening(id);
+                if button(ui, t, &if busy { format!("{name}\u{2026}") } else { (*name).to_string() }) && !busy {
+                    self.spell.fetch(id, ui.ctx());
+                    if !chosen.iter().any(|l| l == id) {
+                        chosen.push((*id).into());
+                    }
+                }
+            }
+        });
+        if chosen != before {
+            self.spell.chosen = Some(chosen);
+            self.keep_settings();
+        }
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("The languages, and the words you add, are for this computer alone.").size(12.0).color(t.muted));
     }
 
     fn places_settings(&mut self, ui: &mut Ui) {

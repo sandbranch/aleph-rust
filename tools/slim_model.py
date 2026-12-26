@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Packs Aleph's embedding model into one file that is read in place.
+"""Packs an embedding model into one small file that is read in place.
 
-    slim_model.py MODEL_DIR OUT
+    slim_model.py MODEL.onnx TOKENIZER.json OUT
 
-MODEL_DIR holds `onnx/model_w8e4.onnx` and `tokenizer.json` as Aleph ships them.
-Nothing is trained or rounded but the table's scales, 32-bit to 16-bit floats:
+MODEL.onnx is IBM's granite-embedding-97m-multilingual-r2 in 32-bit floats, its
+word table cut to the words of TOKENIZER.json, as Aleph ships both. Nothing is
+trained; it is rounded:
 
-- The word table (43 of the model's 75 MB) leaves the ONNX file, which then takes
-  the words' vectors as its input. A text's few rows are read from the file.
+- The word table leaves the graph, which then takes the words' vectors as its
+  input. Each word's row is scaled to one size and cut in pieces, and each piece
+  is written as the number of the nearest of 256 that stand for all of them
+  there (product quantization). The first words, the commonest, are cut finer.
+- The network's weights are 4-bit, 32 of them to a scale.
 - The tokenizer's 25 MB of JSON become its merges as sorted numbers, and the few
   whole words the merges alone wouldn't give.
 
@@ -21,7 +25,11 @@ import sys
 
 import numpy as np
 import onnx
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
+from onnxruntime.quantization.matmul_nbits_quantizer import DefaultWeightOnlyQuantConfig, MatMulNBitsQuantizer
+
+# How many words, and the numbers in a piece of their rows; the last is for the rest.
+TIERS = [(40_000, 2), (None, 4)]
 
 
 def byte_letters():
@@ -37,28 +45,62 @@ def byte_letters():
 
 
 def split_graph(path):
+    """The network in 4 bits with `vectors` for its input, and the word table."""
     model = onnx.load(path)
     graph = model.graph
-    held = {t.name: t for t in graph.initializer}
-    gather = next(n for n in graph.node if n.op_type == "GatherBlockQuantized")
-    table, _, scales = (held.get(n) for n in gather.input[:3])
-    block = next(a.i for a in gather.attribute if a.name == "block_size")
-    vectors = gather.output[0]
-    width = table.dims[1]
+    gather = next(n for n in graph.node if n.op_type == "Gather" and n.input[1] == "input_ids")
+    held = next(t for t in graph.initializer if t.name == gather.input[0])
+    table = numpy_helper.to_array(held).astype(np.float32)
     graph.node.remove(gather)
-    graph.initializer.remove(table)
-    graph.initializer.remove(scales)
-    graph.input.append(helper.make_tensor_value_info(vectors, TensorProto.FLOAT, ["batch", "words", width]))
-    graph.input[-1].name = "vectors"
+    graph.initializer.remove(held)
+    graph.input.append(helper.make_tensor_value_info("vectors", TensorProto.FLOAT, ["batch", "words", table.shape[1]]))
     for node in graph.node:
         for i, name in enumerate(node.input):
-            if name == vectors:
+            if name == gather.output[0]:
                 node.input[i] = "vectors"
     if not any("input_ids" in n.input for n in graph.node):
         graph.input.remove(next(i for i in graph.input if i.name == "input_ids"))
-    onnx.checker.check_model(model)
-    half = np.frombuffer(scales.raw_data, np.float32).astype(np.float16)
-    return model.SerializeToString(), table.raw_data, half.tobytes(), width, block
+    del graph.value_info[:]
+    how = DefaultWeightOnlyQuantConfig(block_size=32, is_symmetric=False, bits=4, op_types_to_quantize=("MatMul",), quant_axes=(("MatMul", 0),))
+    q = MatMulNBitsQuantizer(model, algo_config=how)
+    q.process()
+    return q.model.model.SerializeToString(), table
+
+
+def pieces(rows, size, rng, rounds=14):
+    """Each piece's 256 stand-ins, and which of them each row has there."""
+    n, width = rows.shape
+    books = np.empty((width // size, 256, size), np.float32)
+    codes = np.empty((n, width // size), np.uint8)
+    near = lambda x, c: ((c**2).sum(1) - 2 * x @ c.T).argmin(1)
+    for j in range(width // size):
+        x = rows[:, j * size : (j + 1) * size]
+        some = x[rng.choice(n, min(n, 50_000), False)]
+        c = x[rng.choice(n, 256, False)].copy()
+        for _ in range(rounds):
+            to = near(some, c)
+            count = np.bincount(to, minlength=256)[:, None]
+            total = np.stack([np.bincount(to, some[:, q], 256) for q in range(size)], 1)
+            c = np.where(count > 0, total / np.maximum(count, 1), c).astype(np.float32)
+        # Rounded as it is written, so the nearest is the nearest of what is read.
+        books[j] = c.astype(np.float16)
+        codes[:, j] = near(x, books[j])
+    return books, codes
+
+
+def pack_table(table):
+    rng = np.random.default_rng(1)
+    sizes = np.sqrt((table**2).mean(1, keepdims=True)) + 1e-9
+    rows = table / sizes
+    codes, books, tiers, at = [], [], [], 0
+    for words, size in TIERS:
+        end = len(rows) if words is None else at + words
+        b, c = pieces(rows[at:end], size, rng)
+        codes.append(c.tobytes())
+        books.append(b.astype("<f2").tobytes())
+        tiers.append([end - at, size])
+        at = end
+    return b"".join(codes), b"".join(books), sizes.astype("<f2").tobytes(), tiers
 
 
 def merged(word, ranks):
@@ -98,13 +140,14 @@ def tokenizer_parts(path):
     return packed, meta
 
 
-def main(folder, out):
-    graph, table, scales, width, block = split_graph(f"{folder}/onnx/model_w8e4.onnx")
-    (keys, values), meta = tokenizer_parts(f"{folder}/tokenizer.json")
+def main(model, tokenizer, out):
+    graph, table = split_graph(model)
+    codes, books, sizes, tiers = pack_table(table)
+    (keys, values), meta = tokenizer_parts(tokenizer)
     # Both numbers are under 2^40: five bytes each.
     five = lambda v: v.view(np.uint8).reshape(-1, 8)[:, :5].tobytes()
-    parts = {"graph": graph, "table": table, "scales": scales, "pairs": five(keys), "merged": five(values)}
-    header = {"model": "granite-embedding-97m-multilingual-r2@w8e4", "license": "Apache-2.0", "width": width, "block": block, "pairs": len(keys), "tokenizer": meta, "parts": {}}
+    parts = {"graph": graph, "table": codes, "books": books, "scales": sizes, "pairs": five(keys), "merged": five(values)}
+    header = {"model": "granite-embedding-97m-multilingual-r2", "license": "Apache-2.0", "width": table.shape[1], "tiers": tiers, "pairs": len(keys), "tokenizer": meta, "parts": {}}
     # The places depend on the header's length, so it is padded to a fixed one.
     room = len(json.dumps(header, ensure_ascii=False).encode()) + 600
     at = -(-(12 + room) // 64) * 64

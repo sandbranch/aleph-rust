@@ -2,9 +2,8 @@ granite-embedding-97m-multilingual-r2
 Copyright IBM Corp. Released by IBM under the Apache License, Version 2.0:
 https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2
 
-granite-97m-w8e4.emb is a modified copy. It is made from Aleph's quantized
-build (https://github.com/macedotavares/aleph-models), itself made from
-onnx-community's ONNX build of IBM's model. README.md says what was changed.
+granite-97m-w4c.emb is a modified copy. It is made from onnx-community's ONNX
+build of IBM's model. README.md says what was changed.
 The tokenizer is pruned from the GPT-OSS tokenizer, which OpenAI released
 under the Apache License 2.0.
 

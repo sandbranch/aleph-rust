@@ -23,6 +23,7 @@ pub mod reader;
 pub mod settings;
 pub mod shell;
 pub mod side;
+pub mod spell;
 pub mod text;
 pub mod streets;
 pub mod theme;

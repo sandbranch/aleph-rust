@@ -15,9 +15,12 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// Where the packed model is had from, and what it has to be.
-const FROM: &str = "https://github.com/sandbranch/aleph-rust/releases/download/model-1/granite-97m-w8e4.emb";
-pub const SIZE: u64 = 75_171_892;
-const HASH: &str = "9bd0737cb1128676dfc3a08780a75f7dc9aa41cf05c9f45d0795b213a1d32f47";
+const FROM: &str = "https://github.com/sandbranch/aleph-rust/releases/download/model-2/granite-97m-w4c.emb";
+pub const SIZE: u64 = 44_455_284;
+/// Its name in the data folder, and the larger one that versions to 0.3.3 fetched.
+pub const NAME: &str = "granite-97m-w4c.emb";
+const BEFORE: &str = "granite-97m-w8e4.emb";
+const HASH: &str = "622878cd835e33f5d578fa6e99d9c1bc2355c6b0cacc7e6ed301dfbe67622dbb";
 
 pub enum Job {
     /// A node's text, new or changed.
@@ -324,5 +327,7 @@ fn fetch(path: &Path, say: &dyn Fn(Said) -> bool) -> Result<(), String> {
         let _ = std::fs::remove_file(&new);
         return Err("what came isn't the model".into());
     }
-    std::fs::rename(&new, path).map_err(|e| text(&e))
+    std::fs::rename(&new, path).map_err(|e| text(&e))?;
+    let _ = std::fs::remove_file(path.with_file_name(BEFORE));
+    Ok(())
 }

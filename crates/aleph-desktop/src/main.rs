@@ -83,6 +83,7 @@ impl Window {
         app.streets = kept["streets"].as_bool();
         app.world.search = kept["search_world"].as_bool();
         app.world.made = kept["made"] == true;
+        app.spell.chosen = serde_json::from_value(kept["spell"].clone()).unwrap_or_default();
         app.world.grain = aleph_desktop::whereabouts::grain_named(kept["made_at"].as_str().unwrap_or(""));
         app.api = kept["api"] == true;
         app.more = kept["more"] == true;
@@ -97,6 +98,7 @@ impl Window {
         let data = own_folder("XDG_DATA_HOME", ".local/share");
         app.start_index(&data, ctx);
         app.start_history(&data);
+        app.start_spell(&data);
         app.start_web(&data, ctx);
         app.keep_settings();
         self.app = Some(Box::new(app));

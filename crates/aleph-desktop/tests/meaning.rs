@@ -68,7 +68,7 @@ fn without_the_model_it_says_what_it_needs() {
 
 /// Over the network, so only when asked for: `cargo test -p aleph-desktop --test meaning -- --ignored`.
 #[test]
-#[ignore = "fetches 75 MB"]
+#[ignore = "fetches 44 MB"]
 fn the_model_is_fetched_when_asked_for() {
     let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let mut h = app(dir.path(), data.path());

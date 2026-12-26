@@ -23,13 +23,23 @@ const LONGEST: usize = 2048;
 /// How much is run at once: texts times the longest one's words.
 const BATCH: usize = 512;
 
+/// Some words of the table, all cut in pieces of one size.
+struct Tier {
+    from: usize,
+    words: usize,
+    /// How many numbers a piece has.
+    piece: usize,
+    /// Where its codes start in the file, and the 256 stand-ins of each piece.
+    codes: usize,
+    books: usize,
+}
+
 pub struct Model {
     map: Mmap,
     words: Words,
-    table: Range<usize>,
+    tiers: Vec<Tier>,
     scales: Range<usize>,
     width: usize,
-    block: usize,
     session: Session,
 }
 
@@ -64,8 +74,21 @@ impl Model {
             // SAFETY: a read-only map of a file: a page dropped is read again when asked for.
             let _ = unsafe { map.unchecked_advise_range(memmap2::UncheckedAdvice::DontNeed, r.start.next_multiple_of(4096), r.len().saturating_sub(8192)) };
         }
-        let size = |k: &str| head[k].as_u64().filter(|v| *v > 0).map(|v| v as usize).ok_or_else(short);
-        Ok(Self { words, table: part("table")?, scales: part("scales")?, width: size("width")?, block: size("block")?, session, map })
+        let size = |v: &Value| v.as_u64().filter(|v| *v > 0).map(|v| v as usize).ok_or_else(short);
+        let width = size(&head["width"])?;
+        let (table, books, scales) = (part("table")?, part("books")?, part("scales")?);
+        let (mut tiers, mut from, mut codes, mut book) = (vec![], 0, table.start, books.start);
+        for t in head["tiers"].as_array().ok_or_else(short)? {
+            let (words, piece) = (size(&t[0])?, size(&t[1])?);
+            tiers.push(Tier { from, words, piece, codes, books: book });
+            from += words;
+            codes += words * (width / piece);
+            book += width * 256 * 2;
+        }
+        if codes > table.end || book > books.end || from * 2 > scales.len() {
+            return Err(short());
+        }
+        Ok(Self { words, tiers, scales, width, session, map })
     }
 
     pub fn width(&self) -> usize {
@@ -77,17 +100,17 @@ impl Model {
         self.words.read(&self.map, text)
     }
 
-    /// One word's row of the table, its 4-bit numbers scaled a block at a time.
+    /// One word's row of the table: its pieces looked up in their books, at the word's own scale.
     fn row(&self, word: u32, out: &mut Vec<f32>) {
-        let half = self.width / 2;
-        let across = self.width.div_ceil(self.block);
-        let row = &self.map[self.table.clone()][word as usize * half..][..half];
-        let scales = &self.map[self.scales.clone()][word as usize * across * 2..][..across * 2];
-        let signed = |n: u8| f32::from(((n << 4) as i8) >> 4);
-        for i in 0..self.width {
-            let byte = row[i / 2];
-            let s = i / self.block * 2;
-            out.push(signed(if i % 2 == 0 { byte & 15 } else { byte >> 4 }) * f16::from_le_bytes([scales[s], scales[s + 1]]).to_f32());
+        let word = word as usize;
+        let half = |at: usize| f16::from_le_bytes([self.map[at], self.map[at + 1]]).to_f32();
+        let scale = half(self.scales.start + word * 2);
+        let Some(t) = self.tiers.iter().find(|t| word < t.from + t.words) else { return out.resize(out.len() + self.width, 0.0) };
+        let pieces = self.width / t.piece;
+        let codes = &self.map[t.codes + (word - t.from) * pieces..][..pieces];
+        for (j, code) in codes.iter().enumerate() {
+            let at = t.books + (j * 256 + usize::from(*code)) * t.piece * 2;
+            out.extend((0..t.piece).map(|i| half(at + i * 2) * scale));
         }
     }
 

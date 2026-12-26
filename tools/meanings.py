@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the model says before it is packed: `meanings.py MODEL_DIR OUT`, the
+"""What the model says before it is packed: `meanings.py MODEL.onnx TOKENIZER.json OUT`, the
 answers `crates/aleph-meaning/tests/meanings.rs` holds the Rust to."""
 
 # Needs onnxruntime, numpy and tokenizers under 1.0.
@@ -35,10 +35,10 @@ TEXTS = [
 ]
 
 
-def main(folder, out):
-    tok = Tokenizer.from_file(f"{folder}/tokenizer.json")
+def main(model, tokenizer, out):
+    tok = Tokenizer.from_file(tokenizer)
     tok.no_padding()
-    run = ort.InferenceSession(f"{folder}/onnx/model_w8e4.onnx")
+    run = ort.InferenceSession(model)
     rows = []
     for text in TEXTS:
         ids = tok.encode(text).ids

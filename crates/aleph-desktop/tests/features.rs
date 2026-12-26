@@ -1152,3 +1152,40 @@ fn a_comma_for_the_decimals_is_typed_and_shown_and_a_year_shows_its_tags_propert
     a.click("Value of state").text("gre").press(K::Enter);
     assert!(a.file("calendar/2026.org").contains("green"));
 }
+
+#[test]
+fn a_wrong_word_is_marked_and_mended_from_its_menu() {
+    let mut a = App::new();
+    let dir = a.dir.path().join("data/dictionaries");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("pl.aff"), "SET UTF-8\nTRY aeiouprs\n").unwrap();
+    std::fs::write(dir.join("pl.dic"), "3\npears\napples\nfigs\n").unwrap();
+    let data = a.dir.path().join("data");
+    let app = a.h.state_mut();
+    app.start_spell(&data);
+    app.spell.chosen = Some(vec!["pl".into()]);
+    app.ws.settings.set("spellcheck", serde_json::json!(true)).unwrap();
+    a.at("Pears").text(" peers here");
+    let line = |a: &App| a.h.state().edit.as_ref().unwrap().line.clone();
+    let start = std::time::Instant::now();
+    while a.h.state().spell.wrong(&line(&a)).is_empty() {
+        assert!(start.elapsed().as_secs() < 10, "the dictionary never opened");
+        a.h.step();
+    }
+    // The first word is right with its capital; the last is still being typed.
+    assert!(a.h.state().spell.wrong(&line(&a)).iter().eq(&[6..11_usize; 1]));
+    let at = a.h.state().caret_at.unwrap() - egui::vec2(52.0, 10.0);
+    a.h.event(Event::PointerMoved(at));
+    a.h.run_steps(2);
+    for pressed in [true, false] {
+        a.h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: Modifiers::NONE });
+        a.h.run_steps(2);
+    }
+    a.click("pears");
+    assert_eq!(line(&a).raw(), "Pears pears here");
+    a.key(CTRL, K::Z);
+    assert_eq!(line(&a).raw(), "Pears peers here");
+    a.h.state_mut().keep_word("peers");
+    assert!(!a.h.state().spell.wrong(&line(&a)).contains(&(6..11)));
+    assert_eq!(std::fs::read_to_string(dir.join("words.txt")).unwrap(), "peers\n");
+}
