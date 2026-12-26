@@ -77,17 +77,44 @@ fn is_private(url: &Url) -> bool {
 }
 
 /// An address a page names: a web one, and none on this computer or its own network unless the page is there too.
-fn named(address: &str, page: &Url) -> Option<Url> {
+pub(crate) fn named(address: &str, page: &Url) -> Option<Url> {
     let u = page.join(&unescape(address)).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?;
     (!is_private(&u) || u.host() == page.host()).then_some(u)
 }
 
-fn get(agent: &ureq::Agent, url: &Url, limit: u64, accept: &str) -> Option<(Vec<u8>, String)> {
-    let r = agent.get(url.as_str()).header("Accept", accept).call().ok()?;
+/// What an address answered.
+#[derive(Default)]
+pub(crate) struct Got {
+    pub bytes: Vec<u8>,
+    pub kind: String,
+}
+
+impl Got {
+    /// Its text, in the letters its header, its first bytes or the page itself names.
+    pub fn text(&self) -> String {
+        static CHARSET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)charset\s*=\s*["']?([\w-]+)"#).expect("a pattern"));
+        let says = |s: &str| CHARSET.captures(s).ok().flatten().and_then(|m| encoding_rs::Encoding::for_label(m[1].as_bytes()));
+        let start = String::from_utf8_lossy(&self.bytes[..self.bytes.len().min(2048)]);
+        let letters = says(&self.kind).or_else(|| if self.kind.contains("html") { says(&start) } else { None }).unwrap_or(encoding_rs::UTF_8);
+        letters.decode(&self.bytes).0.into_owned()
+    }
+}
+
+pub(crate) fn agent(wait: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(wait)).user_agent("Mozilla/5.0 (compatible; link preview)").build().into()
+}
+
+pub(crate) fn fetch(agent: &ureq::Agent, url: &Url, limit: u64, accept: &str) -> Result<Got, String> {
+    let r = agent.get(url.as_str()).header("Accept", accept).call().map_err(|e| e.to_string())?;
+    // A public address can send the asker on to one of its own network.
+    let end = ureq::ResponseExt::get_uri(&r).to_string();
+    if Url::parse(&end).is_ok_and(|u| is_private(&u)) && !is_private(url) {
+        return Err("it leads into this network".into());
+    }
     let kind = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
-    let mut out = vec![];
-    r.into_body().into_reader().take(limit + 1).read_to_end(&mut out).ok()?;
-    (out.len() as u64 <= limit).then_some((out, kind))
+    let mut bytes = vec![];
+    r.into_body().into_reader().take(limit + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit { Err("it is too large".into()) } else { Ok(Got { bytes, kind }) }
 }
 
 fn unescape(s: &str) -> String {
@@ -150,7 +177,7 @@ fn read_page(html: &str, site: &str) -> Option<(Card, Option<String>)> {
 }
 
 fn picture(agent: &ureq::Agent, url: &Url, side: u32) -> Picture {
-    let (bytes, _) = get(agent, url, PICTURE, "image/*")?;
+    let bytes = fetch(agent, url, PICTURE, "image/*").ok()?.bytes;
     let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?;
     // A small file can claim to be a picture of any size.
     let mut limits = image::Limits::default();
@@ -186,9 +213,8 @@ impl Web {
         let icon = !self.icons.contains_key(&site) && self.reading.insert(site.clone());
         let (to, ctx, url) = (self.to.clone(), ctx.clone(), url.to_string());
         std::thread::spawn(move || {
-            let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(8))).user_agent("Mozilla/5.0 (compatible; link preview)").build().into();
-            let page = get(&agent, &at, PAGE, "text/html,application/xhtml+xml").filter(|p| p.1.contains("html"));
-            let html = page.map(|p| String::from_utf8_lossy(&p.0).into_owned());
+            let agent = agent(Duration::from_secs(8));
+            let html = fetch(&agent, &at, PAGE, "text/html,application/xhtml+xml").ok().filter(|p| p.kind.contains("html")).map(|p| p.text());
             let card = html.as_deref().and_then(|h| read_page(h, &site)).map(|(mut card, image)| {
                 let p = image.and_then(|i| named(&i, &at)).and_then(|u| picture(&agent, &u, 320));
                 card.picture = p.is_some();

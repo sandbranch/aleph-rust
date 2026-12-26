@@ -157,7 +157,12 @@ impl Aleph {
             let now = ctx.input(|i| i.time);
             ctx.request_repaint_after(std::time::Duration::from_secs_f64((until - now).max(0.1)));
             egui::Area::new(Id::new("notice")).anchor(Align2::CENTER_BOTTOM, vec2(110.0, -24.0)).order(egui::Order::Foreground).show(&ctx, |ui| {
-                card(&t).inner_margin(12.0).show(ui, |ui| ui.label(text));
+                card(&t).inner_margin(12.0).show(ui, |ui| {
+                    // As wide as its words, up to a line that is still easy to read.
+                    let wide = ui.painter().layout_no_wrap(text.clone(), egui::TextStyle::Body.resolve(ui.style()), t.ink).size().x;
+                    ui.set_width(wide.min(420.0));
+                    ui.label(text)
+                });
             });
         }
     }

@@ -64,6 +64,8 @@ pub const ACTIONS: &[Action] = &[
     row("row.link-label", "Edit link label…", ""),
     row("row.link-address", "Edit link address…", ""),
     row("row.preview", "Show or hide link preview", ""),
+    row("row.keep-page", "Keep page…", ""),
+    row("row.open-kept", "Open the kept page", ""),
     row("row.other-names", "Other names…", ""),
     row("row.attach-file", "Attach file…", ""),
     row("row.pin", "Pin to sidebar", ""),
@@ -160,7 +162,7 @@ fn is_pressed(keys: &str, key: K, physical: Option<K>, m: Modifiers) -> bool {
     let Some(want) = K::from_name(name) else { return false };
     let has = |s: &str| mods.split('+').any(|w| w == s);
     // A digit or a sign with Shift comes as its symbol, another on each keyboard.
-    (key == want || (physical == Some(want) && !want.name().chars().all(char::is_alphabetic))) && m.command == has("Ctrl") && (!cfg!(target_os = "macos") || m.ctrl == has("Control")) && m.shift == has("Shift") && m.alt == has("Alt")
+    (key == want || (physical == Some(want) && !want.name().chars().all(char::is_alphabetic))) && m.command == has("Ctrl") && (!cfg!(target_os = "macos") || (m.ctrl && !m.command) == has("Control")) && m.shift == has("Shift") && m.alt == has("Alt")
 }
 
 impl Aleph {
@@ -455,6 +457,8 @@ impl Aleph {
             "row.open-in-main-view" => self.at_side,
             "row.repeat" => self.last.is_some(),
             "row.preview" => !crate::web::links(&b.content).is_empty(),
+            "row.keep-page" => self.web_here(r).is_some(),
+            "row.open-kept" => self.web_here(r).is_some_and(|u| !ws.kept_pages(&u).is_empty()),
             "row.icon" => self.takes_icon(r.node),
             "row.connect" => !self.ws.is_file(r.node),
             "row.build-again" => self.ws.built_row(r.node).is_some_and(|b| b.stopped),
@@ -484,6 +488,14 @@ impl Aleph {
         match line.atoms().get(at) {
             Some(Atom::Pill { label, target, .. }) => Some((at, label.clone(), target.clone())),
             _ => None,
+        }
+    }
+
+    /// The web address the menu was opened on, or the row's first.
+    fn web_here(&self, r: &Row) -> Option<String> {
+        match self.link_here(r) {
+            Some((_, _, Target::Web(u))) => Some(u),
+            _ => crate::web::links(&self.ws.block(r.node).content).into_iter().next(),
         }
     }
 
@@ -648,6 +660,16 @@ impl Aleph {
                     if let (Some(a), Some(text)) = (&mut self.asking, if address { if let Target::Web(w) = target { Some(w) } else { None } } else { Some(label) }) {
                         a.query = text;
                     }
+                }
+            }
+            ("row.keep-page", Some(r)) => {
+                if let Some(url) = self.web_here(&r) {
+                    self.ask(Ask::Keep(url));
+                }
+            }
+            ("row.open-kept", Some(r)) => {
+                if let Some(k) = self.web_here(&r).and_then(|u| self.ws.kept_pages(&u).first().copied()) {
+                    self.go(Page::Node(k));
                 }
             }
             ("row.preview", Some(r)) => self.toggle_previews(&r, ctx),

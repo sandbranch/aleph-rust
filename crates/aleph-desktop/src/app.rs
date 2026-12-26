@@ -177,6 +177,7 @@ pub struct Aleph {
     pub drafts: serde_json::Map<String, serde_json::Value>,
     pub hotkey: Option<crate::capture::Hotkey>,
     pub web: crate::web::Web,
+    pub keeping: crate::keep::Keeping,
     /// The unlinked mentions of the page last asked for, and when a change made them old.
     unlinked: std::cell::RefCell<Option<(Key, Vec<Key>)>>,
     unlinked_old: Option<f64>,
@@ -303,6 +304,7 @@ impl Aleph {
             drafts: Default::default(),
             hotkey: None,
             web: Default::default(),
+            keeping: Default::default(),
             unlinked: Default::default(),
             unlinked_old: None,
             trail: None,
@@ -776,6 +778,7 @@ impl Aleph {
         self.tick_index(ctx);
         self.tick_trail();
         self.tick_hotkey();
+        self.tick_keep();
         self.tick_history(self.now);
         if self.unkept.is_some() {
             ctx.request_repaint_after(Duration::from_secs(31));
@@ -1201,16 +1204,22 @@ impl Aleph {
     }
 
     /// Copies files into the workspace's `assets` and names each in a row.
-    pub fn attach(&mut self, at: Option<&Row>, paths: &[PathBuf]) {
+    /// A place for a new file in the folder's assets: its path as a link has it, and where it is.
+    /// One already there keeps its name, and this one gets a number.
+    pub(crate) fn free_asset(&self, name: &str) -> std::io::Result<(String, PathBuf)> {
         let dir = self.ws.dir.join("assets");
+        std::fs::create_dir_all(&dir)?;
+        let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(a, b)| (a, format!(".{b}")));
+        let free = (1..).map(|n| if n == 1 { name.to_string() } else { format!("{stem}-{n}{ext}") }).find(|n| !dir.join(n).exists()).unwrap_or_default();
+        Ok((format!("assets/{free}"), dir.join(free)))
+    }
+
+    pub fn attach(&mut self, at: Option<&Row>, paths: &[PathBuf]) {
         let mut links = vec![];
         for from in paths {
             let Some(name) = from.file_name().map(|n| n.to_string_lossy().replace(['[', ']'], "_")) else { continue };
-            let (stem, ext) = name.rsplit_once('.').map_or((name.clone(), String::new()), |(a, b)| (a.to_string(), format!(".{b}")));
-            // A file already there keeps its name; this one gets a number.
-            let free = (1..).map(|n| if n == 1 { name.clone() } else { format!("{stem}-{n}{ext}") }).find(|n| !dir.join(n).exists()).unwrap_or_default();
-            match std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(from, dir.join(&free))) {
-                Ok(_) => links.push(format!("[[file:assets/{free}][{name}]]")),
+            match self.free_asset(&name).and_then(|(path, at)| std::fs::copy(from, at).map(|_| path)) {
+                Ok(path) => links.push(format!("[[file:{path}][{name}]]")),
                 Err(e) => self.say(&format!("{name} couldn't be copied: {e}")),
             }
         }

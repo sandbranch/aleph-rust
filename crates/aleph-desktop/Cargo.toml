@@ -33,6 +33,9 @@ memmap2 = "0.9"
 emojis = "0.9"
 global-hotkey = "0.11"
 url = "2"
+dom_smoothie = "0.20"
+encoding_rs = "0.8"
+base64 = "0.22"
 fancy-regex = "0.17"
 
 [dev-dependencies]

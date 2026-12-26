@@ -1,0 +1,129 @@
+{
+ "blog.html": {
+  "title": "Steaming larch",
+  "blocks": [
+   {
+    "level": 0,
+    "text": "A clinker hull is laid plank over plank, each one fastened to the last, so the skin of the boat carries its load before a single frame goes in."
+   },
+   {
+    "level": 0,
+    "text": "Larch bends when it is steamed for an hour to the inch, and it has to be in place within half a minute of leaving the box, or it sets where it is."
+   },
+   {
+    "level": 2,
+    "text": "The box"
+   },
+   {
+    "level": 0,
+    "text": "The old builders kept no drawings, only a few moulds and an eye for a fair line, and their boats came out alike all the same, year after year."
+   },
+   {
+    "level": 0,
+    "text": "Four meters of pipe, a kettle, and rags at both ends; that is all, and Larch bends when it is steamed for an hour to the inch, and it has to be in place within half a minute of leaving the box, or it sets where it is."
+   },
+   {
+    "level": 3,
+    "text": "How hot"
+   },
+   {
+    "level": 0,
+    "text": "At least ninety-five degrees, all the way through."
+   },
+   {
+    "level": 0,
+    "text": "An hour to the inch of thickness, and no more."
+   },
+   {
+    "level": 0,
+    "text": "Green wood forgives, and dry wood remembers."
+   },
+   {
+    "level": 2,
+    "text": "The bend"
+   },
+   {
+    "level": 0,
+    "text": "A clinker hull is laid plank over plank, each one fastened to the last, so the skin of the boat carries its load before a single frame goes in. The old builders kept no drawings, only a few moulds and an eye for a fair line, and their boats came out alike all the same, year after year."
+   },
+   {
+    "level": 0,
+    "text": "A plank on its way round the turn of the bilge."
+   },
+   {
+    "level": 0,
+    "text": "time = inches * 60"
+   }
+  ]
+ },
+ "news.html": {
+  "title": "Harbor to get a new breakwater",
+  "blocks": [
+   {
+    "level": 0,
+    "text": "Harbor to get a new breakwater"
+   },
+   {
+    "level": 0,
+    "text": "The council voted on Tuesday, by nine to four, to pay for a breakwater of two hundred meters on the north side of the harbor, after three winters of damage."
+   },
+   {
+    "level": 0,
+    "text": "Work starts in spring, and the inner basin stays open all the way through it, the harbor master said, except on the four days when the crane is moved."
+   },
+   {
+    "level": 2,
+    "text": "What it costs"
+   },
+   {
+    "level": 0,
+    "text": "The bill comes to four million, of which half is a grant, a quarter a loan, and the rest is to come from berth fees over ten years, which nobody at the meeting liked."
+   },
+   {
+    "level": 0,
+    "text": "Berth holders, who fill the public benches, asked who pays if the stone costs more than that, and were told the contract has a ceiling."
+   }
+  ]
+ },
+ "table.html": {
+  "title": "Tide tables, explained",
+  "blocks": [
+   {
+    "level": 0,
+    "text": "A tide table gives four times a day, two highs and two lows, and the height of the water at each of them, over a mark that stays put."
+   },
+   {
+    "level": 0,
+    "text": "Between them the water moves by twelfths: one in the first hour, two in the second, three in the third and the fourth, then two, then one."
+   },
+   {
+    "level": 2,
+    "text": "Springs and neaps"
+   },
+   {
+    "level": 0,
+    "text": "Springs"
+   },
+   {
+    "level": 0,
+    "text": "The big tides, a day or two after a new or a full moon, when sun and moon pull along one line."
+   },
+   {
+    "level": 0,
+    "text": "Neaps"
+   },
+   {
+    "level": 0,
+    "text": "The small ones, a week later, when they pull across each other."
+   },
+   {
+    "level": 0,
+    "text": "Add an hour in summer, unless the table says it did it for you; most of them now do, and say so on the first page in small print."
+   }
+  ]
+ },
+ "thin.html": {
+  "title": "Nothing much",
+  "blocks": []
+ }
+}
