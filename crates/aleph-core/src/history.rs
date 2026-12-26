@@ -1,8 +1,11 @@
 //! A workspace's history, as Aleph keeps it: each version of the folder's
 //! files is a commit in a git repository of the program's own, its message
 //! naming the nodes that changed. git never reads or writes the workspace.
-//! The versions Aleph carries in the folder (`.aleph/history/*.bundle`) are
-//! read in; none are written there, so the two never write over each other.
+//!
+//! The folder carries a copy of them, a git bundle a month
+//! (`.aleph/history/2026-11.bundle`), each with what the months before lack.
+//! Aleph writes the same ones, so a bundle is only ever written over once
+//! its versions are in this repository, and goes out again with them.
 
 use crate::{Key, Workspace, org};
 use std::collections::hash_map::DefaultHasher;
@@ -15,6 +18,10 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 
 const MAIN: &str = "refs/heads/main";
+/// A line of versions that parted from the branch: a ref each, named by its last commit.
+const KEPT: &str = "refs/kept/";
+/// How long a computer that said nothing still counts as running, in ms.
+const SILENT: i64 = 120_000;
 const LIBRARY: &str = "00000000-0000-0000-0000-000000000002";
 
 pub type Texts = BTreeMap<String, String>;
@@ -32,6 +39,8 @@ pub struct Version {
 
 enum Job {
     Keep { texts: Texts, writer: &'static str, at: i64 },
+    /// Writes the month's bundle into the folder.
+    Carry,
     /// Says when every job before it is done.
     Settle(Sender<()>),
 }
@@ -55,8 +64,17 @@ impl History {
         let (jobs, asked) = channel();
         let (at, folder) = (repo.to_path_buf(), folder.to_path_buf());
         let thread = std::thread::spawn(move || {
-            read_bundles(&at, &folder);
+            let mut carried = Carried { repo: at.clone(), folder, bundles: BTreeMap::new() };
             let mut held = None;
+            if let Err(e) = carried.read() {
+                eprintln!("The folder's copy of the history was not read: {e}");
+            }
+            let mut carry = |held: &mut Option<HashMap<String, u64>>| match carried.write() {
+                // What the last version holds is read again.
+                Ok(true) => *held = None,
+                Ok(false) => {}
+                Err(e) => eprintln!("The folder's copy of the history was not written: {e}"),
+            };
             for job in asked {
                 match job {
                     Job::Keep { texts, writer, at: when } => {
@@ -66,11 +84,13 @@ impl History {
                             eprintln!("A version was not kept: {e}");
                         }
                     }
+                    Job::Carry => carry(&mut held),
                     Job::Settle(done) => {
                         let _ = done.send(());
                     }
                 }
             }
+            carry(&mut held);
         });
         Ok(Self { repo: repo.to_path_buf(), jobs: Some(jobs), thread: Some(thread) })
     }
@@ -85,6 +105,11 @@ impl History {
     pub fn keep(&self, mut texts: Texts, writer: &'static str, at: i64) {
         texts.retain(|path, _| !path.starts_with(".aleph/"));
         self.send(Job::Keep { texts, writer, at });
+    }
+
+    /// Writes the versions into the folder's copy, behind what was asked before.
+    pub fn carry(&self) {
+        self.send(Job::Carry);
     }
 
     /// Waits for the versions asked for to be kept.
@@ -119,7 +144,7 @@ impl History {
 }
 
 impl Drop for History {
-    /// What waits is kept before the program ends.
+    /// What waits is kept, and carried, before the program ends.
     fn drop(&mut self) {
         self.jobs = None;
         if let Some(t) = self.thread.take() {
@@ -181,27 +206,210 @@ fn files_at(repo: &Path, commit: &str) -> Result<Texts> {
     Ok(texts)
 }
 
-/// Reads in the versions the folder carries. A line of versions that parted
-/// from this one is kept beside it, and read with it.
-fn read_bundles(repo: &Path, folder: &Path) {
-    let Ok(entries) = std::fs::read_dir(folder.join(".aleph/history")) else { return };
-    let mut names: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "bundle")).collect();
-    names.sort();
-    let mut last = None;
-    for path in names {
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()).filter(|s| s.chars().all(|c| c.is_ascii_digit() || c == '-')) else { continue };
-        let to = format!("refs/folder/{stem}");
-        let spec = format!("+{MAIN}:{to}");
-        match git(repo, &["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", &path.to_string_lossy(), &spec], b"") {
-            Ok(_) => last = Some(to),
-            // One this computer's git can't read leaves the others.
-            Err(e) => eprintln!("{} was not read: {e}", path.display()),
-        }
+/// A month's bundle as it was last read in or written.
+struct Bundle {
+    /// Its refs, `<commit> <ref>` each, in order.
+    refs: Vec<String>,
+    stamp: Stamp,
+    /// Whether the repository holds its versions. One it doesn't is never written over.
+    read: bool,
+}
+
+type Stamp = Option<(u64, std::time::SystemTime)>;
+
+fn stamp(path: &Path) -> Stamp {
+    std::fs::metadata(path).ok().and_then(|m| Some((m.len(), m.modified().ok()?)))
+}
+
+fn commit_of(line: &str) -> &str {
+    line.split(' ').next().unwrap_or("")
+}
+
+/// The folder's copy of the versions.
+struct Carried {
+    repo: PathBuf,
+    folder: PathBuf,
+    bundles: BTreeMap<String, Bundle>,
+}
+
+impl Carried {
+    fn dir(&self) -> PathBuf {
+        self.folder.join(".aleph/history")
     }
-    let Some(last) = last else { return };
-    let start = git(repo, &["rev-parse", "--verify", "--quiet", MAIN], b"").is_err();
-    if start || git(repo, &["merge-base", "--is-ancestor", MAIN, &last], b"").is_ok() {
-        let _ = git(repo, &["update-ref", MAIN, &last], b"");
+
+    fn ask(&self, args: &[&str]) -> Result<String> {
+        Ok(String::from_utf8_lossy(&git(&self.repo, args, b"")?).into_owned())
+    }
+
+    /// Refs as git lists them, in order, without HEAD.
+    fn refs(&self, args: &[&str]) -> Result<Vec<String>> {
+        let mut refs: Vec<String> = self.ask(args)?.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.ends_with(" HEAD")).collect();
+        refs.sort();
+        Ok(refs)
+    }
+
+    fn main(&self) -> Result<String> {
+        Ok(self.ask(&["for-each-ref", "--format=%(objectname)", MAIN])?.trim().to_string())
+    }
+
+    /// Whether the repository's refs reach all of these; not when it lacks one.
+    fn reaches(&self, commits: &[&str]) -> bool {
+        let args = [&["rev-list", "-n", "1"], commits, &["--not", "--all"]].concat();
+        self.ask(&args).is_ok_and(|out| out.trim().is_empty())
+    }
+
+    /// Whether `commit` is `tip`, or came before it.
+    fn holds(&self, tip: &str, commit: &str) -> Result<bool> {
+        Ok(self.ask(&["rev-list", "-n", "1", commit, "--not", tip])?.trim().is_empty())
+    }
+
+    /// Reads in what the folder's bundles hold and the repository lacks. A
+    /// bundle read before and not changed since is passed over. Says whether
+    /// the branch moved.
+    fn read(&mut self) -> Result<bool> {
+        // Refs an earlier build put the bundles' lines under.
+        for line in self.refs(&["for-each-ref", "--format=%(objectname) %(refname)", "refs/folder"])? {
+            if let Some((commit, name)) = line.split_once(' ') {
+                self.ask(&["update-ref", &format!("{KEPT}{commit}"), commit])?;
+                self.ask(&["update-ref", "-d", name])?;
+            }
+        }
+        let is_month = |s: &str| s.len() == 7 && s.char_indices().all(|(i, c)| if i == 4 { c == '-' } else { c.is_ascii_digit() });
+        let mut names: Vec<String> = match std::fs::read_dir(self.dir()) {
+            Ok(entries) => entries.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".bundle")).filter(|n| is_month(n)).map(str::to_string)).collect(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+            Err(e) => return Err(e),
+        };
+        names.sort();
+        self.bundles.retain(|n, _| names.contains(n));
+        let before = self.main()?;
+        let mut more = false;
+        for name in names {
+            let path = self.dir().join(format!("{name}.bundle"));
+            let now = stamp(&path);
+            // One that failed is tried again once another came in, which may hold what it needs.
+            if self.bundles.get(&name).is_some_and(|b| b.stamp == now && (b.read || !more)) {
+                continue;
+            }
+            let (refs, read) = match self.read_one(&path) {
+                Ok(refs) => (refs, true),
+                Err(e) => {
+                    eprintln!("{} could not be read, and is left as it is: {e}", path.display());
+                    (vec![], false)
+                }
+            };
+            more |= read;
+            self.bundles.insert(name, Bundle { refs, stamp: now, read });
+        }
+        self.follow()?;
+        Ok(self.main()? != before)
+    }
+
+    fn read_one(&self, path: &Path) -> Result<Vec<String>> {
+        let at = path.to_string_lossy();
+        let refs = self.refs(&["bundle", "list-heads", &at])?;
+        let commits: Vec<&str> = refs.iter().map(|l| commit_of(l)).collect();
+        if commits.is_empty() || self.reaches(&commits) {
+            return Ok(refs);
+        }
+        let names = refs.iter().filter_map(|l| l.split_once(' ').map(|x| x.1));
+        let args: Vec<&str> = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", &at].into_iter().chain(names).collect();
+        self.ask(&args)?;
+        for c in commits {
+            if !self.reaches(&[c]) {
+                self.ask(&["update-ref", &format!("{KEPT}{c}"), c])?;
+            }
+        }
+        Ok(refs)
+    }
+
+    /// The branch goes on from the folder's newest version, so two programs
+    /// that take turns keep one line. What was kept here apart from it stays
+    /// beside it.
+    fn follow(&self) -> Result<()> {
+        let theirs = self.bundles.values().rev().filter(|b| b.read).find_map(|b| b.refs.iter().find(|r| r.ends_with(&format!(" {MAIN}"))));
+        if let Some(theirs) = theirs.map(|r| commit_of(r)) {
+            let ours = self.main()?;
+            if ours.is_empty() || !self.holds(&ours, theirs)? {
+                if !ours.is_empty() && !self.holds(theirs, &ours)? {
+                    self.ask(&["update-ref", &format!("{KEPT}{ours}"), &ours])?;
+                }
+                self.ask(&["update-ref", MAIN, theirs])?;
+            }
+            // A line the branch holds needs no ref of its own.
+            for line in self.refs(&["for-each-ref", "--format=%(objectname) %(refname)", "--merged", MAIN, KEPT])? {
+                if let Some((commit, name)) = line.split_once(' ') {
+                    self.ask(&["update-ref", "-d", name, commit])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether another computer writes this folder's files now, as its
+    /// `device.json` says: then the bundles are its to write.
+    fn another_writes(&self) -> bool {
+        let now = chrono::Utc::now().timestamp_millis();
+        let writes = |path: PathBuf| {
+            let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+            let seen = v["seen"].as_i64().unwrap_or(0);
+            Some(v["kind"] != "phone" && seen > 0 && now - seen < SILENT && v["writes"].is_object() && v["writes"]["yielded"].is_null())
+        };
+        std::fs::read_dir(self.folder.join(".aleph/devices")).is_ok_and(|d| d.flatten().any(|e| writes(e.path().join("device.json")).unwrap_or(false)))
+    }
+
+    /// Writes this month's bundle: the lines the months before don't hold,
+    /// with the versions since. What another program wrote is read in first.
+    /// Says whether the branch moved.
+    fn write(&mut self) -> Result<bool> {
+        let mut moved = false;
+        // A folder that went away is not made again.
+        if !self.folder.join("home.org").exists() || self.another_writes() {
+            return Ok(moved);
+        }
+        let name = chrono::Local::now().format("%Y-%m").to_string();
+        let path = self.dir().join(format!("{name}.bundle"));
+        // A bundle a sync service keeps elsewhere has not been read.
+        if self.dir().join(format!(".{name}.bundle.icloud")).exists() {
+            return Ok(moved);
+        }
+        let build = self.repo.with_file_name("history.bundle");
+        for _ in 0..3 {
+            moved |= self.read()?;
+            let month = self.bundles.get(&name);
+            if month.is_some_and(|b| !b.read) {
+                return Ok(moved);
+            }
+            let before: BTreeSet<String> = self.bundles.range(..name.clone()).filter(|(_, b)| b.read).flat_map(|(_, b)| b.refs.iter().map(|r| commit_of(r).to_string())).collect();
+            let mut args = vec!["for-each-ref", "--format=%(objectname) %(refname)"];
+            args.extend(before.iter().flat_map(|c| ["--no-merged", c]));
+            let refs = self.refs(&args)?;
+            if refs.is_empty() || month.is_some_and(|b| b.refs == refs) {
+                return Ok(moved);
+            }
+            let was = month.and_then(|b| b.stamp);
+            // Left by a write that was stopped.
+            let _ = std::fs::remove_file(build.with_file_name("history.bundle.lock"));
+            let not: Vec<String> = before.iter().map(|c| format!("^{c}")).collect();
+            let to = build.to_string_lossy();
+            let args: Vec<&str> = ["bundle", "create", "--quiet", &to, "--all"].into_iter().chain(not.iter().map(String::as_str)).collect();
+            self.ask(&args)?;
+            // Beside the bundle first, since the folder may be on another disk; then over it at once.
+            std::fs::create_dir_all(self.dir())?;
+            let beside = self.dir().join(format!(".{name}.writing"));
+            let put = std::fs::copy(&build, &beside).and_then(|_| {
+                // Written by another program meanwhile: read it, and build again.
+                let same = stamp(&path) == was;
+                if same { std::fs::rename(&beside, &path).map(|()| true) } else { Ok(false) }
+            });
+            let _ = std::fs::remove_file(&build);
+            let _ = std::fs::remove_file(&beside);
+            if put? {
+                self.bundles.insert(name, Bundle { refs, stamp: stamp(&path), read: true });
+                return Ok(moved);
+            }
+        }
+        Ok(moved)
     }
 }
 

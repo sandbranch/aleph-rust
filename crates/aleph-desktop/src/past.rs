@@ -17,6 +17,8 @@ use std::path::Path;
 /// How long after the last edit a version is kept, and the longest an edit waits.
 const QUIET: f64 = 30.0;
 const LONGEST: f64 = 600.0;
+/// How often the versions go into the folder's own copy. They do at the close too.
+const CARRIED: f64 = 1800.0;
 
 pub struct Past {
     pub id: String,
@@ -76,6 +78,12 @@ impl Aleph {
             && (now - last > QUIET || now - first > LONGEST)
         {
             self.keep_version("aleph");
+        }
+        if let Some(h) = &self.history
+            && now - self.carried > CARRIED
+        {
+            self.carried = now;
+            h.carry();
         }
     }
 

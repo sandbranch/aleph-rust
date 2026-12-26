@@ -231,6 +231,8 @@ pub struct Aleph {
     index_data: Option<PathBuf>,
     pub history: Option<aleph_core::history::History>,
     pub history_data: Option<PathBuf>,
+    /// When the versions last went into the folder.
+    pub carried: f64,
     /// When the first and the last save that no version holds yet were.
     pub unkept: Option<(f64, f64)>,
     pub past: Option<crate::past::Past>,
@@ -343,6 +345,7 @@ impl Aleph {
             index_data: None,
             history: None,
             history_data: None,
+            carried: 0.0,
             unkept: None,
             past: None,
             looking: false,
