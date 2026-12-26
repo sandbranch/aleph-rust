@@ -170,6 +170,7 @@ dependencies = [
  "eframe",
  "egui_kittest",
  "emojis",
+ "fancy-regex",
  "harfrust",
  "image",
  "memmap2",
@@ -181,6 +182,7 @@ dependencies = [
  "tempfile",
  "trash",
  "ureq",
+ "url",
 ]
 
 [[package]]

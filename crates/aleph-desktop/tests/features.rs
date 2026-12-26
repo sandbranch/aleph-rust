@@ -689,3 +689,81 @@ fn a_picture_opens_by_itself() {
     a.click("Larger picture").key(CTRL, K::Num0).press(K::Escape);
     assert!(a.h.state().viewing.is_none());
 }
+
+/// A site on this computer that counts what is asked of it.
+fn a_site() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let log = asked.clone();
+    std::thread::spawn(move || {
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let mut lines = BufReader::new(s.try_clone().unwrap()).lines();
+            let path = lines.next().unwrap().unwrap().split(' ').nth(1).unwrap().to_string();
+            while lines.next().is_some_and(|l| l.is_ok_and(|l| !l.is_empty())) {}
+            log.lock().unwrap().push(path.clone());
+            let mut png = std::io::Cursor::new(vec![]);
+            image::RgbaImage::from_pixel(64, 64, image::Rgba([20, 90, 200, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+            let (kind, body) = match path.as_str() {
+                "/tides" => ("text/html; charset=utf-8", b"<html><title>Tides</title><meta property=og:title content='High water'><meta name=description content='When to go out'><meta property=og:image content='/sea.png'><link rel=icon href='/i.png'></html>".to_vec()),
+                p if p.ends_with(".png") => ("image/png", png.into_inner()),
+                _ => ("text/plain", vec![]),
+            };
+            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = s.write_all(&body);
+        }
+    });
+    (at, asked)
+}
+
+#[test]
+fn a_link_shows_its_page_once_asked_and_never_before() {
+    let (site, asked) = a_site();
+    let data = tempfile::tempdir().unwrap();
+    let mut a = App::new();
+    let ctx = a.h.ctx.clone();
+    a.h.state_mut().start_web(data.path(), &ctx);
+    let wait = |a: &mut App, done: &dyn Fn(&App) -> bool| {
+        for _ in 0..400 {
+            if done(a) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            a.h.run_steps(1);
+        }
+        panic!("waited too long");
+    };
+    let url = format!("{site}/tides");
+    a.at("Figs").press(K::Enter).text(&format!("See {url} ")).press(K::Escape);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(asked.lock().unwrap().is_empty(), "nothing is read before it is asked for");
+    let row = a.h.state().rows.iter().find(|r| a.h.state().ws.block(r.node).content.contains("/tides")).unwrap().clone();
+    a.h.state_mut().toggle_previews(&row, &ctx);
+    wait(&mut a, &|a| a.h.query_by_label("Preview of High water").is_some());
+    let card = a.h.state().web.cards[&url].clone();
+    assert_eq!((card.about.as_str(), card.site.as_str(), card.picture), ("When to go out", "127.0.0.1", true));
+    wait(&mut a, &|a| a.h.state().web.sign(&url).is_some());
+    assert!(!a.file("home.org").contains("High water"), "the file holds the link alone");
+    // It is there again the next time, and goes for good when taken off.
+    let n = asked.lock().unwrap().len();
+    let ws = Workspace::open(a.dir.path()).unwrap();
+    let again = Harness::builder().build_eframe(|cc| {
+        let mut b = Aleph::new(&cc.egui_ctx, ws, false);
+        b.start_web(data.path(), &cc.egui_ctx);
+        b
+    });
+    assert!(again.state().web.cards.contains_key(&url) && again.state().web.sign(&url).is_some());
+    assert_eq!(asked.lock().unwrap().len(), n);
+    a.click("Take the preview off");
+    assert!(a.h.state().web.cards.is_empty() && a.h.query_by_label("Preview of High water").is_none());
+    // With the switch on, a new link gets its own when its row is left.
+    a.h.state_mut().ws.settings.set("previews", serde_json::json!({ "on": true, "sites": {} })).unwrap();
+    a.at("Figs").press(K::Enter).text(&format!("Also {url}?2 "));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(asked.lock().unwrap().len(), n, "not while it is typed");
+    a.press(K::Escape);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(asked.lock().unwrap().last().map(String::as_str), Some("/tides?2"));
+}

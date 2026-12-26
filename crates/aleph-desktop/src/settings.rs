@@ -608,6 +608,19 @@ impl Aleph {
         });
         ui.add_space(6.0);
         ui.label(egui::RichText::new("These are for this computer alone.").size(12.0).color(t.muted));
+        group(ui, &t, "Web links");
+        let mut set = self.ws.settings.get("previews");
+        let on = set["on"] == true;
+        row(ui, &t, "Add previews automatically", "A new link's page is read from the web for its title and picture. Otherwise only when you ask, from the row's menu.", |ui| {
+            if switch(ui, &t, "Add link previews automatically", on) {
+                if !set.is_object() {
+                    set = serde_json::json!({ "on": false, "sites": {} });
+                }
+                set["on"] = serde_json::json!(!on);
+                let wrote = self.ws.settings.set("previews", set.clone());
+                self.set_kept(wrote);
+            }
+        });
         if self.shown != (graph, map) {
             self.focus_pane(false);
             if self.is_off(match self.page {

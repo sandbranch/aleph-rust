@@ -99,6 +99,24 @@ fn is_flag(c: char) -> bool {
     ('\u{1f1e6}'..='\u{1f1ff}').contains(&c)
 }
 
+/// The first of the signs that stand for this window's own small pictures: private ones, which no text holds.
+const OWN: u32 = 0xf_0000;
+
+pub fn own_sign(n: usize) -> char {
+    char::from_u32(OWN + n as u32 % 0xfff0).unwrap_or(' ')
+}
+
+fn is_own(c: char) -> bool {
+    (OWN..OWN + 0xfff0).contains(&(c as u32))
+}
+
+/// Gives a sign its picture.
+pub fn give(ctx: &egui::Context, sign: char, i: egui::ColorImage) {
+    let read = ctx.data_mut(|d| d.get_temp_mut_or_default::<Read>(egui::Id::NULL).clone());
+    let t = ctx.load_texture("sign", i, egui::TextureOptions::LINEAR);
+    read.0.lock().insert(sign.to_string(), Some(t));
+}
+
 /// The emoji in a text: where each begins, in characters, and how many it is.
 pub fn found(text: &str) -> Vec<(usize, usize)> {
     if text.is_ascii() {
@@ -111,6 +129,11 @@ pub fn found(text: &str) -> Vec<(usize, usize)> {
         let from = i;
         let key = matches!(c[i], '0'..='9' | '#' | '*') && next(i + 1) == AS_PICTURE && next(i + 2) == '\u{20e3}';
         let wide = ('\u{1f000}'..'\u{1fb00}').contains(&c[i]) && !('\u{1f3fb}'..='\u{1f3ff}').contains(&c[i]);
+        if is_own(c[i]) {
+            out.push((i, 1));
+            i += 1;
+            continue;
+        }
         if !(key || wide || is_old(c[i]) || (next(i + 1) == AS_PICTURE && c[i] > '\u{a0}')) {
             i += 1;
             continue;
@@ -134,8 +157,12 @@ pub type Marks = Vec<(usize, String)>;
 
 /// Makes a job's emoji unseen, and says where they are.
 pub fn hide(job: &mut LayoutJob) -> Marks {
-    let all = found(&job.text);
-    if all.is_empty() || font().is_none() {
+    let mut all = found(&job.text);
+    if !all.is_empty() && font().is_none() {
+        let c: Vec<char> = job.text.chars().collect();
+        all.retain(|(i, _)| is_own(c[*i]));
+    }
+    if all.is_empty() {
         return vec![];
     }
     let mut starts: Vec<usize> = job.text.char_indices().map(|c| c.0).collect();

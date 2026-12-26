@@ -88,7 +88,7 @@ pub struct Read {
 }
 
 /// What a link to a node shows: its name when the link has none of its own, and its icon.
-pub type Names<'a> = &'a dyn Fn(&str) -> (Option<String>, Option<String>);
+pub type Names<'a> = &'a dyn Fn(&Target) -> (Option<String>, Option<String>);
 
 /// For a text whose links say all there is.
 pub const NO_NAMES: Names<'static> = &|_| (None, None);
@@ -120,8 +120,8 @@ pub fn read(ui: &Ui, t: &Theme, raw: &str, look: Look, width: f32, names: Names)
     for p in list {
         // A link with no label, as Emacs lets one be typed, reads as its node.
         let text = match &p.link {
-            Some(Target::Node(id)) => {
-                let (name, icon) = names(id);
+            Some(target) => {
+                let (name, icon) = names(target);
                 let text = if p.text.is_empty() { name.unwrap_or_else(|| "…".into()) } else { p.text };
                 icon.map_or(text.clone(), |i| format!("{i}\u{a0}{text}"))
             }
@@ -217,7 +217,7 @@ pub fn write(ui: &Ui, t: &Theme, line: &Line, preedit: &str, look: Look, width: 
         at += match atom {
             Atom::Char(c, _) => run(&mut job, c.encode_utf8(&mut [0; 4]), f),
             Atom::Pill { label, target, .. } => {
-                let icon = if let Target::Node(id) = target { names(id).1 } else { None };
+                let icon = names(target).1;
                 let label = if label.is_empty() { "…" } else { label };
                 run(&mut job, &icon.map_or(label.to_string(), |i| format!("{i}\u{a0}{label}")), f)
             }

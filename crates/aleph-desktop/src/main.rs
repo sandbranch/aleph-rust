@@ -89,6 +89,7 @@ fn main() -> eframe::Result {
         let data = own_folder("XDG_DATA_HOME", ".local/share");
         app.start_index(&data, &cc.egui_ctx);
         app.start_history(&data);
+        app.start_web(&data, &cc.egui_ctx);
         Ok(Box::new(app))
     }))
 }

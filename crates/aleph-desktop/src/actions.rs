@@ -58,6 +58,7 @@ pub const ACTIONS: &[Action] = &[
     row("row.icon", "Icon…", ""),
     row("row.link-label", "Edit link label…", ""),
     row("row.link-address", "Edit link address…", ""),
+    row("row.preview", "Show or hide link preview", ""),
     row("row.other-names", "Other names…", ""),
     row("row.attach-file", "Attach file…", ""),
     row("row.pin", "Pin to sidebar", ""),
@@ -427,6 +428,7 @@ impl Aleph {
             "row.open-to-side" => !self.at_side,
             "row.open-in-main-view" => self.at_side,
             "row.repeat" => self.last.is_some(),
+            "row.preview" => !crate::web::links(&b.content).is_empty(),
             "row.icon" => self.takes_icon(r.node),
             "row.link-label" => self.link_here(r).is_some(),
             "row.link-address" => self.link_here(r).is_some_and(|(_, _, t)| matches!(t, Target::Web(_))),
@@ -604,6 +606,7 @@ impl Aleph {
                     }
                 }
             }
+            ("row.preview", Some(r)) => self.toggle_previews(&r, ctx),
             ("row.other-names", Some(r)) => self.ask(Ask::Names(r.node)),
             ("row.attach-file", Some(r)) => {
                 if let Some(paths) = rfd::FileDialog::new().set_title("Attach files").pick_files() {

@@ -98,6 +98,8 @@ pub struct Edit {
     pub tools: bool,
     /// The button that began the edit is still down, so the words it passes are chosen.
     pub dragging: bool,
+    /// The row's text as the edit found it.
+    pub was: String,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -166,6 +168,9 @@ pub struct Aleph {
     pub images: HashMap<PathBuf, Option<egui::TextureHandle>>,
     /// Where the look and the last folder are kept; a test keeps none.
     pub settings: Option<PathBuf>,
+    pub web: crate::web::Web,
+    /// The window's own context, for what is read outside a frame.
+    ctx: egui::Context,
     /// The picture looked at by itself.
     pub viewing: Option<crate::viewer::Viewer>,
     /// The link the open menu was asked on: its place in the row's text.
@@ -276,6 +281,8 @@ impl Aleph {
             sidebar_shut: false,
             images: HashMap::new(),
             settings: None,
+            web: Default::default(),
+            ctx: ctx.clone(),
             viewing: None,
             on_link: None,
             picking: None,
@@ -643,6 +650,7 @@ impl Aleph {
     }
 
     fn tick_index(&mut self, ctx: &egui::Context) {
+        self.tick_web(ctx);
         let Some(index) = &mut self.index else { return };
         for s in index.said() {
             let keys = |v: Vec<(String, f32)>| v.into_iter().filter_map(|(id, s)| Some((self.ws.find(&id)?, s))).collect::<Vec<_>>();
@@ -828,6 +836,7 @@ impl Aleph {
             last: self.now,
             tools: false,
             dragging: false,
+            was: self.text_now(row.node, part),
         });
     }
 
@@ -836,6 +845,12 @@ impl Aleph {
     pub fn end_edit(&mut self) {
         let Some(e) = self.edit.take() else { return };
         self.ws.end_typing();
+        if e.part == Part::Text && self.ws.get(e.row.node).is_some() {
+            let now = self.text_now(e.row.node, e.part);
+            if now != e.was {
+                self.preview_new(&e.was, &now, &self.ctx.clone());
+            }
+        }
         if e.part != Part::Text || self.ws.can_redo() || !self.is_spent(&e.row) {
             return;
         }

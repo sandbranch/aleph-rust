@@ -19,3 +19,4 @@ pub mod text;
 pub mod theme;
 pub mod tools;
 pub mod viewer;
+pub mod web;

@@ -999,6 +999,7 @@ impl Aleph {
         if !b.note.is_empty() || self.is_editing(row.uid, Part::Note) {
             y += self.words(ui, row, Part::Note, &b.note, Look::small(&t), pos2(text_x, y), room, acts).y + 2.0;
         }
+        y += self.link_cards(ui, row, &b.content, pos2(text_x, y), room);
         if let Some(tex) = self.picture_in(ui.ctx(), &b.content) {
             let size = tex.size_vec2();
             let size = size * (room / size.x).min(420.0 / size.y).min(1.0);
@@ -1095,7 +1096,12 @@ impl Aleph {
         }
     }
 
-    fn link_names(&self, id: &str) -> (Option<String>, Option<String>) {
+    fn link_names(&self, to: &Target) -> (Option<String>, Option<String>) {
+        let id = match to {
+            Target::Node(id) => id,
+            Target::Web(url) => return (None, self.web.sign(url)),
+            Target::File(_) => return (None, None),
+        };
         let k = self.ws.find(id);
         (k.map(|k| self.ws.title(k)), k.and_then(|k| self.ws.setting(k, "ICON")))
     }
