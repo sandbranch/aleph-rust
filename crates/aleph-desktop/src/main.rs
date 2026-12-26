@@ -83,6 +83,7 @@ fn main() -> eframe::Result {
         let mut app = Aleph::new(&cc.egui_ctx, ws, false);
         (app.mode, app.zoom) = (mode, zoom);
         app.shown = (kept["graph"] != false, kept["map"] != false);
+        app.streets = kept["streets"].as_bool();
         app.recent = kept["recent"].as_object().cloned().unwrap_or_default();
         app.tree.open = serde_json::from_value(kept["tree"].clone()).unwrap_or_default();
         app.drafts = kept["drafts"].as_object().cloned().unwrap_or_default();

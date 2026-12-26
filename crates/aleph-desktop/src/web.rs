@@ -293,6 +293,7 @@ pub fn links(raw: &str) -> Vec<String> {
 impl Aleph {
     /// Reads what was kept of the web, in the program's own data folder.
     pub fn start_web(&mut self, data: &std::path::Path, ctx: &egui::Context) {
+        self.map.streets.keep_in(data);
         let dir = data.join("links");
         if std::fs::create_dir_all(&dir).is_err() {
             return;

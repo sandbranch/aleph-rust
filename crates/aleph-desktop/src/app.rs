@@ -206,6 +206,8 @@ pub struct Aleph {
     pub zoom: f32,
     /// Whether the Graph and the Map are shown.
     pub shown: (bool, bool),
+    /// Whether the Map draws streets from the web; not asked yet with none.
+    pub streets: Option<bool>,
     /// How wide a page's text may be.
     pub column: f32,
     pub continuous: bool,
@@ -327,6 +329,7 @@ impl Aleph {
             mode: if dark { crate::settings::Mode::Dark } else { crate::settings::Mode::Light },
             zoom: 1.0,
             shown: (true, true),
+            streets: None,
             column: 660.0,
             continuous: false,
             given: vec![],
@@ -498,7 +501,7 @@ impl Aleph {
     pub fn keep_settings(&self) {
         let Some(path) = &self.settings else { return };
         let zoom = (f64::from(self.zoom) * 100.0).round() / 100.0;
-        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open }).to_string();
+        let text = serde_json::json!({ "theme": self.mode.name(), "zoom": zoom, "folder": self.ws.dir, "graph": self.shown.0, "map": self.shown.1, "streets": self.streets, "recent": self.recent, "drafts": self.drafts, "tree": self.tree.open }).to_string();
         // Losing them costs a click, so a disk that is full or read-only stops nothing.
         let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, text));
     }

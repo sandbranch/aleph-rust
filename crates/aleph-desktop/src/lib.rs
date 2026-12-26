@@ -20,6 +20,7 @@ pub mod reader;
 pub mod settings;
 pub mod side;
 pub mod text;
+pub mod streets;
 pub mod theme;
 pub mod tools;
 pub mod trail;

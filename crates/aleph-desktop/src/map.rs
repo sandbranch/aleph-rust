@@ -1,13 +1,15 @@
 //! The Map: every place of the workspace on the world. The world is Natural
 //! Earth's outlines and the names of cities, built in, so nothing is asked of
-//! the web and nobody learns where you look.
+//! the web and nobody learns where you look, unless you want its streets
+//! (`streets.rs`).
 
 use crate::app::Aleph;
+use crate::streets::{Spot, Streets, View};
 use crate::theme::{self, Theme};
 use aleph_core::places::Pin;
 use aleph_core::{Key, search};
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Id, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2};
-use std::f32::consts::PI;
+use std::f64::consts::PI;
 use std::sync::OnceLock;
 
 /// The world is one square of this many points at no zoom.
@@ -42,14 +44,19 @@ struct World {
 }
 
 /// A point on the square world, 0 to 1 across and down (Mercator's).
-pub fn project(lat: f64, lon: f64) -> Pos2 {
+pub fn spot(lat: f64, lon: f64) -> Spot {
     let s = lat.clamp(-85.05, 85.05).to_radians().sin();
-    pos2(((lon + 180.0) / 360.0) as f32, (0.5 - ((1.0 + s) / (1.0 - s)).ln() / (4.0 * std::f64::consts::PI)) as f32)
+    Spot { x: (lon + 180.0) / 360.0, y: 0.5 - ((1.0 + s) / (1.0 - s)).ln() / (4.0 * PI) }
 }
 
-pub fn unproject(p: Pos2) -> (f64, f64) {
-    let lat = (PI * (1.0 - 2.0 * p.y)).sinh().atan().to_degrees();
-    (f64::from(lat), f64::from(p.x) * 360.0 - 180.0)
+/// The same, as fine as the built-in world is drawn.
+fn project(lat: f64, lon: f64) -> Pos2 {
+    let s = spot(lat, lon);
+    pos2(s.x as f32, s.y as f32)
+}
+
+pub fn unproject(p: Spot) -> (f64, f64) {
+    ((PI * (1.0 - 2.0 * p.y)).sinh().atan().to_degrees(), p.x * 360.0 - 180.0)
 }
 
 /// Reads `world.bin` (`tools/pack_world.py`), a file of the program's own.
@@ -135,10 +142,11 @@ enum Chosen {
 
 pub struct Map {
     /// The middle of the view, on the square world.
-    mid: Pos2,
+    mid: Spot,
     zoom: f32,
     /// Where it is on its way to.
-    to: Option<(Pos2, f32)>,
+    to: Option<(Spot, f32)>,
+    pub streets: Streets,
     pins: Option<Vec<Pin>>,
     chosen: Option<Chosen>,
     find: String,
@@ -147,25 +155,27 @@ pub struct Map {
 
 impl Default for Map {
     fn default() -> Self {
-        Self { mid: pos2(0.5, 0.38), zoom: 1.6, to: None, pins: None, chosen: None, find: String::new(), placed: false }
+        Self { mid: Spot { x: 0.5, y: 0.38 }, zoom: 1.6, to: None, streets: Streets::default(), pins: None, chosen: None, find: String::new(), placed: false }
     }
 }
 
-/// How the view lies on the screen.
-#[derive(Clone, Copy)]
-struct View {
-    rect: Rect,
-    mid: Pos2,
-    scale: f32,
+fn exact(p: Pos2) -> Spot {
+    Spot { x: f64::from(p.x), y: f64::from(p.y) }
 }
 
 impl View {
-    fn put(&self, p: Pos2) -> Pos2 {
-        self.rect.center() + (p - self.mid) * self.scale
+    fn at(&self, p: Pos2) -> Pos2 {
+        self.put(exact(p))
     }
 
     fn sees(&self, r: Rect) -> bool {
-        self.rect.intersects(Rect::from_min_max(self.put(r.min), self.put(r.max)))
+        self.rect.intersects(Rect::from_min_max(self.at(r.min), self.at(r.max)))
+    }
+
+    /// What is under a point of the screen.
+    fn under(&self, p: Pos2) -> Spot {
+        let d = p - self.rect.center();
+        Spot { x: self.mid.x + f64::from(d.x) / self.scale, y: self.mid.y + f64::from(d.y) / self.scale }
     }
 
     /// The points a line needs on this screen: one no nearer than a pixel to the last.
@@ -173,7 +183,7 @@ impl View {
     fn line(&self, points: impl Iterator<Item = Pos2>) -> Vec<Pos2> {
         let mut out: Vec<Pos2> = vec![];
         for p in points {
-            let q = self.put(p);
+            let q = self.at(p);
             while let [.., a, b] = out[..]
                 && (b - a).normalized().dot((q - b).normalized()) < -0.8
             {
@@ -189,7 +199,7 @@ impl View {
 
 fn fill(p: &egui::Painter, v: &View, o: &Outline, color: Color32) {
     let mut m = Mesh::default();
-    m.vertices.extend(o.points.iter().map(|q| egui::epaint::Vertex { pos: v.put(*q), uv: egui::epaint::WHITE_UV, color }));
+    m.vertices.extend(o.points.iter().map(|q| egui::epaint::Vertex { pos: v.at(*q), uv: egui::epaint::WHITE_UV, color }));
     m.indices.extend(&o.triangles);
     p.add(Shape::mesh(m));
 }
@@ -204,7 +214,7 @@ impl Aleph {
         self.go(crate::app::Page::Map);
         if let Some(p) = self.ws.pins().iter().find(|p| p.key == key) {
             self.map.chosen = Some(Chosen::Place(key));
-            self.map.to = Some((project(p.lat, p.lon), 5.0));
+            self.map.to = Some((spot(p.lat, p.lon), if self.streets == Some(true) { 14.0 } else { 5.0 }));
             self.map.placed = true;
         }
     }
@@ -224,36 +234,40 @@ impl Aleph {
         let list = Rect::from_min_size(find.left_bottom() + vec2(0.0, 6.0), vec2(300.0, hits.len() as f32 * 32.0 + 12.0));
         let card = Rect::from_min_size(rect.right_top() + vec2(-276.0, 10.0), vec2(256.0, 116.0));
         let covered = |p: &Pos2| find.contains(*p) || (!hits.is_empty() && list.contains(*p)) || (m.chosen.is_some() && card.contains(*p));
+        // Past this the built-in world has nothing more to show.
+        let most = if self.streets == Some(true) { 19.0 } else { 9.0 };
         let hover = back.hover_pos().filter(|p| !covered(p));
         if let Some(p) = hover {
             let by = ui.input(|i| i.zoom_delta().log2() + i.smooth_scroll_delta().y * 0.006);
             if by != 0.0 {
-                let before = m.mid + (p - rect.center()) / m.scale();
-                m.zoom = (m.zoom + by).clamp(0.8, 9.0);
-                m.mid = before - (p - rect.center()) / m.scale();
+                let before = View { rect, mid: m.mid, scale: m.scale() }.under(p);
+                m.zoom = (m.zoom + by).clamp(0.8, most);
+                let after = View { rect, mid: m.mid, scale: m.scale() }.under(p);
+                m.mid = Spot { x: m.mid.x + before.x - after.x, y: m.mid.y + before.y - after.y };
                 m.to = None;
             }
         }
         if back.dragged() {
-            m.mid -= back.drag_delta() / m.scale();
+            m.mid = View { rect, mid: m.mid, scale: m.scale() }.under(rect.center() - back.drag_delta());
             m.to = None;
         }
         if let Some((mid, zoom)) = m.to {
             let k = (ui.input(|i| i.stable_dt) * 7.0).min(1.0);
             m.zoom += (zoom - m.zoom) * k;
-            m.mid += (mid - m.mid) * k;
-            if (zoom - m.zoom).abs() < 0.01 && (mid - m.mid).length() * m.scale() < 1.0 {
+            let k = f64::from(k);
+            m.mid = Spot { x: m.mid.x + (mid.x - m.mid.x) * k, y: m.mid.y + (mid.y - m.mid.y) * k };
+            if (zoom - m.zoom).abs() < 0.01 && (mid.x - m.mid.x).hypot(mid.y - m.mid.y) * m.scale() < 1.0 {
                 (m.mid, m.zoom, m.to) = (mid, zoom, None);
             }
             ui.ctx().request_repaint();
         }
-        m.mid = pos2(m.mid.x.clamp(0.0, 1.0), m.mid.y.clamp(0.0, 1.0));
+        m.mid = Spot { x: m.mid.x.clamp(0.0, 1.0), y: m.mid.y.clamp(0.0, 1.0) };
         let v = View { rect, mid: m.mid, scale: m.scale() };
         let p = ui.painter().with_clip_rect(rect);
         let (sea, land) = if t.dark { (t.sunken, t.hover) } else { (Color32::from_rgb(0xdf, 0xe8, 0xf1), Color32::from_rgb(0xf8, 0xf7, 0xf3)) };
         p.rect_filled(rect, 0.0, sea);
         for (outlines, color) in [(&w.land, land), (&w.lakes, sea)] {
-            for o in outlines.iter().filter(|o| o.around.width().max(o.around.height()) * v.scale > 1.0 && v.sees(o.around)) {
+            for o in outlines.iter().filter(|o| o.around.width().max(o.around.height()) * v.scale as f32 > 1.0 && v.sees(o.around)) {
                 fill(&p, &v, o, color);
                 for r in &o.rings {
                     p.add(Shape::line(v.line(r.iter().chain(r.first()).copied()), Stroke::new(1.0, t.ghost.gamma_multiply(0.6))));
@@ -261,14 +275,19 @@ impl Aleph {
             }
         }
         for (around, l) in w.borders.iter().filter(|b| v.sees(b.0)) {
-            if around.width().max(around.height()) * v.scale > 2.0 {
+            if around.width().max(around.height()) * v.scale as f32 > 2.0 {
                 p.add(Shape::line(v.line(l.iter().copied()), Stroke::new(1.0, t.ghost)));
             }
         }
+        let streets = self.streets == Some(true) && m.streets.draw(&p, &v, t.dark);
         let mut taken: Vec<Rect> = vec![];
         let hit = self.draw_pins(&p, &v, &t, &pins, &m, hover, &mut taken);
-        self.draw_names(&p, &v, &t, w, m.zoom, &mut taken);
-        p.text(rect.right_bottom() - vec2(10.0, 8.0), Align2::RIGHT_BOTTOM, "Made with Natural Earth", FontId::proportional(11.0), t.faint);
+        if streets {
+            m.streets.draw_names(&p, &v, t.dark, &mut taken);
+        } else {
+            self.draw_names(&p, &v, &t, w, m.zoom, &mut taken);
+        }
+        self.map_credit(ui, rect, &t, &m, streets);
         if pins.is_empty() {
             p.text(rect.center_bottom() - vec2(0.0, 30.0), Align2::CENTER_BOTTOM, "No places yet. Find a city to add one.", FontId::proportional(14.0), t.muted);
         }
@@ -278,7 +297,7 @@ impl Aleph {
         let mut open = None;
         if back.clicked() && hover.is_some() {
             match hit {
-                Some((at, group)) if group.len() > 1 => m.to = Some((at, (m.zoom + 2.0).min(9.0))),
+                Some((at, group)) if group.len() > 1 => m.to = Some((at, (m.zoom + 2.0).min(most))),
                 Some((_, group)) => {
                     let key = pins[group[0]].key;
                     if back.double_clicked() || m.chosen == Some(Chosen::Place(key)) {
@@ -286,10 +305,18 @@ impl Aleph {
                     }
                     m.chosen = Some(Chosen::Place(key));
                 }
-                None => m.chosen = None,
+                None => {
+                    if m.chosen.take().is_some() {
+                        // Its name goes with it, or the list would open again.
+                        m.find.clear();
+                    }
+                }
             }
         }
         self.map_search(ui, find, list, &t, &mut m, &pins, w, hits);
+        if self.streets.is_none() {
+            self.map_ask(ui, rect, &t);
+        }
         let mut stale = false;
         if let Some(c) = m.chosen.clone() {
             match self.map_card(ui, card, &t, &c, &pins, w) {
@@ -313,12 +340,12 @@ impl Aleph {
 
     /// Pins, those that would touch drawn as one with their number. What the pointer is on.
     #[allow(clippy::too_many_arguments)]
-    fn draw_pins(&self, p: &egui::Painter, v: &View, t: &Theme, pins: &[Pin], m: &Map, hover: Option<Pos2>, taken: &mut Vec<Rect>) -> Option<(Pos2, Vec<usize>)> {
-        let mut groups: Vec<(Pos2, Vec<usize>)> = vec![];
+    fn draw_pins(&self, p: &egui::Painter, v: &View, t: &Theme, pins: &[Pin], m: &Map, hover: Option<Pos2>, taken: &mut Vec<Rect>) -> Option<(Spot, Vec<usize>)> {
+        let mut groups: Vec<(Spot, Vec<usize>)> = vec![];
         let mut order: Vec<usize> = (0..pins.len()).collect();
         order.sort_by_key(|i| std::cmp::Reverse(pins[*i].notes.len()));
         for i in order {
-            let at = project(pins[i].lat, pins[i].lon);
+            let at = spot(pins[i].lat, pins[i].lon);
             if !v.rect.expand(40.0).contains(v.put(at)) {
                 continue;
             }
@@ -335,8 +362,10 @@ impl Aleph {
             let notes: usize = group.iter().map(|i| pins[*i].notes.len()).sum();
             let r = if notes == 0 && group.len() == 1 { 6.0 } else { 11.0 };
             if on && pin.radius > 0.0 {
-                let reach = (pin.radius / (EARTH * pin.lat.to_radians().cos().max(0.01))) as f32 * v.scale;
-                p.circle(c, reach, t.accent.gamma_multiply(0.10), Stroke::new(1.0, t.accent.gamma_multiply(0.5)));
+                let reach = (pin.radius / (EARTH * pin.lat.to_radians().cos().max(0.01)) * v.scale) as f32;
+                // Once it holds the whole view it says nothing, and only colors the streets.
+                let fill = if reach > v.rect.size().length() / 2.0 { Color32::TRANSPARENT } else { t.accent.gamma_multiply(0.10) };
+                p.circle(c, reach, fill, Stroke::new(1.0, t.accent.gamma_multiply(0.5)));
             }
             p.circle(c, r, if on { t.ink } else { t.accent }, Stroke::new(2.0, t.surface));
             if r > 6.0 {
@@ -356,7 +385,7 @@ impl Aleph {
 
     fn draw_names(&self, p: &egui::Painter, v: &View, t: &Theme, w: &World, zoom: f32, taken: &mut Vec<Rect>) {
         let mut put = |n: &Name, font: FontId, color: Color32, dot: bool| {
-            let c = v.put(n.at);
+            let c = v.at(n.at);
             if !v.rect.contains(c) {
                 return;
             }
@@ -408,13 +437,63 @@ impl Aleph {
             let picked = ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| crate::chrome::choice(ui, t, &name, what, false).clicked()).inner;
             if picked || (first && i == 0) {
                 let at = match &chosen {
-                    Chosen::Place(k) => pins.iter().find(|p| p.key == *k).map(|p| project(p.lat, p.lon)),
-                    Chosen::City(c) => Some(w.cities[*c].at),
+                    Chosen::Place(k) => pins.iter().find(|p| p.key == *k).map(|p| spot(p.lat, p.lon)),
+                    Chosen::City(c) => Some(spot(f64::from(w.cities[*c].lat), f64::from(w.cities[*c].lon))),
                 };
-                m.to = at.map(|a| (a, m.zoom.max(5.0)));
+                m.to = at.map(|a| (a, m.zoom.max(if self.streets == Some(true) { 12.0 } else { 5.0 })));
                 m.chosen = Some(chosen);
                 m.find = name;
             }
+        }
+    }
+
+    /// Whose map it is, each a link to them.
+    fn map_credit(&self, ui: &mut Ui, rect: Rect, t: &Theme, m: &Map, streets: bool) {
+        let from: &[(&str, &str)] = if streets {
+            &[("\u{a9} OpenStreetMap", "https://www.openstreetmap.org/copyright"), ("\u{a9} OpenMapTiles", "https://www.openmaptiles.org/"), ("OpenFreeMap", "https://openfreemap.org")]
+        } else {
+            &[("Made with Natural Earth", "https://www.naturalearthdata.com/")]
+        };
+        let mut end = rect.right_bottom() - vec2(10.0, 8.0);
+        for (name, url) in from {
+            let g = ui.painter().layout_no_wrap((*name).into(), FontId::proportional(11.0), t.muted);
+            let r = Rect::from_min_size(end - g.size(), g.size());
+            let hit = ui.interact(r, Id::new(("map from", name)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            hit.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, *name));
+            ui.painter().rect_filled(r.expand2(vec2(5.0, 2.0)), 3.0, t.surface.gamma_multiply(0.7));
+            ui.painter().galley(r.min, g, t.muted);
+            if hit.clicked() {
+                let _ = open::that_detached(url);
+            }
+            end.x = r.left() - 10.0;
+        }
+        if self.streets == Some(true) && m.streets.offline() {
+            ui.painter().text(end, Align2::RIGHT_BOTTOM, "Offline", FontId::proportional(11.0), t.muted);
+        }
+    }
+
+    /// Asked once, at the Map's first open: until then nothing about it reaches the web.
+    fn map_ask(&mut self, ui: &mut Ui, rect: Rect, t: &Theme) {
+        let at = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - 100.0), vec2(420.0_f32.min(rect.width() - 24.0), 132.0));
+        ui.painter().rect(at, 10.0, t.surface, Stroke::new(1.0, t.rule), egui::StrokeKind::Inside);
+        // The map under it takes no press of it.
+        ui.interact(at, Id::new("map ask"), Sense::click_and_drag());
+        let answer = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(at.shrink2(vec2(18.0, 14.0))), |ui| {
+                ui.label(egui::RichText::new("Draw streets and detail from the web?").font(theme::semibold(14.0)).color(t.ink));
+                ui.label(egui::RichText::new(format!("{STREETS_SAY} Settings \u{203a} Features changes it later.")).size(12.5).color(t.muted));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
+                    ui.spacing_mut().button_padding = vec2(12.0, 6.0);
+                    let yes = ui.add(egui::Button::new(egui::RichText::new("Draw from the web").color(t.accent_on)).fill(t.accent).corner_radius(6.0));
+                    let no = ui.add(egui::Button::new("Keep it offline").fill(t.surface).corner_radius(6.0));
+                    yes.clicked().then_some(true).or(no.clicked().then_some(false))
+                })
+                .inner
+            })
+            .inner;
+        if answer.is_some() {
+            self.streets = answer;
+            self.keep_settings();
         }
     }
 
@@ -451,14 +530,17 @@ impl Aleph {
     }
 }
 
+/// What drawing the streets sends, and to whom.
+pub const STREETS_SAY: &str = "Each area you look at is fetched from OpenFreeMap, which sees the area and your internet address. It never sees your notes or your places.";
+
 enum Said {
     Open(Key),
     Add(usize),
 }
 
 impl Map {
-    fn scale(&self) -> f32 {
-        WORLD * self.zoom.exp2()
+    fn scale(&self) -> f64 {
+        f64::from(WORLD) * f64::from(self.zoom).exp2()
     }
 
     fn find_folded(&self) -> String {
@@ -473,7 +555,7 @@ impl Map {
             self.zoom = (room.x / WORLD).log2().clamp(0.8, 3.0);
             return;
         }
-        self.mid = all.center();
+        self.mid = exact(all.center());
         let space = room - vec2(160.0, 160.0);
         let scale = (space.x / all.width().max(1e-5)).min(space.y / all.height().max(1e-5));
         self.zoom = (scale / WORLD).log2().clamp(0.8, 6.0);
@@ -491,7 +573,7 @@ mod tests {
         assert!(w.land.iter().all(|o| o.triangles.iter().all(|i| (*i as usize) < o.points.len())));
         let oslo = w.cities.iter().find(|c| c.name == "Oslo").unwrap();
         assert!((oslo.lat - 59.91).abs() < 0.05 && (oslo.lon - 10.75).abs() < 0.05);
-        let (lat, lon) = unproject(project(59.91, 10.75));
+        let (lat, lon) = unproject(spot(59.91, 10.75));
         assert!((lat - 59.91).abs() < 0.001 && (lon - 10.75).abs() < 0.001);
         // Land is where land is: Oslo is on some triangle of it, the mid-Atlantic on none.
         let on = |p: Pos2| {

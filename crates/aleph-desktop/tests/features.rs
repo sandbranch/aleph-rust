@@ -303,6 +303,52 @@ fn a_city_found_on_the_map_becomes_a_place_and_undo_takes_it_back() {
 }
 
 #[test]
+fn the_maps_streets_are_asked_for_after_a_yes_and_kept() {
+    let (site, asked) = a_site();
+    let data = tempfile::tempdir().unwrap();
+    let open = |streets: Option<bool>| {
+        let mut a = App::new();
+        let ctx = a.h.ctx.clone();
+        let s = a.h.state_mut();
+        s.map.streets.base = site.clone();
+        s.start_web(data.path(), &ctx);
+        s.streets = streets;
+        a.key(CTRL, K::Num4);
+        a.h.get_by_role(egui::accesskit::Role::TextInput).focus();
+        a.h.run_steps(2);
+        a.text("lisbo").press(K::Enter);
+        // On its way there, then until all it wants came.
+        for _ in 0..60 {
+            a.h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        a
+    };
+    let mut a = open(None);
+    assert!(asked.lock().unwrap().is_empty(), "nothing is asked before the answer");
+    a.click("Draw from the web");
+    assert_eq!(a.h.state().streets, Some(true));
+    drop(open(Some(true)));
+    let first = asked.lock().unwrap().clone();
+    assert_eq!(first.iter().filter(|p| *p == "/planet").count(), 1);
+    assert!(first.iter().any(|p| p.starts_with("/week/") && p.ends_with(".pbf")), "{first:?}");
+    let mut once = first.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), first.len(), "each is asked for once");
+    // The next time it is drawn from what was kept: the same place asks for nothing new there.
+    asked.lock().unwrap().clear();
+    let kept = |p: &str| data.path().join("map").join(p.trim_start_matches("/week/")).exists();
+    assert!(first.iter().filter(|p| p.ends_with(".pbf")).all(|p| kept(p)));
+    let mut b = open(Some(true));
+    assert!(asked.lock().unwrap().iter().all(|p| !first.contains(p)), "{:?}", asked.lock().unwrap());
+    b.h.state_mut().map.streets.forget();
+    assert!(!data.path().join("map").exists());
+    drop(open(Some(false)));
+    assert!(!data.path().join("map").exists());
+}
+
+#[test]
 fn the_graph_shows_what_its_switches_say() {
     let mut a = App::new();
     a.at("Apples").text(" #fru").press(K::Enter).text("@Pea").press(K::Enter);
@@ -696,7 +742,7 @@ fn a_site() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let at = format!("http://{}", l.local_addr().unwrap());
     let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
-    let log = asked.clone();
+    let (log, own) = (asked.clone(), at.clone());
     std::thread::spawn(move || {
         for s in l.incoming() {
             let mut s = s.unwrap();
@@ -708,6 +754,7 @@ fn a_site() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
             image::RgbaImage::from_pixel(64, 64, image::Rgba([20, 90, 200, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
             let (kind, body) = match path.as_str() {
                 "/tides" => ("text/html; charset=utf-8", b"<html><title>Tides</title><meta property=og:title content='High water'><meta name=description content='When to go out'><meta property=og:image content='/sea.png'><link rel=icon href='/i.png'></html>".to_vec()),
+                "/planet" => ("application/json", format!(r#"{{"tiles":["{own}/week/{{z}}/{{x}}/{{y}}.pbf"]}}"#).into_bytes()),
                 p if p.ends_with(".png") => ("image/png", png.into_inner()),
                 _ => ("text/plain", vec![]),
             };

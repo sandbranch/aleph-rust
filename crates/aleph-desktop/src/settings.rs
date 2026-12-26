@@ -606,6 +606,20 @@ impl Aleph {
                 self.shown.1 = !map;
             }
         });
+        let streets = self.streets == Some(true);
+        if map {
+            row(ui, &t, "Streets on the Map", crate::map::STREETS_SAY, |ui| {
+                if switch(ui, &t, "Draw the Map's streets from the web", streets) {
+                    self.streets = Some(!streets);
+                    self.keep_settings();
+                }
+            });
+            row(ui, &t, "Areas seen", "Kept on this computer, so that they are drawn again without the web.", |ui| {
+                if ui.add(egui::Button::new(egui::RichText::new("Forget them").size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0)).clicked() {
+                    self.map.streets.forget();
+                }
+            });
+        }
         ui.add_space(6.0);
         ui.label(egui::RichText::new("These are for this computer alone.").size(12.0).color(t.muted));
         group(ui, &t, "Web links");
