@@ -88,6 +88,7 @@ impl Aleph {
     }
 
     pub fn open_history(&mut self, node: Key) {
+        self.let_go(&crate::app::Page::Node(node));
         self.focus_pane(false);
         self.end_edit();
         let Some(id) = self.ws.id(node).map(str::to_string) else { return };

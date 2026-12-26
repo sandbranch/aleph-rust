@@ -469,8 +469,8 @@ impl Aleph {
     }
 
     pub fn new_tab(&mut self, page: Page) {
-        self.focus_pane(false);
         self.let_go(&page);
+        self.focus_pane(false);
         self.park();
         self.tab += 1;
         self.tabs.insert(self.tab, Tab { page, back: vec![], forward: vec![] });
@@ -555,7 +555,7 @@ impl Aleph {
                 } else if aleph_core::clippings::is_pdf(path) && !self.looking {
                     let host = self.pdf_host(path);
                     self.read_pdf(host, path, None, ctx);
-                } else if let Err(e) = open::that_detached(&at) {
+                } else if let Err(e) = crate::outside::open(&at) {
                     self.say(&format!("{path} couldn't be opened: {e}"));
                 }
             }
@@ -1005,11 +1005,13 @@ impl Aleph {
             }
         }
         self.done(None);
+        // The pane beside may show the row that went.
+        self.leave_gone();
         self.rows = self.rows_of_page();
     }
 
     /// Lets the caret go from a row whose own page opens now.
-    fn let_go(&mut self, page: &Page) {
+    pub fn let_go(&mut self, page: &Page) {
         if matches!(page, Page::Node(k) if self.edit.as_ref().is_some_and(|e| e.row.node == *k)) {
             self.edit = None;
             self.ws.end_typing();
@@ -1443,6 +1445,11 @@ impl eframe::App for Aleph {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.show(ui);
+        // A caret that went away with its page: a screen reader is told of the focus, and has to find it.
+        let ctx = ui.ctx();
+        if let Some(id) = ctx.memory(|m| m.focused()).filter(|id| !ctx.viewport(|v| v.this_pass.widgets.contains(*id))) {
+            ctx.memory_mut(|m| m.surrender_focus(id));
+        }
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {

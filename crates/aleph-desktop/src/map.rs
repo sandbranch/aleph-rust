@@ -463,7 +463,7 @@ impl Aleph {
             ui.painter().rect_filled(r.expand2(vec2(5.0, 2.0)), 3.0, t.surface.gamma_multiply(0.7));
             ui.painter().galley(r.min, g, t.muted);
             if hit.clicked() {
-                let _ = open::that_detached(url);
+                let _ = crate::outside::open(url);
             }
             end.x = r.left() - 10.0;
         }

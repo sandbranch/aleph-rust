@@ -266,7 +266,7 @@ impl Web {
 
     fn picture(&mut self, ctx: &egui::Context, url: &str) -> Option<egui::TextureHandle> {
         if !self.pictures.contains_key(url) {
-            let read = self.file(url).and_then(|p| image::open(p).ok()).map(|i| load(ctx, &i.to_rgba8()));
+            let read = self.file(url).and_then(|p| image::open(p).ok()).map(|i| load(ctx, &if i.width().max(i.height()) > 1600 { i.thumbnail(1600, 1600) } else { i }.to_rgba8()));
             self.pictures.insert(url.to_string(), read);
         }
         self.pictures.get(url).cloned().flatten()

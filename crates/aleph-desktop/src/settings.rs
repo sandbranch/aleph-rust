@@ -366,7 +366,7 @@ impl Aleph {
         self.keep_version("aleph");
         match self.ws.merge_copies() {
             Ok(done) => {
-                let stay = done.merged.iter().filter(|c| trash::delete(self.ws.dir.join(c)).is_err()).count();
+                let stay = done.merged.iter().filter(|c| crate::outside::trash(&self.ws.dir.join(c)).is_err()).count();
                 self.reload();
                 let mut text = match done.merged.len() {
                     0 => return self.say("There is no copy to merge."),
@@ -390,7 +390,7 @@ impl Aleph {
         let unused = self.stored().unused;
         let (mut moved, mut failed) = (0, None);
         for (name, _) in &unused {
-            match trash::delete(self.ws.dir.join("assets").join(name)) {
+            match crate::outside::trash(&self.ws.dir.join("assets").join(name)) {
                 Ok(()) => moved += 1,
                 Err(e) => failed = Some(format!("{name} couldn't be moved: {e}")),
             }

@@ -268,7 +268,7 @@ impl Aleph {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             close = button(ui, t, "Close the PDF", "×", false);
             if button(ui, t, "Open in another program", "↗", false) {
-                let _ = open::that_detached(self.ws.dir.join(&r.path));
+                let _ = crate::outside::open(self.ws.dir.join(&r.path));
             }
             if button(ui, t, "Larger", "+", false) {
                 *times = 1.2;

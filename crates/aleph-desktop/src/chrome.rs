@@ -279,7 +279,7 @@ impl Aleph {
     }
 
     pub fn choose_folder(&mut self, ctx: &egui::Context) {
-        if let Some(dir) = rfd::FileDialog::new().set_title("Choose a workspace folder").pick_folder() {
+        if let Some(dir) = crate::outside::chosen(|d| d.set_title("Choose a workspace folder").pick_folder()) {
             self.open_folder(&dir, ctx);
             self.keep_settings();
         }

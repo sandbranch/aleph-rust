@@ -1,6 +1,7 @@
 //! Everything a key, the palette or a row's menu can do, in one table, with
 //! Aleph's names and keys (`packages/desktop/src/lib/action-catalog.ts`).
 
+use crate::outside;
 use crate::app::{Aleph, Page, Part, Row};
 use crate::ask::Ask;
 use aleph_core::Key;
@@ -430,7 +431,7 @@ impl Aleph {
         let doc = self.ws.document(key);
         let (kind, ext) = if word { ("Word document", "docx") } else { ("Markdown", "md") };
         let name = format!("{}.{ext}", aleph_core::export::file_name(&doc.title));
-        let Some(to) = rfd::FileDialog::new().set_title(format!("Export as {kind}")).set_file_name(name).add_filter(kind, &[ext]).save_file() else { return };
+        let Some(to) = outside::chosen(|d| d.set_title(format!("Export as {kind}")).set_file_name(name).add_filter(kind, &[ext]).save_file()) else { return };
         let bytes = if word { doc.word() } else { Ok(doc.markdown().into_bytes()) };
         match bytes.and_then(|b| std::fs::write(&to, b)) {
             Ok(()) => self.say(&format!("Exported to {}.", to.display())),
@@ -675,7 +676,7 @@ impl Aleph {
             ("row.preview", Some(r)) => self.toggle_previews(&r, ctx),
             ("row.other-names", Some(r)) => self.ask(Ask::Names(r.node)),
             ("row.attach-file", Some(r)) => {
-                if let Some(paths) = rfd::FileDialog::new().set_title("Attach files").pick_files() {
+                if let Some(paths) = outside::chosen(|d| d.set_title("Attach files").pick_files()) {
                     self.attach(Some(&r), &paths);
                 }
             }
@@ -780,9 +781,8 @@ impl Aleph {
             ("app.new-window", _) => {
                 self.save();
                 let dir = self.ws.dir.clone();
-                match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(dir).spawn()) {
-                    Ok(mut window) => drop(std::thread::spawn(move || window.wait())),
-                    Err(e) => self.say(&format!("A new window couldn’t be opened: {e}")),
+                if let Err(e) = outside::window(&dir) {
+                    self.say(&format!("A new window couldn’t be opened: {e}"));
                 }
             }
             ("app.select-all", _) => self.choose_more(),

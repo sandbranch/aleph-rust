@@ -82,6 +82,7 @@ The frame times are egui's own work and leave out the GPU's.
 - **It never writes over another program's change.** When a file was changed there and here, both sets of changes are put in it row by row, and a row that says something else in each keeps both texts. 300 random pairs of edits run with the tests (20,000 were run once): either side comes to the same files, and nothing written is lost. A file that can't be read is left alone, and yours goes beside it.
 - **An AI app changes only what it says.** Each tool is run against a small workspace and the files read afterwards; one that fails has to leave every file as it was. The official Python client has been run against it too.
 - **It reads and writes a line as Aleph does.** `tools/inline.mts` has Aleph read and write 3,000 lines of links, emphasis and code, and type 300 more; the Rust side has to give the same (`crates/aleph-core/tests/inline.rs`).
+- **Nothing pressed breaks it.** Keys, letters, clicks, drags, pastes and actions at random, into the whole app on a copy of the sample: nothing may crash, and the files have to hold what the window shows. Four runs go with the tests; 1,200 were run once, and 150 with egui's own checks on.
 - **The keyboard and the pointer**, through the whole app: carets around links, wrapped lines, input methods, paste, folding, views, History, the Map.
 
 ## What is here, and what isn't

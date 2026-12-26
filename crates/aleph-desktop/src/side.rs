@@ -60,6 +60,7 @@ impl Aleph {
     }
 
     pub fn open_to_side(&mut self, page: Page) {
+        self.let_go(&page);
         if self.has_side() {
             self.focus_pane(true);
             return self.go(page);

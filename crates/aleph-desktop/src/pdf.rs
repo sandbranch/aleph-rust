@@ -18,6 +18,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 /// The largest side a page is drawn at, in pixels.
 const SIDE: f32 = 6000.0;
 
+/// The same, on a graphics card that may not take as much.
+pub fn side(ctx: &egui::Context) -> f32 {
+    SIDE.min(ctx.input(|i| i.max_texture_side) as f32 - 1.0)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Link {
     Web(String),
@@ -91,14 +96,14 @@ impl Reading {
     pub fn open(path: PathBuf, ctx: &egui::Context) -> Self {
         let (ask, asked) = channel();
         let (say, said) = channel();
-        let ctx = ctx.clone();
+        let (ctx, side) = (ctx.clone(), side(ctx));
         std::thread::spawn(move || {
             let tell = |s| {
                 let heard = say.send(s).is_ok();
                 ctx.request_repaint();
                 heard
             };
-            if let Err(why) = work(&path, &asked, &tell) {
+            if let Err(why) = work(&path, side, &asked, &tell) {
                 tell(Said::Failed(why));
             }
         });
@@ -121,7 +126,7 @@ fn load(path: &Path) -> Result<Pdf, String> {
     }
 }
 
-fn work(path: &Path, asked: &Receiver<Want>, tell: &dyn Fn(Said) -> bool) -> Result<(), String> {
+fn work(path: &Path, side: f32, asked: &Receiver<Want>, tell: &dyn Fn(Said) -> bool) -> Result<(), String> {
     let pdf = load(path)?;
     let pages = pdf.pages();
     tell(Said::Opened(pages.iter().map(|p| p.render_dimensions().into()).collect()));
@@ -144,7 +149,7 @@ fn work(path: &Path, asked: &Receiver<Want>, tell: &dyn Fn(Said) -> bool) -> Res
         let text = want.pages.iter().map(|x| x.0).chain(if want.all { 0..pages.len() } else { 0..0 }).find(|p| read.get(*p) == Some(&false));
         let heard = if let Some((page, wide)) = draw {
             drawn[page] = wide;
-            let picture = catch_unwind(AssertUnwindSafe(|| draw_page(&pdf, page, wide, &cache))).ok().flatten();
+            let picture = catch_unwind(AssertUnwindSafe(|| draw_page(&pdf, page, wide, side, &cache))).ok().flatten();
             picture.is_none_or(|picture| tell(Said::Drawn { page, wide, picture }))
         } else if let Some(page) = text {
             read[page] = true;
@@ -163,10 +168,10 @@ fn work(path: &Path, asked: &Receiver<Want>, tell: &dyn Fn(Said) -> bool) -> Res
     }
 }
 
-fn draw_page<'a>(pdf: &'a Pdf, page: usize, wide: u32, cache: &RenderCache<'a>) -> Option<egui::ColorImage> {
+fn draw_page<'a>(pdf: &'a Pdf, page: usize, wide: u32, side: f32, cache: &RenderCache<'a>) -> Option<egui::ColorImage> {
     let page = pdf.pages().get(page)?;
     let (w, h) = page.render_dimensions();
-    let k = (wide as f32 / w).min(SIDE / w).min(SIDE / h);
+    let k = (wide as f32 / w).min(side / w).min(side / h);
     let settings = PixmapSettings { x_scale: k, y_scale: k, bg_color: WHITE };
     let p = hayro::render(page, cache, &InterpreterSettings::default(), &Default::default(), &settings);
     let size = [p.width() as usize, p.height() as usize];
@@ -176,9 +181,9 @@ fn draw_page<'a>(pdf: &'a Pdf, page: usize, wide: u32, cache: &RenderCache<'a>) 
 }
 
 /// The first page alone, for the row that links the file.
-pub fn first_page(path: &Path, wide: u32) -> Option<egui::ColorImage> {
+pub fn first_page(path: &Path, wide: u32, side: f32) -> Option<egui::ColorImage> {
     let pdf = load(path).ok()?;
-    catch_unwind(AssertUnwindSafe(|| draw_page(&pdf, 0, wide, &RenderCache::new()))).ok().flatten()
+    catch_unwind(AssertUnwindSafe(|| draw_page(&pdf, 0, wide, side, &RenderCache::new()))).ok().flatten()
 }
 
 pub fn letters(pdf: &Pdf, page: usize) -> Letters {

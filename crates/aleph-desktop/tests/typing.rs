@@ -479,3 +479,23 @@ fn the_end_of_a_wrapped_line_is_a_place_of_its_own() {
     a.press(K::End).press(K::ArrowDown).press(K::Home);
     assert_eq!(a.line().1, first + 1, "the next line starts after the space it wrapped at");
 }
+
+#[test]
+fn a_new_empty_row_opens_beside_and_shows_its_history() {
+    let mut a = App::new(HOME);
+    a.at("One", 3).press(K::Enter);
+    let ctx = a.h.ctx.clone();
+    a.h.state_mut().run("row.open-to-side", &ctx);
+    a.h.run_steps(3);
+    assert!(a.h.state().has_side());
+    let mut a = App::new(HOME);
+    a.at("One", 3).press(K::Enter);
+    a.h.state_mut().run("row.history", &ctx);
+    a.h.run_steps(3);
+    let mut a = App::new(HOME);
+    a.at("One", 3).press(K::Enter);
+    a.key(CTRL, K::T);
+    a.h.state_mut().end_edit();
+    a.h.run_steps(3);
+    assert!(!a.saved().contains("\n\n"), "no empty row stays");
+}

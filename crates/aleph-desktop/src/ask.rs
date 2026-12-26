@@ -60,6 +60,17 @@ pub enum Ask {
     Versions,
 }
 
+impl Ask {
+    fn about(&self) -> &[Key] {
+        match self {
+            Ask::Move(k) | Ask::Place(k) | Ask::Day(k) | Ask::Tag(k) => k,
+            Ask::Field(k) | Ask::Value(k, _) | Ask::Language(k) | Ask::Names(k) | Ask::Icon(k) | Ask::Relink(k, ..) => std::slice::from_ref(k),
+            Ask::View(k) | Ask::Sort(k) | Ask::Group(k) | Ask::Show(k) | Ask::Rule(k) | Ask::Connect(k) | Ask::Kind(k) => std::slice::from_ref(k),
+            _ => &[],
+        }
+    }
+}
+
 pub struct Asking {
     pub what: Ask,
     pub query: String,
@@ -616,6 +627,12 @@ impl Aleph {
 
     pub fn ask_box(&mut self, ctx: &egui::Context) {
         let Some(mut a) = self.asking.take() else { return };
+        // What it is about may have gone meanwhile: an empty row that was left, or one undone.
+        let gone = |k: &Key| self.ws.get(*k).is_none();
+        if a.what.about().iter().any(gone) || self.menu.as_ref().is_some_and(|r| gone(&r.key) || gone(&r.node)) {
+            self.menu = None;
+            return;
+        }
         let t = self.theme.clone();
         let list = self.choices(&a.what, &a.query);
         let (up, down, enter, escape) = ctx.input_mut(|i| {

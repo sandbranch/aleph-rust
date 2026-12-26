@@ -1723,7 +1723,7 @@ impl Aleph {
             self.images.insert(at.clone(), None);
             let (to, ctx) = (self.covers.0.clone(), ctx.clone());
             std::thread::spawn(move || {
-                if let Some(page) = crate::pdf::first_page(&at, 1000) {
+                if let Some(page) = crate::pdf::first_page(&at, 1000, crate::pdf::side(&ctx)) {
                     let _ = to.send((at, page));
                     ctx.request_repaint();
                 }
