@@ -1,0 +1,74 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Names << /Dests << /Names [(box) [4 0 R /XYZ 0 540 0] (bend) [5 0 R /XYZ 0 540 0]] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] /MediaBox [0 0 420 595] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Font << /T << /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >> /B << /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >> >> >> /Annots [<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [48 444 160 459] /A << /S /GoTo /D (box) >> >> << /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [48 425 160 440] /A << /S /GoTo /D (bend) >> >>] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /Font << /T << /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >> /B << /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >> >> >> /Annots [] >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 8 0 R /Resources << /Font << /T << /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >> /B << /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >> >> >> /Annots [<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [48 349 300 364] /A << /S /URI /URI (https://example.org/larch) >> >>] >>
+endobj
+6 0 obj
+<< /Length 743 >>
+stream
+BT /T 22 Tf 48 520 Td (Steaming planks) Tj ET
+BT /B 13 Tf 48 486 Td (A short guide for a small yard) Tj ET
+BT /B 13 Tf 48 448 Td (The box, page 2) Tj ET
+BT /B 13 Tf 48 429 Td (The bend, page 3) Tj ET
+BT /B 13 Tf 48 391 Td (Larch, oak and elm all bend when they are hot and wet) Tj ET
+BT /B 13 Tf 48 372 Td (all the way through. The box has to hold steam for an) Tj ET
+BT /B 13 Tf 48 353 Td (hour to the inch, and the plank has to be on the boat) Tj ET
+BT /B 13 Tf 48 334 Td (within half a minute of leaving it.) Tj ET
+BT /B 13 Tf 48 296 Td (Work with a second pair of hands and rehearse the walk from) Tj ET
+BT /B 13 Tf 48 277 Td (the box to the boat with a cold plank first.) Tj ET
+0.6 0.45 0.3 RG 3 w 48 238 m 210.0 238 210.0 238 372 238 c S
+endstream
+endobj
+7 0 obj
+<< /Length 635 >>
+stream
+BT /T 22 Tf 48 520 Td (The box) Tj ET
+BT /B 13 Tf 48 486 Td (Four meters of drain pipe, a kettle, and rags at both) Tj ET
+BT /B 13 Tf 48 467 Td (ends make a good box. Slope it, so that the water runs) Tj ET
+BT /B 13 Tf 48 448 Td (back, and lay the plank on dowels, so that steam reaches) Tj ET
+BT /B 13 Tf 48 429 Td (its underside as well.) Tj ET
+BT /B 13 Tf 48 391 Td (Measure the heat at the far end. Under ninety-five de-) Tj ET
+BT /B 13 Tf 48 372 Td (grees the lignin stays stiff, and the plank will split on) Tj ET
+BT /B 13 Tf 48 353 Td (the outside of the turn.) Tj ET
+0.6 0.45 0.3 RG 3 w 48 314 m 210.0 289 210.0 289 372 314 c S
+endstream
+endobj
+8 0 obj
+<< /Length 564 >>
+stream
+BT /T 22 Tf 48 520 Td (The bend) Tj ET
+BT /B 13 Tf 48 486 Td (Start at the stem and walk aft, one clamp to a frame.) Tj ET
+BT /B 13 Tf 48 467 Td (Never go back to tighten a clamp until the plank is home) Tj ET
+BT /B 13 Tf 48 448 Td (along its whole length.) Tj ET
+BT /B 13 Tf 48 410 Td (Leave it overnight. It springs back a little, about one) Tj ET
+BT /B 13 Tf 48 391 Td (part in twenty, so bend it that much past the mold.) Tj ET
+BT /B 13 Tf 48 353 Td (More on wood and water: example.org/larch) Tj ET
+0.6 0.45 0.3 RG 3 w 48 314 m 210.0 264 210.0 264 372 314 c S
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000148 00000 n 
+0000000241 00000 n 
+0000000663 00000 n 
+0000000885 00000 n 
+0000001229 00000 n 
+0000002023 00000 n 
+0000002709 00000 n 
+trailer << /Size 9 /Root 1 0 R >>
+startxref
+3324
+%%EOF

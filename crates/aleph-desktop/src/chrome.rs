@@ -145,6 +145,7 @@ impl Aleph {
         self.date_box(&ctx);
         self.ask_box(&ctx);
         self.viewer(&ctx);
+        self.reader(&ctx);
         self.capture_window(&ctx);
         if let Some((text, until)) = &self.notice {
             let now = ctx.input(|i| i.time);

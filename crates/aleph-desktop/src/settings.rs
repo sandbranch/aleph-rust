@@ -621,6 +621,17 @@ impl Aleph {
                 self.set_kept(wrote);
             }
         });
+        group(ui, &t, "PDFs");
+        let name = self.ws.clip_tag().map_or("None".into(), |k| self.ws.block(k).content.clone());
+        row(ui, &t, "Tag for clippings", "Every passage clipped from a PDF from now on takes this tag. Those clipped before keep the tags they have.", |ui| {
+            let r = ui.add(egui::Button::new(egui::RichText::new(&name).size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0));
+            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Tag for clippings: {name}")));
+            if r.clicked() {
+                self.asking_at = Some(r.rect.left_bottom());
+                self.ask(Ask::ClipTag);
+                self.asked_now = true;
+            }
+        });
         if self.shown != (graph, map) {
             self.focus_pane(false);
             if self.is_off(match self.page {

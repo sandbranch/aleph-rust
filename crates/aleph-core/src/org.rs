@@ -433,6 +433,24 @@ pub fn with_code(body: &str, code: &str) -> String {
     out
 }
 
+/// `body` with a quote's passage changed: one line in its block, which stands
+/// where it stood, or after the drawer.
+pub fn with_quote(body: &str, passage: &str) -> String {
+    let parts = parts(body, Some("quote"));
+    let at = parts.iter().position(|p| *p == Part::Body).unwrap_or_else(|| parts.iter().rposition(|p| *p != Part::Note).map_or(0, |i| i + 1));
+    let said = passage.replace('\n', " ").trim().to_string();
+    let block = match said.as_str() {
+        "" => "#+begin_quote\n#+end_quote\n".to_string(),
+        s => format!("#+begin_quote\n{}\n#+end_quote\n", escape_note_line(s)),
+    };
+    let around = |part: &[Part], from: usize| -> String { lines(body).skip(from).zip(part).filter(|(_, p)| **p != Part::Body).map(|(l, _)| l).collect() };
+    let mut out = around(&parts[..at], 0);
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out + &block + &around(&parts[at..], at)
+}
+
 /// A body with its code or quote block taken out.
 pub fn without_block(body: &str, kind: Option<&str>) -> String {
     lines(body).zip(parts(body, kind)).filter(|(_, p)| *p != Part::Body).map(|(l, _)| l).collect()

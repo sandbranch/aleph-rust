@@ -6,6 +6,7 @@ use crate::ask::{Act, Ask, kind_name, rules, say_rule};
 use crate::emoji::Label;
 use crate::text::{self, Look};
 use crate::theme::{self, SMALL};
+use aleph_core::clippings::{files_in, is_pdf};
 use aleph_core::built::Build as Built;
 use aleph_core::inline::Target;
 use aleph_core::org::Task;
@@ -491,6 +492,8 @@ struct Acts {
     /// The link the menu was asked on.
     on_link: Option<usize>,
     picture: Option<std::path::PathBuf>,
+    /// A PDF to read: the row it is in, its path, and the clipping to open it at.
+    pdf: Option<(Key, String, Option<Key>)>,
     choose: Option<(u64, bool)>,
     tab: Option<(u64, u64)>,
     in_editor: bool,
@@ -503,7 +506,7 @@ impl Aleph {
     pub fn draft_row(&mut self, ui: &mut Ui, row: &Row, at: Pos2, width: f32) -> f32 {
         let mut acts = Acts::default();
         let h = self.draw_row(ui, row, at, width, &mut acts);
-        let acts = Acts { open: None, page: None, follow: None, picture: None, toggle: None, drop: None, choose: None, ..acts };
+        let acts = Acts { open: None, page: None, follow: None, picture: None, pdf: None, toggle: None, drop: None, choose: None, ..acts };
         self.act(ui, acts, false);
         self.drag = None;
         h
@@ -638,6 +641,9 @@ impl Aleph {
             self.asking_at = Some(at);
             self.asked_now = matches!(act, Act::Ask(_));
             self.act_on(act, ui.ctx());
+        }
+        if let Some((host, path, at)) = acts.pdf {
+            self.read_pdf(host, &path, at, ui.ctx());
         }
         if let Some(path) = acts.picture {
             self.view_picture(ui.ctx(), path);
@@ -1159,13 +1165,30 @@ impl Aleph {
             let r = ui.interact(rect, Id::new(("picture", row.uid)), Sense::click()).on_hover_cursor(CursorIcon::ZoomIn);
             r.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, format!("Picture of {}", self.ws.title(row.node))));
             if r.clicked() {
-                acts.picture = self.picture_path(&b.content);
+                match self.picture_path(&b.content) {
+                    Some(p) if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) => acts.pdf = files_in(&b.content).find(|f| is_pdf(f)).filter(|_| !self.looking).map(|f| (row.node, f.to_string(), None)),
+                    p => acts.picture = p,
+                }
             }
             y = rect.bottom() + 6.0;
         }
+        let mut right = at.x + width;
+        if let Some(place) = self.ws.clip_place(row.node).filter(|_| !self.looking) {
+            // A clipping leads back to its place in its PDF.
+            let r = ui.painter().text(pos2(right, middle), Align2::RIGHT_CENTER, format!("p. {} ↗", place.page), FontId::proportional(SMALL), t.faint);
+            right = r.left() - 10.0;
+            let press = ui.interact(r.expand(4.0), Id::new(("clipping", row.uid)), Sense::click()).on_hover_text("Open the PDF there").on_hover_cursor(CursorIcon::PointingHand);
+            press.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Open the PDF at page {}", place.page)));
+            if press.clicked() {
+                match self.ws.clip_source(row.key) {
+                    Some((host, path)) => acts.pdf = Some((host, path, Some(row.node))),
+                    None => self.say("There is no link to a PDF above this quote."),
+                }
+            }
+        }
         let count = self.ws.mentions(row.node).len();
         if count > 0 && !row.doc {
-            let r = ui.painter().text(pos2(at.x + width, middle), Align2::RIGHT_CENTER, count.to_string(), FontId::proportional(SMALL), t.faint);
+            let r = ui.painter().text(pos2(right, middle), Align2::RIGHT_CENTER, count.to_string(), FontId::proportional(SMALL), t.faint);
             if ui.interact(r.expand(4.0), Id::new(("count", row.uid)), Sense::click()).on_hover_text("Mentions").clicked() {
                 acts.open = Some(row.node);
             }
@@ -1307,7 +1330,10 @@ impl Aleph {
             && let Some(p) = r.interact_pointer_pos()
         {
             if let Some(target) = read.link_at(p - at) {
-                acts.follow = Some(target.clone());
+                match target {
+                    Target::File(f) if is_pdf(f) && self.ws.dir.join(f).exists() && !self.looking => acts.pdf = Some((row.node, f.clone(), None)),
+                    _ => acts.follow = Some(target.clone()),
+                }
             } else {
                 let laid = text::write(ui, &t, &self.line_of(row.node, part), "", look, width, None, &|id| self.link_names(id));
                 acts.edit = Some((row.clone(), part, laid.atom_at(p - at)));
@@ -1682,7 +1708,7 @@ impl Aleph {
     fn picture_path(&self, text: &str) -> Option<std::path::PathBuf> {
         let path = text.split("[[file:").nth(1)?.split([']', '[']).next()?;
         let ext = path.rsplit('.').next()?.to_lowercase();
-        matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp").then(|| self.ws.dir.join(path))
+        matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "pdf").then(|| self.ws.dir.join(path))
     }
 
     /// The picture a text links to in the workspace, read once and kept small enough to draw.
@@ -1692,6 +1718,18 @@ impl Aleph {
         if let Some(known) = self.images.get(&at) {
             return known.clone();
         }
+        if is_pdf(&path) {
+            // It comes in when it is drawn.
+            self.images.insert(at.clone(), None);
+            let (to, ctx) = (self.covers.0.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                if let Some(page) = crate::pdf::first_page(&at, 1000) {
+                    let _ = to.send((at, page));
+                    ctx.request_repaint();
+                }
+            });
+            return None;
+        }
         let read = image::ImageReader::open(&at).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.decode().ok()).map(|i| {
             let i = if i.width().max(i.height()) > 1600 { i.thumbnail(1600, 1600) } else { i }.to_rgba8();
             let size = [i.width() as usize, i.height() as usize];
@@ -1699,6 +1737,27 @@ impl Aleph {
         });
         self.images.insert(at, read.clone());
         read
+    }
+}
+
+type Cover = (std::path::PathBuf, egui::ColorImage);
+
+pub(crate) struct Covers(std::sync::mpsc::Sender<Cover>, std::sync::mpsc::Receiver<Cover>);
+
+impl Default for Covers {
+    fn default() -> Self {
+        let (a, b) = std::sync::mpsc::channel();
+        Self(a, b)
+    }
+}
+
+impl Aleph {
+    /// Takes in the first pages drawn since the last frame.
+    pub(crate) fn tick_covers(&mut self, ctx: &egui::Context) {
+        for (at, page) in self.covers.1.try_iter() {
+            let tex = ctx.load_texture(at.display().to_string(), page, egui::TextureOptions::LINEAR);
+            self.images.insert(at, Some(tex));
+        }
     }
 }
 

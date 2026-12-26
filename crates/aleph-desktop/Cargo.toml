@@ -37,6 +37,7 @@ dom_smoothie = "0.20"
 encoding_rs = "0.8"
 base64 = "0.22"
 fancy-regex = "0.17"
+hayro = "0.10"
 
 [dev-dependencies]
 egui_kittest = { version = "0.35", default-features = false, features = ["eframe"] }

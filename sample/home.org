@@ -118,6 +118,24 @@ A row that starts with ~=~ is worked out, and so is a name with ~=~ after it. Cl
 :ID: 01a3c000-0000-7000-a000-000000000008
 :CREATED: [2026-12-20 Sun 10:00]
 :END:
+* The guide to bending planks: [[file:assets/steaming.pdf][steaming.pdf]]
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000201
+:CREATED: [2026-12-26 Sat 01:00]
+:NOTER_DOCUMENT: assets/steaming.pdf
+:END:
+Click the page to read it. Words chosen in it can be clipped as a quote under this row.
+** 
+:PROPERTIES:
+:ID: 01a3c000-0000-7000-a000-000000000202
+:CREATED: [2026-12-26 Sat 01:00]
+:KIND: quote
+:NOTER_PAGE: (2 . 0.3513)
+:NOTER_DOCUMENT: assets/steaming.pdf
+:END:
+#+begin_quote
+Under ninety-five degrees the lignin stays stiff, and the plank will split on the outside of the turn.
+#+end_quote
 * Boat restoration → The Harbour Table
 :PROPERTIES:
 :ID: 01a3c000-0000-7000-a000-000000000101

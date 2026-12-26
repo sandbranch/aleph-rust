@@ -688,6 +688,9 @@ impl Workspace {
         if b.is_code() {
             let body = org::with_code(&self.node(key).body, raw);
             self.node_mut(key).body = body;
+        } else if b.is_quote() {
+            let body = org::with_quote(&self.node(key).body, raw);
+            self.node_mut(key).body = body;
         } else {
             self.node_mut(key).head = org::write_heading(raw, b.task, &b.tags);
         }

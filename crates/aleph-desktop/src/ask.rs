@@ -53,6 +53,7 @@ pub enum Ask {
     Connect(Key),
     /// The tag every day carries.
     DayTag,
+    ClipTag,
     /// What a field's values are.
     Kind(Key),
     /// The versions of the page that is shown as it was.
@@ -103,6 +104,7 @@ pub enum Act {
     /// A row that says a node's name, to link to it.
     LinkMention(Key, Key),
     DayTag(Option<String>),
+    ClipTag(Option<String>),
     Keep(String, crate::keep::Parts),
     Template(String),
     Restore(Key),
@@ -453,6 +455,12 @@ impl Aleph {
                 let now = ws.tag_color(t);
                 out = narrow(COLORS.iter().map(|c| marked(choose(*c, "", Act::Setting(k, "COLOR", Some((*c).into()))), now.as_deref() == Some(c))).collect());
             }
+            Ask::ClipTag => {
+                let now = ws.clip_tag().map(|k| ws.block(k).content.clone());
+                out.push(marked(choose("None", "", Act::ClipTag(None)), now.is_none()));
+                out.extend(self.all_tags().into_iter().map(|x| marked(choose(format!("#{x}"), "", Act::ClipTag(Some(x.clone()))), now.as_ref() == Some(&x))));
+                out = narrow(out);
+            }
             Ask::DayTag => {
                 let now = ws.day_tag();
                 out.push(marked(choose("None", "", Act::DayTag(None)), now.is_none()));
@@ -649,6 +657,7 @@ impl Aleph {
             Ask::Keep(_) => ("Keep this page", 420.0),
             Ask::TagChildren(_) => ("Tag its nodes’ children take", 280.0),
             Ask::DayTag => ("Tag for every day", 260.0),
+            Ask::ClipTag => ("Tag for clippings", 260.0),
             Ask::TagField(_) => ("Field", 300.0),
             Ask::TagName(_) => ("New name", 300.0),
             Ask::TagInstead(_) => ("Replace with", 300.0),
@@ -872,6 +881,7 @@ impl Aleph {
                 self.ws.link_mention(row, to);
             }
             Act::Keep(url, parts) => self.keep_page(&url, parts, ctx),
+            Act::ClipTag(tag) => self.ws.set_clip_tag(tag.as_deref()),
             Act::DayTag(tag) => {
                 let id = tag.map(|t| {
                     let k = self.ws.ensure_tag(&t);

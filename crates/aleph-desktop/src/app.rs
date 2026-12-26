@@ -192,6 +192,9 @@ pub struct Aleph {
     ctx: egui::Context,
     /// The picture looked at by itself.
     pub viewing: Option<crate::viewer::Viewer>,
+    pub reader: Option<crate::reader::Reader>,
+    /// First pages of PDFs, drawn on a thread of their own.
+    pub(crate) covers: crate::outline::Covers,
     /// The link the open menu was asked on: its place in the row's text.
     pub on_link: Option<usize>,
     /// The date picker, when it is open.
@@ -314,6 +317,8 @@ impl Aleph {
             reached: Default::default(),
             ctx: ctx.clone(),
             viewing: None,
+            reader: None,
+            covers: Default::default(),
             on_link: None,
             picking: None,
             pane: None,
@@ -529,11 +534,22 @@ impl Aleph {
                 let at = self.ws.dir.join(path);
                 if !at.exists() {
                     self.say(&format!("There is no file {path} in this workspace."));
+                } else if aleph_core::clippings::is_pdf(path) && !self.looking {
+                    let host = self.pdf_host(path);
+                    self.read_pdf(host, path, None, ctx);
                 } else if let Err(e) = open::that_detached(&at) {
                     self.say(&format!("{path} couldn't be opened: {e}"));
                 }
             }
         }
+    }
+
+    /// The row a PDF's clippings go under when no row was pressed: the page's
+    /// first that links it, or else any that does.
+    fn pdf_host(&self, path: &str) -> Key {
+        let holds = |k: &Key| aleph_core::clippings::files_in(&self.ws.block(*k).content).any(|f| f == path);
+        let here = self.rows.iter().map(|r| r.node).chain(self.page_node()).find(&holds);
+        here.or_else(|| self.ws.keys().filter(|k| !self.ws.is_trashed(*k)).find(&holds)).or(self.page_node()).unwrap_or_else(|| self.ws.home())
     }
 
     pub fn say(&mut self, text: &str) {
@@ -782,6 +798,7 @@ impl Aleph {
         self.tick_trail();
         self.tick_hotkey();
         self.tick_keep();
+        self.tick_covers(ctx);
         self.tick_history(self.now);
         if self.unkept.is_some() {
             ctx.request_repaint_after(Duration::from_secs(31));

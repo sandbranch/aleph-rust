@@ -4,6 +4,7 @@
 pub mod built;
 pub mod clip;
 pub mod code;
+pub mod clippings;
 pub mod dates;
 pub mod doc;
 pub mod capture;
