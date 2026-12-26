@@ -117,7 +117,9 @@ pub fn find(ws: &Workspace, text: &str, limit: usize) -> Vec<Key> {
                 if part.is_ascii() { raw.extend(part.chars().map(|c| c.to_ascii_lowercase())) } else { raw += &fold(part) }
                 raw.push('\n');
             }
-            if !forms.iter().all(|f| f.iter().any(|w| raw.contains(w.as_str()))) {
+            let held = |raw: &str| forms.iter().all(|f| f.iter().any(|w| raw.contains(w.as_str())));
+            // A word may run on past the edge of a link.
+            if !(held(&raw) || joins_a_link(&b.content) && held(&fold(&ws.title(key)))) {
                 continue;
             }
         }
@@ -140,6 +142,12 @@ pub fn find(ws: &Workspace, text: &str, limit: usize) -> Vec<Key> {
     }
     hits.sort();
     hits.into_iter().take(limit).map(|h| h.2).collect()
+}
+
+/// Whether a letter touches a link from outside.
+fn joins_a_link(text: &str) -> bool {
+    let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text.contains("[[") && (text.match_indices("[[").any(|(i, _)| letter(text[..i].chars().next_back())) || text.match_indices("]]").any(|(i, _)| letter(text[i + 2..].chars().next())))
 }
 
 /// A search node's query with no filter in it finds nothing yet.

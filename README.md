@@ -59,11 +59,12 @@ The Rust side alone, on the 58,397 headings `tools/big_workspace.py` makes, with
 
 | | |
 | --- | --- |
-| Read and index the folder | 130 ms |
-| Find a node by its words | 16 ms |
+| Read and index the folder | 104 ms |
+| Find a node by its words | 20 ms |
 | A character typed, and its frame laid out | 0.3 ms |
-| A frame of the Library, 9,000 pages in one list | 10 ms |
-| The Graph, opened | 320 ms, then 12 ms a frame |
+| A frame of the Library, 9,000 pages in one list | 6 ms |
+| The Graph, opened | 200 ms, then 9 ms a frame |
+| The Map, opened | 29 ms, then 3 ms a frame |
 
 The frame times are egui's own work and leave out the GPU's.
 

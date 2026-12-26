@@ -321,3 +321,12 @@ fn any_two_sides_come_to_one_and_lose_nothing() {
         }
     }
 }
+
+#[test]
+fn a_word_across_the_edge_of_a_link_is_found() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("home.org"), "* un[[https://example.org][link]]ed\n* linked\n").unwrap();
+    let ws = Workspace::open(dir.path()).unwrap();
+    let found = |q: &str| aleph_core::search::find(&ws, q, 9).len();
+    assert_eq!((found("unlinked"), found("linked"), found("unlinks")), (1, 2, 0));
+}
