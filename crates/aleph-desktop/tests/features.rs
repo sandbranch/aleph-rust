@@ -1125,3 +1125,30 @@ fn a_name_and_two_colons_make_a_field() {
     a.at("Figs").text(":").text(":");
     assert!(a.rows().contains(&"Figs::".to_string()));
 }
+
+#[test]
+fn a_comma_for_the_decimals_is_typed_and_shown_and_a_year_shows_its_tags_properties() {
+    let mut a = App::new();
+    a.h.state_mut().open_settings(aleph_desktop::settings::Section::Workspace);
+    a.h.run_steps(3);
+    a.click("Decimal mark: 1,5");
+    a.h.state_mut().pane = None;
+    assert_eq!(a.h.state().ws.settings.marks().decimal, ',');
+    a.at("Figs").press(K::Enter).text("=").text("SUM(1,5;2)");
+    a.at("Apples");
+    assert!(a.file("home.org").contains("* =SUM(1.5;2)\n"));
+    let ws = &a.h.state().ws;
+    let row = ws.keys().find(|k| ws.block(*k).kind.as_deref() == Some("formula")).unwrap();
+    assert_eq!(ws.value_of(row).show(), "3,5");
+    // It is edited as it was typed.
+    let raw = a.h.state().line_of(row, Part::Text).raw();
+    assert_eq!(raw, "=SUM(1,5;2)");
+    a.h.state_mut().go(Page::Year(2026));
+    a.h.state_mut().open_settings(aleph_desktop::settings::Section::Calendar);
+    a.h.run_steps(3);
+    a.click("Tag for every year: None").click("#fruit");
+    a.h.state_mut().pane = None;
+    a.h.run_steps(3);
+    a.click("Value of state").text("gre").press(K::Enter);
+    assert!(a.file("calendar/2026.org").contains("green"));
+}

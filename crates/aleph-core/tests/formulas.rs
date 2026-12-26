@@ -268,3 +268,34 @@ fn the_sample_works_itself_out() {
     let rows: Vec<Vec<String>> = groups.iter().map(|(_, l)| l.iter().map(|k| ws.title(*k)).collect()).collect();
     assert_eq!(rows, [vec!["Rope, 10 mm", "Rudder fittings"], vec!["Varnish"], vec!["Larch planks", "Copper nails"]]);
 }
+
+#[test]
+fn a_comma_for_the_decimals_is_read_shown_and_typed_and_the_file_keeps_its_point() {
+    use aleph_core::formula::{displayed, stored};
+    let dir = tempfile::tempdir().unwrap();
+    let top = ":PROPERTIES:\n:ID: 00000000-0000-0000-0000-000000000001\n:END:\n#+title: Home\n";
+    let row = |id: &str, kind: &str, text: &str| format!("* {text}\n:PROPERTIES:\n:ID: {id}\n{kind}:END:\n");
+    let f = ":KIND: formula\n";
+    std::fs::write(dir.path().join("home.org"), format!("{top}{}{}{}{}", row("a", "", "1.234,5"), row("b", f, "=[[id:a][a]] * 2"), row("c", f, "=ROUND(2.345;1)"), row("d", f, "=TEXT(1234.5;\"#,##0.00\")"))).unwrap();
+    let mut ws = Workspace::open(dir.path()).unwrap();
+    let show = |ws: &Workspace, id: &str| ws.value_of(ws.find(id).unwrap()).show();
+    assert_eq!((show(&ws, "c").as_str(), show(&ws, "d").as_str()), ("2.3", "1,234.50"));
+    assert_eq!(displayed("Sum = SUM(1.5;2)"), "Sum = SUM(1.5,2)");
+    ws.settings.set_marks(',', ',').unwrap();
+    ws.forget_values();
+    assert_eq!(["b", "c", "d"].map(|id| show(&ws, id)), ["2\u{202F}469", "2,3", "1.234,50"]);
+    for (typed, file) in [
+        ("=SUM(1,5;2)", "=SUM(1.5;2)"),
+        ("a, b = IF([[id:a][1,5]] > ,5;\"1,5;2\";[Cost, net])", "a, b = IF([[id:a][1,5]] > .5;\"1,5;2\";[Cost, net])"),
+        ("=LOG10(1,25)", "=LOG10(1.25)"),
+    ] {
+        assert_eq!(stored(typed), file);
+        assert_eq!(displayed(file), typed);
+        assert_eq!(stored(file), file, "a formula of the file stays itself");
+    }
+    // Kept as Aleph keeps it, and back at the point.
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.path().join(".aleph/settings.json")).unwrap()).unwrap();
+    assert_eq!(kept["numbers"], serde_json::json!({ "decimalMark": ",", "separator": ";" }));
+    ws.settings.set_marks('.', ';').unwrap();
+    assert_eq!((stored("=SUM(1.5, 2)").as_str(), displayed("=SUM(1.5;2)").as_str()), ("=SUM(1.5; 2)", "=SUM(1.5;2)"));
+}

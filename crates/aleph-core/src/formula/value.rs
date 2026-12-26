@@ -3,6 +3,7 @@
 
 use crate::search;
 use chrono::{Datelike, NaiveDate};
+use std::cell::Cell;
 use std::cmp::Ordering;
 
 /// A day counted from 1970-01-01, and the minutes into it when it has a time.
@@ -123,6 +124,38 @@ pub fn text(s: impl Into<String>) -> Value {
     Value::Text(s.into())
 }
 
+/// How a workspace writes numbers: the mark of their decimals, and the one between a function's values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Marks {
+    pub decimal: char,
+    pub between: char,
+}
+
+impl Marks {
+    /// As the files have them, whatever the workspace shows.
+    pub const FILE: Self = Self { decimal: '.', between: ';' };
+}
+
+impl Default for Marks {
+    fn default() -> Self {
+        Self { decimal: '.', between: ',' }
+    }
+}
+
+thread_local! {
+    // Every value read or shown needs them, down to a number in a list's text.
+    static MARKS: Cell<Marks> = const { Cell::new(Marks { decimal: '.', between: ',' }) };
+}
+
+/// The marks of the workspace this thread works on.
+pub fn marks() -> Marks {
+    MARKS.get()
+}
+
+pub fn use_marks(m: Marks) {
+    MARKS.set(m);
+}
+
 /// Numbers a few last bits apart are one, as in a spreadsheet: 0.1 + 0.2 is 0.3.
 pub fn near(a: f64, b: f64) -> bool {
     const CLOSE: f64 = 1.0 / (16_777_216.0 * 16_777_216.0);
@@ -164,6 +197,11 @@ pub fn round(n: f64, digits: f64) -> f64 {
 }
 
 pub fn write_number(n: f64) -> String {
+    let s = digits_of(n);
+    if marks().decimal == ',' { s.replace('.', ",") } else { s }
+}
+
+fn digits_of(n: f64) -> String {
     let n = precise(n);
     if n == 0.0 {
         return "0".into();
@@ -183,7 +221,7 @@ pub fn write_number(n: f64) -> String {
 pub fn show_number(n: f64) -> String {
     let s = write_number(n);
     let digits = s.trim_start_matches('-');
-    let whole = digits.find('.').unwrap_or(digits.len());
+    let whole = digits.find(['.', ',']).unwrap_or(digits.len());
     if s.contains('E') || whole < 4 {
         return s;
     }
@@ -197,7 +235,7 @@ pub fn show_number(n: f64) -> String {
     out
 }
 
-/// A number typed as text: a sign, thousands apart by commas or spaces, a fraction.
+/// A number typed as text: a sign, thousands apart by spaces or the mark that isn't the decimals', a fraction.
 pub fn read_number(s: &str) -> Option<f64> {
     let space = |c: char| matches!(c, ' ' | '\u{A0}' | '\u{202F}');
     let s = s.trim_matches(space);
@@ -206,14 +244,16 @@ pub fn read_number(s: &str) -> Option<f64> {
         '+' => (1.0, &s[1..]),
         _ => (1.0, s),
     };
-    let (whole, part) = s.split_once('.').map_or((s, None), |(a, b)| (a, Some(b)));
+    let decimal = marks().decimal;
+    let other = if decimal == ',' { '.' } else { ',' };
+    let (whole, part) = s.split_once(decimal).map_or((s, None), |(a, b)| (a, Some(b)));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if part.is_some_and(|p| p.is_empty() || !digits(p)) || (whole.is_empty() && part.is_none()) {
         return None;
     }
     let mut plain = whole.to_string();
     if !digits(whole) {
-        let mark = whole.chars().find(|c| !c.is_ascii_digit()).filter(|c| *c == ',' || space(*c))?;
+        let mark = whole.chars().find(|c| !c.is_ascii_digit()).filter(|c| *c == other || space(*c))?;
         let groups: Vec<&str> = whole.split(mark).collect();
         if !(1..=3).contains(&groups[0].len()) || !groups.iter().all(|g| digits(g)) || !groups[1..].iter().all(|g| g.len() == 3) {
             return None;

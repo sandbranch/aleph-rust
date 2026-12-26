@@ -52,8 +52,8 @@ pub enum Ask {
     TagInstead(String),
     /// The node to connect one to.
     Connect(Key),
-    /// The tag every day carries.
-    DayTag,
+    /// The tag every year, month or day carries.
+    LevelTag(&'static str),
     ClipTag,
     /// What a field's values are.
     Kind(Key),
@@ -115,7 +115,7 @@ pub enum Act {
     TrailAgain(Key),
     /// A row that says a node's name, to link to it.
     LinkMention(Key, Key),
-    DayTag(Option<String>),
+    LevelTag(&'static str, Option<String>),
     ClipTag(Option<String>),
     Keep(String, crate::keep::Parts),
     Template(String),
@@ -473,10 +473,10 @@ impl Aleph {
                 out.extend(self.all_tags().into_iter().map(|x| marked(choose(format!("#{x}"), "", Act::ClipTag(Some(x.clone()))), now.as_ref() == Some(&x))));
                 out = narrow(out);
             }
-            Ask::DayTag => {
-                let now = ws.day_tag();
-                out.push(marked(choose("None", "", Act::DayTag(None)), now.is_none()));
-                out.extend(self.all_tags().into_iter().map(|x| marked(choose(format!("#{x}"), "", Act::DayTag(Some(x.clone()))), now == Some(x.as_str()))));
+            Ask::LevelTag(l) => {
+                let now = ws.calendar_tag(l);
+                out.push(marked(choose("None", "", Act::LevelTag(l, None)), now.is_none()));
+                out.extend(self.all_tags().into_iter().map(|x| marked(choose(format!("#{x}"), "", Act::LevelTag(l, Some(x.clone()))), now == Some(x.as_str()))));
                 out = narrow(out);
             }
             Ask::TagExtends(t) => {
@@ -674,7 +674,9 @@ impl Aleph {
             Ask::TagExtends(_) => ("Extends", 260.0),
             Ask::Keep(_) => ("Keep this page", 420.0),
             Ask::TagChildren(_) => ("Tag its nodes’ children take", 280.0),
-            Ask::DayTag => ("Tag for every day", 260.0),
+            Ask::LevelTag("year") => ("Tag for every year", 260.0),
+            Ask::LevelTag("month") => ("Tag for every month", 260.0),
+            Ask::LevelTag(_) => ("Tag for every day", 260.0),
             Ask::ClipTag => ("Tag for clippings", 260.0),
             Ask::TagField(_) => ("Field", 300.0),
             Ask::TagName(_) => ("New name", 300.0),
@@ -916,14 +918,15 @@ impl Aleph {
             }
             Act::Keep(url, parts) => self.keep_page(&url, parts, ctx),
             Act::ClipTag(tag) => self.ws.set_clip_tag(tag.as_deref()),
-            Act::DayTag(tag) => {
+            Act::LevelTag(level, tag) => {
                 let id = tag.map(|t| {
                     let k = self.ws.ensure_tag(&t);
                     self.ws.ensure_id(k)
                 });
                 self.done(None);
-                let wrote = self.ws.settings.set_calendar_tag("day", id.as_deref());
+                let wrote = self.ws.settings.set_calendar_tag(level, id.as_deref());
                 self.set_kept(wrote);
+                self.settle_level();
                 self.refresh();
             }
             Act::Template(tag) => {

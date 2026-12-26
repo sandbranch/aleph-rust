@@ -504,6 +504,26 @@ impl Aleph {
                 ui.label(egui::RichText::new(zone).size(13.0).color(t.muted));
             });
         }
+        group(ui, &t, "Numbers");
+        let marks = self.ws.settings.marks();
+        let mut new = None;
+        row(ui, &t, "Decimal mark", "How numbers in your nodes and formulas are read and shown.", |ui| {
+            new = steps(ui, &t, "Decimal mark", &[(".", "1.5"), (",", "1,5")], &marks.decimal.to_string()).map(|m| (m, marks.between.to_string()));
+        });
+        if marks.decimal == '.' {
+            row(ui, &t, "Between a function's values", "What you type between them: SUM(1, 2) or SUM(1; 2). The files always have ;.", |ui| {
+                if let Some(b) = steps(ui, &t, "Between a function's values", &[(",", ","), (";", ";")], &marks.between.to_string()) {
+                    new = Some((".".into(), b));
+                }
+            });
+        }
+        if let Some((decimal, between)) = new {
+            let one = |s: &str| s.chars().next().unwrap_or('.');
+            let wrote = self.ws.settings.set_marks(one(&decimal), one(&between));
+            self.set_kept(wrote);
+            self.ws.forget_values();
+            self.refresh();
+        }
     }
 
     fn appearance(&mut self, ui: &mut Ui) {
@@ -595,16 +615,24 @@ impl Aleph {
             }
         });
         group(ui, &t, "Tags");
-        let name = self.ws.day_tag().unwrap_or("None").to_string();
-        row(ui, &t, "Tag for every day", "Every day carries this tag and shows its properties, past days included. The values you filled in stay when it goes.", |ui| {
-            let r = ui.add(egui::Button::new(egui::RichText::new(&name).size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("Tag for every day: {name}")));
-            if r.clicked() {
-                self.asking_at = Some(r.rect.left_bottom());
-                self.ask(Ask::DayTag);
-                self.asked_now = true;
-            }
-        });
+        for (level, label, what) in [
+            ("year", "Tag for every year", "Every year carries this tag and shows its properties."),
+            ("month", "Tag for every month", "Every month carries this tag and shows its properties."),
+            ("day", "Tag for every day", "Every day carries this tag and shows its properties, past days included."),
+        ] {
+            let name = self.ws.calendar_tag(level).unwrap_or("None").to_string();
+            row(ui, &t, label, what, |ui| {
+                let r = ui.add(egui::Button::new(egui::RichText::new(&name).size(13.0)).fill(t.surface).stroke(Stroke::new(1.0, t.rule)).corner_radius(6.0));
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{label}: {name}")));
+                if r.clicked() {
+                    self.asking_at = Some(r.rect.left_bottom());
+                    self.ask(Ask::LevelTag(level));
+                    self.asked_now = true;
+                }
+            });
+        }
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("Choose None to remove a tag. The values you filled in stay.").size(12.0).color(t.muted));
     }
 
     fn sidebar_settings(&mut self, ui: &mut Ui) {

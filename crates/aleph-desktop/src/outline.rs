@@ -487,6 +487,9 @@ pub fn items(app: &Aleph) -> Vec<Item> {
             }
         }
         Page::Month(m) => {
+            if let Some(k) = app.page_node() {
+                b.fields(k, 0, app.uid(0, k));
+            }
             for (date, key) in ws.days().into_iter().rev().filter(|(d, _)| (d.year(), d.month()) == (m.year(), m.month())) {
                 b.out.push(Item::DayHead(date, Some(key)));
                 b.fields(key, 0, app.uid(0, key));
@@ -496,7 +499,12 @@ pub fn items(app: &Aleph) -> Vec<Item> {
                 b.out.push(Item::Say("No day of this month holds anything yet.".into(), 0));
             }
         }
-        Page::Year(y) => b.out.push(Item::Year(*y)),
+        Page::Year(y) => {
+            if let Some(k) = app.page_node() {
+                b.fields(k, 0, app.uid(0, k));
+            }
+            b.out.push(Item::Year(*y));
+        }
         Page::Library => b.flat(ws.library(), 1),
         Page::Tags => b.out.extend(app.all_tags().into_iter().map(|t| Item::TagLine(t.clone(), ws.tagged(&t).len()))),
         Page::Tag(tag) => b.tag_page(tag),
@@ -1646,6 +1654,7 @@ impl Aleph {
         let Some(s) = formula::functions::signature(&name) else { return };
         let t = &self.theme;
         let now = formula::functions::argument(s, i).map(|a| a.name);
+        let between = formula::marks().between;
         let mut job = LayoutJob::default();
         let mut put = |text: &str, on: bool| {
             let font = if on { theme::semibold(12.5) } else { FontId::proportional(12.5) };
@@ -1653,10 +1662,10 @@ impl Aleph {
         };
         put(&format!("{name}("), false);
         for (n, a) in s.args.iter().enumerate() {
-            put(if n > 0 { "; " } else { "" }, false);
+            put(&if n > 0 { format!("{between} ") } else { String::new() }, false);
             put(a.name, now == Some(a.name));
         }
-        put(if s.args.iter().any(|a| a.repeat) { "; …)" } else { ")" }, false);
+        put(&if s.args.iter().any(|a| a.repeat) { format!("{between} …)") } else { ")".into() }, false);
         egui::Area::new(Id::new("signature")).fixed_pos(at - vec2(0.0, 26.0)).pivot(Align2::LEFT_BOTTOM).order(egui::Order::Foreground).interactable(false).show(ui.ctx(), |ui| {
             crate::chrome::card(t).show(ui, |ui| ui.label(job));
         });

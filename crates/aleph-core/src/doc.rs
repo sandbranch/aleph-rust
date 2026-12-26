@@ -116,6 +116,17 @@ fn fingerprint(text: &str) -> u64 {
     h.finish()
 }
 
+/// The Calendar's levels, as Settings names them.
+pub const LEVELS: [&str; 3] = ["year", "month", "day"];
+
+fn is_year(stem: &str) -> bool {
+    stem.len() == 4 && stem.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn year_top(year: i32) -> String {
+    format!(":PROPERTIES:\n:ID: {}\n:END:\n#+title: {year}\n", dates::year_id(year))
+}
+
 fn is_month(stem: &str) -> bool {
     stem.split_once('-').is_some_and(|(y, m)| {
         y.len() == 4 && y.bytes().all(|b| b.is_ascii_digit()) && m.len() == 2 && m.parse::<u8>().is_ok_and(|m| (1..=12).contains(&m))
@@ -129,7 +140,7 @@ pub fn named_by_layout(path: &str) -> bool {
     }
     let Some(stem) = path.strip_suffix(".org") else { return false };
     match stem.split_once('/') {
-        Some(("calendar", s)) => is_month(s) || (s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit())),
+        Some(("calendar", s)) => is_month(s) || (is_year(s)),
         Some(("library", s)) => is_month(s),
         _ => false,
     }
@@ -210,6 +221,7 @@ impl Workspace {
     pub fn open(dir: &Path) -> io::Result<Self> {
         let mut ws = Self::empty(plain_path(dir.canonicalize()?));
         ws.settings = crate::settings::Settings::open(&ws.dir);
+        crate::formula::use_marks(ws.settings.marks());
         if !ws.dir.join("home.org").is_file() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "This folder has no home.org, so it isn't an Aleph workspace."));
         }
@@ -453,8 +465,9 @@ impl Workspace {
 
     pub fn tagged(&self, tag: &str) -> Vec<Key> {
         let mut keys: Vec<Key> = self.by_tag.get(tag).into_iter().flatten().copied().collect();
-        if self.day_tag() == Some(tag) {
-            keys.extend(self.days().into_iter().map(|d| d.1));
+        let given: Vec<Key> = LEVELS.iter().filter(|l| self.calendar_tag(l) == Some(tag)).flat_map(|l| self.level_nodes(l)).collect();
+        if !given.is_empty() {
+            keys.extend(given);
             keys.sort();
             keys.dedup();
         }
@@ -462,19 +475,34 @@ impl Workspace {
         keys
     }
 
-    /// The tag Settings gives every day, while it is a live tag. No file has it on the day.
-    pub fn day_tag(&self) -> Option<&str> {
-        let key = self.find(self.settings.calendar_tag("day")?)?;
+    /// The nodes of a level of the Calendar that a file holds.
+    fn level_nodes(&self, level: &str) -> Vec<Key> {
+        if level == "day" {
+            return self.days().into_iter().map(|d| d.1).collect();
+        }
+        self.files.iter().map(|f| f.root).filter(|k| self.level_of_calendar(*k) == Some(level)).collect()
+    }
+
+    /// Whether a node is a `year`, a `month` or a `day` of the Calendar.
+    pub fn level_of_calendar(&self, key: Key) -> Option<&'static str> {
+        let n = self.node(key);
+        let stem = |k| self.path_of(k).and_then(|p| p.strip_prefix("calendar/")).and_then(|p| p.strip_suffix(".org"));
+        match n.parent {
+            None => stem(key).and_then(|s| if is_month(s) { Some("month") } else { is_year(s).then_some("year") }),
+            Some(p) => (stem(p).is_some() && dates::read_day(&self.block(key).content).is_some()).then_some("day"),
+        }
+    }
+
+    /// The tag Settings gives every node of a level, while it is a live tag. No file has it on the node.
+    pub fn calendar_tag(&self, level: &str) -> Option<&str> {
+        let key = self.find(self.settings.calendar_tag(level)?)?;
         (self.node(key).parent == Some(self.file("tags.org")?.root)).then(|| self.block(key).content.as_str())
     }
 
     /// A node's tags, the one its place in the Calendar gives it too.
     pub fn carried(&self, key: Key) -> impl Iterator<Item = &str> {
         let own = &self.block(key).tags;
-        let given = self.day_tag().filter(|t| {
-            let up = self.node(key).parent.and_then(|p| self.path_of(p));
-            !own.iter().any(|o| o == t) && up.is_some_and(|p| p.starts_with("calendar/")) && dates::read_day(&self.block(key).content).is_some()
-        });
+        let given = self.level_of_calendar(key).and_then(|l| self.calendar_tag(l)).filter(|t| !own.iter().any(|o| o == t));
         own.iter().map(String::as_str).chain(given)
     }
 
@@ -1084,13 +1112,23 @@ impl Workspace {
         self.read_file(path.to_string(), top, None)
     }
 
+    /// A year's own node. Its file is written once it says something.
+    pub fn ensure_year(&mut self, year: i32) -> Key {
+        self.ensure_file(&format!("calendar/{year:04}.org"), &year_top(year))
+    }
+
+    /// A month's own node, as `ensure_year`.
+    pub fn ensure_month(&mut self, date: NaiveDate) -> Key {
+        let top = format!(":PROPERTIES:\n:ID: {}\n:END:\n#+title: {}\n", dates::month_id(date), dates::month_heading(date));
+        self.ensure_file(&format!("calendar/{}.org", date.format("%Y-%m")), &top)
+    }
+
     /// The page of a day, made in its month's file when it has none.
     pub fn ensure_day(&mut self, date: NaiveDate) -> Key {
         if let Some(k) = self.day(date) {
             return k;
         }
-        let top = format!(":PROPERTIES:\n:ID: {}\n:END:\n#+title: {}\n", dates::month_id(date), dates::month_heading(date));
-        let month = self.ensure_file(&format!("calendar/{}.org", date.format("%Y-%m")), &top);
+        let month = self.ensure_month(date);
         let at = self.node(month).children.iter().position(|k| dates::read_day(&self.block(*k).content).is_some_and(|d| d > date));
         let key = self.insert(month, at.unwrap_or(usize::MAX), &dates::day_heading(date));
         self.node_mut(key).body = format!(":PROPERTIES:\n:ID: {}\n:END:\n", dates::day_id(date));
@@ -1241,7 +1279,7 @@ impl Workspace {
             let path = self.files[i].path.clone();
             let at = self.dir.join(&path);
             let now = self.on_disk(&path)?;
-            if now == Some(fingerprint(&text)) || (now.is_none() && self.files[i].disk.is_none() && self.node(root).children.is_empty()) {
+            if now == Some(fingerprint(&text)) || (now.is_none() && self.files[i].disk.is_none() && self.says_nothing(root)) {
                 self.files[i].base = None;
                 self.dirty.remove(&root);
                 continue;
@@ -1260,6 +1298,12 @@ impl Workspace {
             out.written.push(path);
         }
         Ok(out)
+    }
+
+    /// Whether a file made here and never written holds nothing but its own name and id.
+    fn says_nothing(&self, root: Key) -> bool {
+        let n = self.node(root);
+        n.children.is_empty() && (self.level_of_calendar(root).is_none() || (self.block(root).note.is_empty() && self.own_fields(root).is_empty()))
     }
 
     /// Whether a file changed, came or went since it was last read or written here.

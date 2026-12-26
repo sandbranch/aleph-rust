@@ -4,7 +4,7 @@
 
 use super::eval::{Arg, DAY, Eval, Source, World};
 use super::parse::{self, Node};
-use super::value::{Day, Fail, Got, Value, read_number, text};
+use super::value::{Day, Fail, Got, Marks, Value, marks, read_number, text, use_marks};
 use crate::fields::Field;
 use crate::inline::{self, link_at};
 use crate::{Key, Workspace, dates, search};
@@ -94,6 +94,7 @@ fn closes(s: &str, from: usize) -> Option<usize> {
 /// A formula as the file holds it: a mark that Org would read as bold or
 /// italic is kept from it by a space of no width, which formulas read past.
 pub fn stored(typed: &str) -> String {
+    let typed = &with_marks(typed, marks(), Marks::FILE);
     let mut out = String::new();
     let mut i = 0;
     while let Some(c) = typed[i..].chars().next() {
@@ -116,6 +117,48 @@ pub fn stored(typed: &str) -> String {
     out
 }
 
+/// A formula of the file as the workspace writes it, to be edited.
+pub fn displayed(text: &str) -> String {
+    with_marks(text, Marks::FILE, marks())
+}
+
+/// A formula with its decimals and what stands between a function's values in
+/// other marks, one sign for one. A text, a link and a property's name stay.
+fn with_marks(s: &str, from: Marks, to: Marks) -> String {
+    let start = parse::split(s).map_or(s.len(), |(_, at)| at);
+    let mut out = s[..start].to_string();
+    let mut i = start;
+    let mut quoted = false;
+    // Whether the last sign was a number's whole part, or belongs to a name.
+    let (mut number, mut name) = (false, false);
+    while let Some(c) = s[i..].chars().next() {
+        if !quoted && c == '[' {
+            let end = link_at(s, i).map(|l| l.end).or_else(|| s[i..].find(']').map(|e| i + e + 1)).unwrap_or(s.len());
+            out.push_str(&s[i..end]);
+            (i, number, name) = (end, false, false);
+            continue;
+        }
+        i += c.len_utf8();
+        let digit_next = s[i..].starts_with(|n: char| n.is_ascii_digit());
+        let mut put = c;
+        if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && c == from.decimal && digit_next && !name && (number || from.decimal != ',' || !out.ends_with(|p: char| p.is_ascii_digit())) {
+            put = to.decimal;
+            // A second mark in a row of digits is no decimal.
+            (number, name) = (false, true);
+            out.push(put);
+            continue;
+        } else if !quoted && (c == ';' || (c == ',' && from.decimal != ',')) {
+            put = to.between;
+        }
+        name = c.is_alphabetic() || c == '_' || (name && c.is_ascii_digit());
+        number = c.is_ascii_digit() && !name;
+        out.push(put);
+    }
+    out
+}
+
 /// Whether what was typed begins a formula: `=`, or a name and `=`.
 pub fn begins(typed: &str) -> bool {
     let Some(name) = typed.strip_suffix('=') else { return false };
@@ -130,8 +173,14 @@ fn sole_link(ws: &Workspace, s: &str) -> Option<Key> {
 }
 
 impl Workspace {
+    /// Works every value out again when it is next asked for.
+    pub fn forget_values(&mut self) {
+        self.computed.clear();
+    }
+
     /// What a node is worth to a formula that links it: a formula's result, or its own text's value.
     pub fn value_of(&self, key: Key) -> Arg {
+        use_marks(self.settings.marks());
         let k = self.shown(key);
         let b = self.block(k);
         if b.kind.as_deref() == Some("formula") {
@@ -148,6 +197,7 @@ impl Workspace {
 
     /// A property's value on a node when a formula or the node itself sets it.
     pub fn set_value(&self, key: Key, def: &str) -> Option<Arg> {
+        use_marks(self.settings.marks());
         let by = self.definition(def)?.set_by?;
         let moment = |at: Option<NaiveDateTime>| Arg::read(at.map_or(Value::Empty, |at| Value::Date(Day::of(at.date()))));
         Some(match by.as_str() {
@@ -161,6 +211,7 @@ impl Workspace {
 
     /// What a formula in a node's text comes to.
     pub fn inline_value(&self, key: Key, body: &str) -> Arg {
+        use_marks(self.settings.marks());
         self.keep(Asked::Inline(key, body.to_string()))
     }
 

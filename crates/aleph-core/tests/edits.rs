@@ -330,3 +330,28 @@ fn a_word_across_the_edge_of_a_link_is_found() {
     let found = |q: &str| aleph_core::search::find(&ws, q, 9).len();
     assert_eq!((found("unlinked"), found("linked"), found("unlinks")), (1, 2, 0));
 }
+
+#[test]
+fn a_year_and_a_month_carry_the_tag_settings_gives_them_and_keep_what_is_filled_in() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("home.org"), "#+title: Home\n").unwrap();
+    let mut ws = Workspace::open(dir.path()).unwrap();
+    let field = ws.ensure_field("Aim", "text");
+    let tag = ws.ensure_tag("period");
+    let id = ws.ensure_id(tag);
+    let day = ws.ensure_day("2026-10-15".parse().unwrap());
+    ws.settings.set_calendar_tag("year", Some(&id)).unwrap();
+    ws.settings.set_calendar_tag("month", Some(&id)).unwrap();
+    let (year, month) = (ws.ensure_year(2026), ws.ensure_month("2026-10-01".parse().unwrap()));
+    assert!(ws.carried(year).eq(["period"]) && ws.carried(month).eq(["period"]) && ws.carried(day).next().is_none());
+    assert_eq!(ws.tagged("period").len(), 2);
+    ws.save().unwrap();
+    assert!(!dir.path().join("calendar/2026.org").exists(), "a year that says nothing has no file");
+    ws.set_field(year, &field, &["Sail more".into()]);
+    ws.save().unwrap();
+    let text = std::fs::read_to_string(dir.path().join("calendar/2026.org")).unwrap();
+    assert!(text.starts_with(":PROPERTIES:\n:ID: 00000000-0000-0000-0003-000020260000\n") && text.contains("Sail more") && !text.contains("period"), "{text}");
+    let again = Workspace::open(dir.path()).unwrap();
+    let year = again.root("calendar/2026.org").unwrap();
+    assert_eq!(again.fields(year)[0].values, ["Sail more"]);
+}

@@ -7,7 +7,7 @@ use aleph_core::clip::{self, Lifted};
 use aleph_core::inline::{self, Target};
 use aleph_core::line::{Atom, Deleted, Kind, Line};
 use aleph_core::org::Task;
-use aleph_core::{Key, code};
+use aleph_core::{Key, code, formula};
 use eframe::egui::{self, Event, ImeEvent, Key as K, Modifiers};
 use std::path::PathBuf;
 
@@ -51,8 +51,18 @@ impl Aleph {
         match b.kind.as_deref() {
             _ if part == Part::Note => Line::of(&b.note, Kind::Plain),
             Some("code") => Line::of(&b.content, Kind::Code),
-            Some("formula") => Line::of(&b.content.replace(inline::ZWSP, ""), Kind::Plain),
-            _ => Line::new(&self.ws.typed_text(node)),
+            Some("formula") => Line::of(&formula::displayed(&b.content.replace(inline::ZWSP, "")), Kind::Plain),
+            _ => {
+                let raw = self.ws.typed_text(node);
+                let mut out = String::new();
+                let mut at = 0;
+                for (from, to) in formula::spans(&raw) {
+                    out.push_str(&raw[at..from]);
+                    out.push_str(&formula::displayed(&raw[from..to]));
+                    at = to;
+                }
+                Line::new(&(out + &raw[at..]))
+            }
         }
     }
 

@@ -3,6 +3,7 @@
 //! understood reads as its default, and a section this app doesn't know is
 //! written back as it was. A file that can't be read is never written over.
 
+use crate::formula::{Marks, use_marks};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -158,6 +159,23 @@ impl Settings {
 
     pub fn set_text_steps(&mut self, size: &str, width: &str) -> Result<(), String> {
         self.set("text", json!({ "size": size, "width": width }))
+    }
+
+    /// The marks numbers are written with. With a comma for the decimals only `;` can stand between a function's values.
+    pub fn marks(&self) -> Marks {
+        let of = |k: &str| self.all.get("numbers").and_then(|n| n.get(k)).and_then(Value::as_str);
+        match (of("decimalMark"), of("separator")) {
+            (Some(","), _) => Marks { decimal: ',', between: ';' },
+            (Some("."), Some(";")) => Marks { decimal: '.', between: ';' },
+            _ => Marks::default(),
+        }
+    }
+
+    pub fn set_marks(&mut self, decimal: char, between: char) -> Result<(), String> {
+        let between = if decimal == ',' { ';' } else { between };
+        self.set("numbers", json!({ "decimalMark": decimal.to_string(), "separator": between.to_string() }))?;
+        use_marks(self.marks());
+        Ok(())
     }
 
     /// The Calendar's days in one list.

@@ -100,6 +100,10 @@ pub fn org_date_label(text: &str) -> Option<String> {
     })
 }
 
+pub fn year_id(year: i32) -> String {
+    format!("00000000-0000-0000-0003-0000{year:04}0000")
+}
+
 pub fn month_id(d: NaiveDate) -> String {
     format!("00000000-0000-0000-0003-0000{:04}{:02}00", d.year(), d.month())
 }

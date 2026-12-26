@@ -4,7 +4,7 @@
 
 use super::eval::{Arg, Ask, Call};
 use super::functions::wildcard;
-use super::value::{Day, Fail, Got, Value, num, read_number, round, text};
+use super::value::{Day, Fail, Got, Value, marks, num, read_number, round, text};
 use chrono::Datelike;
 use fancy_regex::{Captures, Regex, escape};
 
@@ -415,6 +415,7 @@ fn write_digits(n: f64, section: &str) -> Got<String> {
     while frac.len() > least && frac.ends_with('0') {
         frac.pop();
     }
+    let comma = marks().decimal == ',';
     let wide = zeros(&list[..split]);
     let mut whole = whole.trim_start_matches('0').to_string();
     if whole.is_empty() && wide > 0 {
@@ -423,9 +424,9 @@ fn write_digits(n: f64, section: &str) -> Got<String> {
     whole = format!("{whole:0>wide$}");
     if group {
         let n = whole.len();
-        whole = whole.char_indices().flat_map(|(i, c)| (i > 0 && (n - i) % 3 == 0).then_some(',').into_iter().chain([c])).collect();
+        whole = whole.char_indices().flat_map(|(i, c)| (i > 0 && (n - i) % 3 == 0).then_some(if comma { '.' } else { ',' }).into_iter().chain([c])).collect();
     }
-    let body = if point.is_some() { format!("{whole}.{frac}") } else { whole };
+    let body = if point.is_some() { format!("{whole}{}{frac}", marks().decimal) } else { whole };
     let mut out = String::new();
     for (i, p) in list.iter().enumerate() {
         match p {

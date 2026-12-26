@@ -439,7 +439,17 @@ impl Aleph {
         self.arrive();
     }
 
+    /// A year or a month whose level has a tag has a node to hold its properties.
+    pub fn settle_level(&mut self) {
+        match self.page {
+            Page::Year(y) if self.ws.calendar_tag("year").is_some() => drop(self.ws.ensure_year(y)),
+            Page::Month(d) if self.ws.calendar_tag("month").is_some() => drop(self.ws.ensure_month(d)),
+            _ => {}
+        }
+    }
+
     fn arrive(&mut self) {
+        self.settle_level();
         self.note_recent();
         self.map_stale();
         self.past = None;
@@ -456,6 +466,7 @@ impl Aleph {
             _ if self.ws.root("tags.org").is_some_and(|r| self.ws.node(key).parent == Some(r)) => Page::Tag(self.ws.block(key).content.clone()),
             _ => match self.ws.path_of(key).and_then(|p| p.strip_prefix("calendar/")).and_then(|p| NaiveDate::parse_from_str(&format!("{}-01", p.trim_end_matches(".org")), "%Y-%m-%d").ok()) {
                 Some(d) => Page::Month(d),
+                None if self.ws.level_of_calendar(key) == Some("year") => self.ws.title(key).trim().parse().map_or(Page::Node(key), Page::Year),
                 None => Page::Node(key),
             },
         }
@@ -466,6 +477,8 @@ impl Aleph {
         match &self.page {
             Page::Node(k) => Some(*k),
             Page::Day(d) => self.ws.day(*d),
+            Page::Month(d) => self.ws.root(&format!("calendar/{}.org", d.format("%Y-%m"))),
+            Page::Year(y) => self.ws.root(&format!("calendar/{y:04}.org")),
             Page::Tag(t) => self.ws.tag_node(t),
             _ => None,
         }
