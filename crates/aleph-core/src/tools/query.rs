@@ -8,7 +8,7 @@ use crate::fields::{FieldDef, ValuesMode};
 use crate::{dates, inline};
 use serde_json::{Value, json};
 
-const KINDS: [&str; 12] = ["all", "any", "not", "tag", "property", "relation", "text", "task", "time", "shape", "block-kind", "origin"];
+const KINDS: [&str; 13] = ["all", "any", "not", "tag", "property", "relation", "text", "meaning", "task", "time", "shape", "block-kind", "origin"];
 const RELATIONS: [&str; 9] = ["child-of", "parent-of", "descendant-of", "ancestor-of", "links-to", "linked-from", "references", "part-of", "made-at"];
 const COMPARISONS: [&str; 10] = ["eq", "neq", "has-any", "has-all", "exists", "not-exists", "lt", "lte", "gt", "gte"];
 
@@ -19,6 +19,14 @@ pub fn read(desk: &mut Desk, given: &Value) -> Result<Value, String> {
         (Some(f), 0) => Ok(f),
         (_, n) => Err(format!("The search has {n} problem{}:\n- {}\nNothing was written.", if n == 1 { "" } else { "s" }, r.problems.join("\n- "))),
     }
+}
+
+fn asks_meaning(f: &Value) -> bool {
+    f["kind"] == "meaning" || asks_child(&f["child"]) || f["children"].as_array().is_some_and(|c| c.iter().any(asks_meaning))
+}
+
+fn asks_child(f: &Value) -> bool {
+    f.is_object() && asks_meaning(f)
 }
 
 struct Reader<'a> {
@@ -61,7 +69,7 @@ impl Reader<'_> {
         let Some(kind) = f.get("kind") else { return self.no(at, "kind is needed.") };
         let Some(kind) = KINDS.iter().find(|k| kind == **k) else {
             let said = kind.as_str().map_or_else(|| kind.to_string(), str::to_string);
-            return self.no(at, if said == "meaning" { "a search by meaning can't be made from here: search the words with text.".into() } else { format!("“{said}” is no kind of condition: {}.", KINDS.join(", ")) });
+            return self.no(at, format!("“{said}” is no kind of condition: {}.", KINDS.join(", ")));
         };
         match *kind {
             "all" | "any" => {
@@ -70,8 +78,22 @@ impl Reader<'_> {
                 Some(json!({ "kind": kind, "children": read.into_iter().collect::<Option<Vec<_>>>()? }))
             }
             "not" => {
+                if asks_meaning(&f["child"]) {
+                    return self.no(at, "a search by meaning can't stand inside not.");
+                }
                 let child = self.node(&format!("{at}.child"), &f["child"])?;
                 Some(json!({ "kind": "not", "child": child }))
+            }
+            "meaning" => {
+                let text = self.text(at, f, "text")?;
+                let count = match &f["count"] {
+                    Value::Null => 25,
+                    v => match v.as_u64().filter(|n| (1..=1000).contains(n)) {
+                        Some(n) => n,
+                        None => return self.no(at, "count is a whole number from 1 to 1000."),
+                    },
+                };
+                Some(json!({ "kind": "meaning", "text": text, "count": count }))
             }
             "text" => {
                 let mut out = json!({ "kind": "text", "text": self.text(at, f, "text")? });

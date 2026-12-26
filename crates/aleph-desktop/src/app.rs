@@ -778,14 +778,8 @@ impl Aleph {
 
     /// Starts the index by meaning for this workspace, its files in `data`.
     pub fn start_index(&mut self, data: &Path, ctx: &egui::Context) {
-        let model = std::env::var_os("ALEPH_MODEL").map_or_else(|| data.join(crate::meaning::NAME), PathBuf::from);
-        let mut h = DefaultHasher::new();
-        self.ws.dir.hash(&mut h);
-        // What another model said is no use to this one.
-        let _ = std::fs::remove_file(data.join(format!("meaning/{:016x}", h.finish())));
-        crate::meaning::NAME.hash(&mut h);
         let c = ctx.clone();
-        self.index = Some(Index::start(model, data.join(format!("meaning/{:016x}", h.finish())), move || c.request_repaint()));
+        self.index = Some(Index::start(crate::meaning::model_in(data), crate::meaning::vectors_of(data, &self.ws.dir), move || c.request_repaint()));
         self.index_data = Some(data.to_path_buf());
         self.sweep = Some(self.ws.keys().collect());
     }
@@ -847,9 +841,7 @@ impl Aleph {
                     continue;
                 }
                 let (Some(id), Some(text)) = (self.ws.id(k), self.ws.meaning_text(k, &defs)) else { continue };
-                let mut h = DefaultHasher::new();
-                text.hash(&mut h);
-                let hash = h.finish();
+                let hash = crate::meaning::hash_of(&text);
                 self.seen.push(id.to_string());
                 if index.sent.insert(id.to_string(), hash) != Some(hash) {
                     index.send(Job::Text { id: id.to_string(), hash, text });

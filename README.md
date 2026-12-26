@@ -111,7 +111,7 @@ Simpler than Aleph's:
 - **PDFs** are drawn by a library in Rust, with no browser. Forms can't be filled in, and one with a password can't be opened.
 - **Videos** on the web show as a card, not as a player.
 - **A kept web page** is read as its site sends it. Aleph reads it as a browser draws it, so a page its own scripts write comes out empty here, and there is no picture of the page.
-- **AI apps** reach a workspace with 21 of Aleph's 22 tools, by the same names and words. They work on the folder itself, with the window open or not. Search by meaning is left out, and what an app writes can't be undone in the window: History has how it was.
+- **AI apps** reach a workspace with Aleph's 22 tools, by the same names and words. They work on the folder itself, with the window open or not. What an app writes can't be undone in the window: History has how it was.
 - **Quick capture's key** works from other programs on Windows, macOS and X11. Wayland gives no program a key of its own, so there it works in this app's window.
 
 Hard parts a real port would meet:

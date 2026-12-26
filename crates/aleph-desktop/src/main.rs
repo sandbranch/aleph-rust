@@ -182,6 +182,10 @@ fn main() -> eframe::Result {
             _ => folder = Some(PathBuf::from(arg)),
         }
     }
+    aleph_core::tools::use_meaning(Box::new(|dir| {
+        let data = own_folder("XDG_DATA_HOME", ".local/share");
+        Box::new(aleph_desktop::meaning::Aside { model: aleph_desktop::meaning::model_in(&data), kept: aleph_desktop::meaning::vectors_of(&data, dir) })
+    }));
     if mcp {
         // The folder is always named: an app gets the one you chose, not the one opened last.
         let Some(dir) = folder else {

@@ -9,6 +9,7 @@ mod words;
 
 use half::f16;
 use memmap2::Mmap;
+use ort::environment::Environment;
 use ort::session::Session;
 use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel};
 use ort::value::Tensor;
@@ -16,6 +17,7 @@ use serde_json::Value;
 use std::io;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::Mutex;
 use words::Words;
 
 /// The longest text read, in words of the model; Aleph's own limit.
@@ -179,7 +181,15 @@ impl Model {
 }
 
 fn session(graph: &[u8], threads: usize) -> ort::Result<Session> {
-    let env = ort::init().with_name("aleph").with_telemetry(false).build()?;
+    // A program may have one, which every model in it shares.
+    static ENV: Mutex<Option<Environment>> = Mutex::new(None);
+    let env = {
+        let mut kept = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        match &*kept {
+            Some(e) => e.clone(),
+            None => kept.insert(ort::init().with_name("aleph").with_telemetry(false).build()?).clone(),
+        }
+    };
     Session::builder(&env)?
         // Left to itself it takes CoreML on a Mac, which fails on this model.
         .with_auto_device(AutoDevicePolicy::PreferCPU)?

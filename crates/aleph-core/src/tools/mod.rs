@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::Path;
+use std::sync::OnceLock;
 
 pub use serve::serve;
 
@@ -32,9 +33,24 @@ pub fn list() -> Value {
 
 type Said<T> = Result<T, String>;
 
+/// Answers which nodes are nearest in meaning to a text, the nearest first.
+/// The model is the program's, so this is given to the tools by it.
+pub trait Nearest {
+    fn nearest(&mut self, ws: &Workspace, text: &str) -> Said<Vec<(Key, f32)>>;
+}
+
+type Reader = Box<dyn Fn(&Path) -> Box<dyn Nearest> + Send + Sync>;
+static MEANING: OnceLock<Reader> = OnceLock::new();
+
+/// Gives the tools a model to search by meaning with, for whichever folder is opened.
+pub fn use_meaning(reader: Reader) {
+    let _ = MEANING.set(reader);
+}
+
 /// A workspace kept open for an app.
 pub struct Desk {
     ws: Workspace,
+    meaning: Option<Box<dyn Nearest>>,
     names: Option<Names>,
 }
 
@@ -133,7 +149,7 @@ struct New {
 
 impl Desk {
     pub fn open(dir: &Path) -> io::Result<Self> {
-        Ok(Self { ws: Workspace::open(dir)?, names: None })
+        Ok(Self { ws: Workspace::open(dir)?, meaning: MEANING.get().map(|m| m(dir)), names: None })
     }
 
     /// Runs a tool for an app. What it writes is in the files when this
@@ -174,6 +190,13 @@ impl Desk {
             "search" => {
                 let found = search::find(&self.ws, text(x, "query")?, number(x, "limit", 20, 100).max(1));
                 found.into_iter().map(|k| self.row(k)).collect()
+            }
+            "search_by_meaning" => {
+                let n = number(x, "limit", 20, 100).max(1);
+                let query = json!({ "filter": { "kind": "meaning", "text": text(x, "text")?, "count": n } }).to_string();
+                let root = self.ws.home();
+                let found = self.found(root, &query)?;
+                found.into_iter().take(n).map(|k| self.row(k)).collect()
             }
             "read_node" => self.read_node(x)?,
             "today" => self.read_node(&json!({ "id": "today" }))?,
@@ -624,9 +647,26 @@ impl Desk {
         is.then_some(k).ok_or_else(|| format!("{name} is no search node: add_search_node makes one."))
     }
 
+    /// What a query finds from a node; what it asks by meaning is answered first.
+    fn found(&mut self, from: Key, query: &str) -> Said<Vec<Key>> {
+        // What was near before may have changed since.
+        *self.ws.answers.borrow_mut() = Default::default();
+        loop {
+            let said = search::run(&self.ws, from, query);
+            let asked = std::mem::take(&mut self.ws.answers.borrow_mut().asked);
+            if asked.is_empty() {
+                return said.map_err(|e| format!("This search asks for something not worked out here: {e}."));
+            }
+            for text in asked {
+                let near = self.meaning.as_mut().ok_or("Search by meaning isn't in this build: search the words with search.")?.nearest(&self.ws, &text)?;
+                self.ws.answers.borrow_mut().found.insert(text, near);
+            }
+        }
+    }
+
     fn search_page(&mut self, k: Key, from: usize, limit: usize) -> Said<Value> {
         let query = self.ws.block(k).query.clone().unwrap_or_else(|| "{}".into());
-        let found = search::run(&self.ws, k, &query).map_err(|e| format!("This search asks for something not worked out here: {e}."))?;
+        let found = self.found(k, &query)?;
         let mut rows = vec![];
         for f in found.iter().skip(from).take(limit) {
             let mut row = self.row(*f);

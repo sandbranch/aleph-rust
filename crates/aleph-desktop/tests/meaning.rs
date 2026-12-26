@@ -2,6 +2,8 @@
 //! with `ALEPH_MODEL=/path/to/the.emb`.
 
 use aleph_core::Workspace;
+use aleph_core::tools::{Desk, Nearest, use_meaning};
+use aleph_desktop::meaning::Aside;
 use aleph_desktop::app::{Aleph, Page};
 use egui_kittest::{Harness, kittest::Queryable};
 use std::path::Path;
@@ -77,4 +79,33 @@ fn the_model_is_fetched_when_asked_for() {
     let search = h.state().ws.find("s").unwrap();
     h.state_mut().go(Page::Node(search));
     until(&mut h, "an answer", |a| a.rows.len() > 1);
+}
+
+#[test]
+fn an_app_searches_by_meaning_with_no_window_open() {
+    let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let home = HOME.replace(":ID: bread\n", ":ID: bread-0001\n").replace(":ID: wine\n", ":ID: wine-00001\n");
+    std::fs::write(dir.path().join("home.org"), home).unwrap();
+    let kept = data.path().join("meaning/kept");
+    // With no model it says how to get one.
+    let mut none = Aside { model: data.path().join("none.emb"), kept: kept.clone() };
+    let why = none.nearest(&Workspace::open(dir.path()).unwrap(), "boats").unwrap_err();
+    assert!(why.contains("needs a model of 44 MB"), "{why}");
+    let Some(model) = std::env::var_os("ALEPH_MODEL") else { return };
+    let to = kept.clone();
+    use_meaning(Box::new(move |_| Box::new(Aside { model: model.clone().into(), kept: to.clone() })));
+    let mut desk = Desk::open(dir.path()).unwrap();
+    let mut ask = |tool: &str, x: serde_json::Value| -> serde_json::Value { serde_json::from_str(&desk.run("Claude", tool, &x).unwrap()).unwrap() };
+    let texts = |v: &serde_json::Value| v.as_array().unwrap().iter().map(|r| r["text"].as_str().unwrap().split(' ').take(2).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>();
+    let mut two = texts(&ask("search_by_meaning", serde_json::json!({ "text": "båtunderhåll", "limit": 2 })));
+    two.sort();
+    assert_eq!(two, ["Lacquering a", "The boat"]);
+    assert!(kept.exists());
+    // A row an app adds is found at once, and a search node with a rule by meaning lists.
+    ask("add_nodes", serde_json::json!({ "parent": "bread-0001", "nodes": [{ "text": "Rye loaf, slow rise overnight" }] }));
+    let rule = serde_json::json!({ "parent": "wine-00001", "title": "Baking", "query": { "kind": "meaning", "text": "att baka bröd", "count": 2 } });
+    let made = ask("add_search_node", rule);
+    let mut rows = texts(&made["rows"]);
+    rows.sort();
+    assert_eq!(rows, ["Bake the", "Rye loaf,"]);
 }

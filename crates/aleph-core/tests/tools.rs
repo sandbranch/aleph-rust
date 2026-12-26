@@ -60,7 +60,7 @@ fn every_tool_is_listed_and_known() {
     let mut a = App::new();
     let before = all_files(a.dir.path());
     let tools = list();
-    assert_eq!(tools.as_array().unwrap().len(), 21);
+    assert_eq!(tools.as_array().unwrap().len(), 22);
     for t in tools.as_array().unwrap() {
         let name = t["name"].as_str().unwrap();
         assert!(t["description"].is_string() && t["inputSchema"]["type"] == "object", "{name}");
@@ -249,7 +249,7 @@ fn the_protocol_is_spoken_a_line_at_a_time() {
     assert_eq!(said.len(), 6);
     assert_eq!(said[0]["result"]["protocolVersion"], "2025-03-26");
     assert_eq!(said[1]["error"]["code"], -32700);
-    assert_eq!((&said[2]["id"], said[2]["result"]["tools"].as_array().unwrap().len()), (&json!("two"), 21));
+    assert_eq!((&said[2]["id"], said[2]["result"]["tools"].as_array().unwrap().len()), (&json!("two"), 22));
     assert!(said[3]["result"].get("isError").is_none());
     assert_eq!(said[4]["result"]["isError"], true);
     assert_eq!(said[5]["error"]["code"], -32601);
