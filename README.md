@@ -13,7 +13,7 @@ It opens a real Aleph workspace, the same folder of `.org` files, and edits it. 
 
 ## Run it
 
-[Downloads](https://github.com/sandbranch/aleph-rust/releases/latest) are there for Linux (x86-64), macOS (Apple silicon) and Windows (x86-64).
+[Downloads](https://github.com/sandbranch/aleph-rust/releases/latest) are there for Linux (x86-64), Windows (x86-64) and macOS (Apple silicon). The one for macOS can come later than the others.
 
 For Linux there are three, and they hold the same program. It needs glibc 2.35 or later, which Debian 12 and Ubuntu 22.04 have.
 
@@ -48,27 +48,20 @@ Scripts reach the same tools over HTTP while a window is open, once Settings, Co
 
 ## The model, smaller
 
-Search by meaning, Related and Trails use [bekko](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m), by Yuichi Tateno. It is packed in one file:
+Search by meaning, Related and Trails use [bekko](https://huggingface.co/hotchpotch/bekko-embedding-v1-a25m), by Yuichi Tateno, packed in one file of 40.9 MB. After one text it takes 61 MB of memory.
 
-| | aleph-rust's |
-| --- | --- |
-| On disk | 40.9 MB, one file |
-| Memory after one text | 61 MB (Rust) |
-| The right passage for a question, in six languages | 89.4 |
-| The same on harder searches, in English and Swedish | 62.5 |
+The file is rounded hard: the word table to a byte for every three or six numbers, the network to 4 bits. The table is read from the file as it is needed, where the runtime would hold a copy of it. How it is done is in `tools/slim_model.py` and `crates/aleph-meaning`.
 
-The last two are nDCG@10, out of 100. The file is rounded hard: the word table to a byte for every three or six numbers, the network to 4 bits. The table is read from the file as it is needed, where the runtime would hold a copy of it. How it is done is in `tools/slim_model.py` and `crates/aleph-meaning`.
-
-Another model has its own idea of near, so the limit Aleph set for Related and Trails, 0.88, is 0.55 here. That lets about as many strangers through; still, the two apps won't always list the same nodes. The program fetches the file when you first ask for it, and nothing you write leaves the computer. [More about the model](models/README.md).
+It isn't the model Aleph uses, and another model has its own idea of near: the limit for Related and Trails is 0.55 here. The two apps won't always list the same nodes. The program fetches the file when you first ask for it, and nothing you write leaves the computer. [More about the model](models/README.md).
 
 ## What is measured
 
-On one Linux machine, on a software-rendered virtual display, on 2026-12-26. Memory is PSS, all processes added. Of the 110 MB, 41 are the system's graphics driver and its compiler (Mesa, LLVM), drawing in software there.
+On one Linux machine, on a software-rendered virtual display, on 2026-12-26. Memory is PSS. Of the 110 MB, 41 are the system's graphics driver and its compiler (Mesa, LLVM), drawing in software there.
 
-| | aleph-rust |
+| | |
 | --- | --- |
 | Memory, a small workspace | 110 MB |
-| Memory, a large workspace | 160 MB (58,424 headings) |
+| Memory, a large workspace (58,424 headings) | 160 MB |
 | Memory while the model reads your nodes | about 200 MB, given back a minute later |
 
 The Rust side alone, on the 58,397 headings `tools/big_workspace.py` makes, with other work running on the machine (`cargo run --release --example measure -- FOLDER`):

@@ -10,23 +10,18 @@ The embedding model behind search by meaning, Related and Trails, packed so that
   - The tokenizer is its words in order, 3.5 MB, instead of 34 MB of JSON. It read 11,029 texts as the original does, odd ones on purpose among them, with no difference.
 - **The file:** 40,867,608 bytes, SHA-256 `b3099c32e40ecc494dc3361bb523ea92d83f9b0b85fa2cd53d26b6a0e8ffb045`. A release asset (`model-3`), not kept in git.
 
-Aleph uses [granite-embedding-97m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), by IBM, and so did aleph-rust before 0.3.4 (`model-1`, `model-2`).
+It takes the place of `model-2`, which was made from IBM's [granite-embedding-97m-multilingual-r2](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), the model Aleph uses.
 
-| | Granite, packed (`model-2`) | This file |
-|---|---|---|
-| On disk | 44.5 MB | 40.9 MB |
-| Memory after one text | 64 MB | 61 MB |
-
-Memory is Linux's PSS of a process doing only this, on one computer.
+After one text a process doing only this takes 61 MB of memory. That is Linux's PSS, on one computer.
 
 ## How well it finds
 
 nDCG@10, out of 100: how high the right text comes among all of them.
 
-| | `model-2` | This file |
-|---|---|---|
-| [Belebele](https://github.com/facebookresearch/belebele), a question and its passage, in English, Swedish, Portuguese, Hindi, Japanese and Arabic | 85.4 | 89.4 |
-| Small sets of MS MARCO, Natural Questions and Quora: in English, in Swedish, and asked in Swedish of English texts | 56.7 | 62.5 |
+| | |
+|---|---|
+| [Belebele](https://github.com/facebookresearch/belebele), a question and its passage, in English, Swedish, Portuguese, Hindi, Japanese and Arabic | 89.4 |
+| Small sets of MS MARCO, Natural Questions and Quora: in English, in Swedish, and asked in Swedish of English texts | 62.5 |
 
 The sets were only measured with; none of their text is here.
 

@@ -108,5 +108,10 @@ jobs:
       - name: Release
         run: |
           (cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --latest \
-            --title "aleph-rust ${GITHUB_REF_NAME#v}" --generate-notes
+          # It can be there already, published before a Mac came free.
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --latest \
+              --title "aleph-rust ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
